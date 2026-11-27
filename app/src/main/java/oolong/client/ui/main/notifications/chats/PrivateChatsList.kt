@@ -2,15 +2,13 @@ package oolong.client.ui.main.notifications.chats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Text
@@ -28,11 +26,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,20 +41,15 @@ import oolong.client.data.privatemessage.PrivateMessageRepository
 import oolong.client.data.privatemessage.PrivateMessageSync
 import oolong.client.model.PrivateChat
 import oolong.client.model.PrivateMessage
-import oolong.client.navigation.LocalNavigator
+import oolong.client.navigation.Navigator
 import oolong.client.navigation.PrivateChatKey
-import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.components.relativeTime
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.ConfirmDialog
 import oolong.client.ui.designsystem.ContextMenuItem
-import oolong.client.ui.designsystem.MyLazyColumn
 import oolong.client.ui.designsystem.longPressMenu
 import oolong.client.ui.designsystem.plus
 import oolong.client.ui.designsystem.rememberDialogState
-import oolong.client.ui.designsystem.states.DefaultEmptyScreen
-import oolong.client.ui.designsystem.states.DefaultLoadingScreen
-import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.util.StringUtil
@@ -75,63 +66,52 @@ class PrivateChatsViewModel @Inject constructor(
 
     val hasUnread = repository.hasUnread
 
+    fun delete(chat: PrivateChat) = delete(chat.peer.id)
+
     fun delete(peerId: Long) {
         viewModelScope.launch { repository.deleteChat(peerId) }
     }
 }
 
-/** The private conversations, newest first. While [active] and started it keeps the messages coming in. */
-@Composable
-fun PrivateChatsListPage(
-    active: Boolean,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    viewModel: PrivateChatsViewModel = hiltViewModel(),
+/** The conversation rows, newest first, for a list that holds them among other things. */
+fun LazyListScope.privateChats(
+    chats: List<PrivateChat>,
+    deleteLabel: String,
+    onOpen: (PrivateChat) -> Unit,
+    onDelete: (PrivateChat) -> Unit,
 ) {
-    val chats by viewModel.chats.collectAsStateWithLifecycle()
-    var sync by remember { mutableStateOf<PrivateMessageSync>(PrivateMessageSync.Idle) }
-    FollowPrivateMessages(active, viewModel.sync) { sync = it }
-    val navigator = LocalNavigator.current
-    val list = chats.orEmpty()
-    val failure = (sync as? PrivateMessageSync.Failed)?.error
+    items(chats, key = { "chat_${it.peer.id}" }) { chat ->
+        PrivateChatRow(
+            chat = chat,
+            menu = { listOf(ContextMenuItem(Symbols.Delete, deleteLabel, onClick = { onDelete(chat) })) },
+        ) {
+            onOpen(chat)
+        }
+    }
+}
+
+/** Asks before deleting a conversation, which cannot be undone; returns what starts asking. */
+@Composable
+fun rememberDeleteChat(onDelete: (PrivateChat) -> Unit): (PrivateChat) -> Unit {
     var deleting by remember { mutableStateOf<PrivateChat?>(null) }
     val dialog = rememberDialogState()
     ConfirmDialog(
         dialogState = dialog,
-        onConfirm = { deleting?.let { viewModel.delete(it.peer.id) } },
+        onConfirm = { deleting?.let(onDelete) },
         confirmText = stringResource(R.string.title_delete),
         title = { Text(stringResource(R.string.private_chat_delete_confirm, deleting?.peer?.displayName.orEmpty())) },
     ) {
         Text(stringResource(R.string.private_chat_delete_note))
     }
-    val deleteLabel = stringResource(R.string.private_chat_delete)
-    StateScreen(
-        isEmpty = list.isEmpty(),
-        isError = failure != null,
-        isLoading = chats == null || sync == PrivateMessageSync.Connecting || (sync == PrivateMessageSync.Idle && active),
-        modifier = Modifier.fillMaxSize(),
-        errorScreen = { ErrorScreen(error = failure, modifier = Modifier.padding(contentPadding), showReload = false) },
-        loadingScreen = { Box(modifier = Modifier.padding(contentPadding)) { DefaultLoadingScreen() } },
-        emptyScreen = { Box(modifier = Modifier.padding(contentPadding)) { DefaultEmptyScreen() } },
-    ) {
-        MyLazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding.plus(PaddingValues(vertical = 4.dp))) {
-            items(list, key = { it.peer.id }) { chat ->
-                PrivateChatRow(
-                    chat = chat,
-                    menu = {
-                        listOf(
-                            ContextMenuItem(Symbols.Delete, deleteLabel, onClick = {
-                                deleting = chat
-                                dialog.show()
-                            }),
-                        )
-                    },
-                ) {
-                    navigator.navigate(PrivateChatKey(peerId = chat.peer.id, name = chat.peer.displayName, portrait = chat.peer.portrait))
-                }
-            }
-        }
+    return { chat ->
+        deleting = chat
+        dialog.show()
     }
 }
+
+/** Opens the conversation with [chat]'s peer. */
+fun Navigator.openChat(chat: PrivateChat) =
+    navigate(PrivateChatKey(peerId = chat.peer.id, name = chat.peer.displayName, portrait = chat.peer.portrait))
 
 /** Collects [sync] while [active] and the window is started, which keeps the connection open. */
 @Composable

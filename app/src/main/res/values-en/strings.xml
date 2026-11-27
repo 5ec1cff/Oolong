@@ -83,10 +83,7 @@
     <string name="title_at_me">Mentions</string>
     <string name="text_message_list_item_reply_my_thread">Replied to your thread: %1$s</string>
     <string name="title_reply_me">Replies</string>
-    <!-- The tabs of Messages -->
-    <string name="messages_tab_replies">Replies</string>
-    <string name="messages_tab_mentions">Mentions</string>
-    <string name="messages_tab_likes">Likes</string>
+    <string name="title_likes_me">Likes</string>
     <plurals name="text_likes_me">
         <item quantity="one">%1$d like · %2$s</item>
         <item quantity="other">%1$d likes · %2$s</item>
@@ -94,6 +91,8 @@
     <string name="text_liked_one">Liked this · %1$s</string>
     <string name="text_liked_deleted">This was deleted</string>
     <string name="title_private_chats">Chats</string>
+    <string name="title_new_fans">New followers</string>
+    <string name="private_chats_empty">No chats</string>
     <string name="private_message_hint">Message</string>
     <string name="private_message_send">Send</string>
     <string name="private_message_sending">Sending</string>
