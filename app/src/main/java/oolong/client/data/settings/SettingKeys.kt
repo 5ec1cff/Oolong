@@ -99,6 +99,8 @@ object SettingKeys {
 
     val PostOrReplyWarning = Setting.boolean("postOrReplyWarning", true)
 
+    val PrivateMessageWarning = Setting.boolean("privateMessageWarning", true)
+
     val Radius = Setting.int("radius", 8)
 
     val SignDay = Setting.int("sign_day", -1)

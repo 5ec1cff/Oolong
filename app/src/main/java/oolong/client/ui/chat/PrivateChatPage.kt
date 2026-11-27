@@ -2,21 +2,30 @@ package oolong.client.ui.chat
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.Icon
+import androidx.compose.material.IconButton
+import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,12 +35,19 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,8 +67,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import oolong.client.R
+import oolong.client.arch.ApplicationScope
 import oolong.client.data.privatemessage.PrivateMessageRepository
 import oolong.client.data.privatemessage.PrivateMessageSync
+import oolong.client.data.settings.SettingKeys
+import oolong.client.data.settings.rememberSettings
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PicItem
 import oolong.client.model.PrivateMessage
@@ -68,6 +88,7 @@ import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.MyLazyColumn
+import oolong.client.ui.designsystem.floatingGlass
 import oolong.client.ui.designsystem.longPressMenu
 import oolong.client.ui.designsystem.plus
 import oolong.client.ui.designsystem.states.DefaultEmptyScreen
@@ -78,6 +99,8 @@ import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.main.notifications.chats.FollowPrivateMessages
 import oolong.client.util.TiebaUtil
 import oolong.core.designsystem.theme.Corners
+import oolong.core.designsystem.theme.PressFeedback
+import oolong.core.designsystem.theme.pressScale
 import java.io.File
 
 private const val PageSize = 60
@@ -87,6 +110,7 @@ private const val PageSize = 60
 class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
     @dagger.assisted.Assisted val peerId: Long,
     private val repository: PrivateMessageRepository,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
     @dagger.assisted.AssistedFactory
     interface Factory {
@@ -116,6 +140,16 @@ class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
     /** Marks everything shown as seen. */
     fun markRead() {
         viewModelScope.launch { repository.markRead(peerId) }
+    }
+
+    /** Sends [text]; it shows at once, and as failed if the server doesn't take it. */
+    fun send(text: String) {
+        // Not tied to the page: a text on its way finishes even if the page is left
+        applicationScope.launch { repository.send(peerId, text) }
+    }
+
+    fun resend(message: PrivateMessage) {
+        applicationScope.launch { repository.resend(message) }
     }
 }
 
@@ -165,6 +199,7 @@ fun PrivateChatPage(
                 navigationIcon = { BackNavigationIcon { navigator.navigateUp() } },
             )
         },
+        bottomBar = { ChatComposer(onSend = viewModel::send) },
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         val list = messages.orEmpty()
@@ -178,13 +213,19 @@ fun PrivateChatPage(
             loadingScreen = { Box(modifier = Modifier.padding(padding)) { DefaultLoadingScreen() } },
             emptyScreen = { Box(modifier = Modifier.padding(padding)) { DefaultEmptyScreen() } },
         ) {
-            ChatList(list, padding, viewModel::loadOlder, viewModel::picture)
+            ChatList(list, padding, viewModel::loadOlder, viewModel::picture, viewModel::resend)
         }
     }
 }
 
 @Composable
-private fun ChatList(list: List<PrivateMessage>, padding: PaddingValues, onLoadOlder: () -> Unit, picture: suspend (String) -> File?) {
+private fun ChatList(
+    list: List<PrivateMessage>,
+    padding: PaddingValues,
+    onLoadOlder: () -> Unit,
+    picture: suspend (String) -> File?,
+    onResend: (PrivateMessage) -> Unit,
+) {
     val items = remember(list) { chatItems(list).asReversed() }
     val pictures = remember(list) {
         list.mapNotNull { (it.content as? PrivateMessage.Content.Picture)?.let { picture -> it.id to picture } }
@@ -201,15 +242,14 @@ private fun ChatList(list: List<PrivateMessage>, padding: PaddingValues, onLoadO
         modifier = Modifier.fillMaxSize(),
         state = state,
         reverseLayout = true,
-        // No bar below: clear of the gesture bar on its own
-        contentPadding = padding.plus(WindowInsets.navigationBars.asPaddingValues()).plus(PaddingValues(horizontal = 12.dp, vertical = 8.dp)),
+        contentPadding = padding.plus(PaddingValues(horizontal = 12.dp, vertical = 8.dp)),
         // Kept to the bottom while they don't fill the page
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
     ) {
         items(items, key = { it.key }) { item ->
             when (item) {
                 is ChatItem.Time -> TimeLabel(item.time)
-                is ChatItem.Message -> MessageRow(item.message, pictureView)
+                is ChatItem.Message -> MessageRow(item.message, pictureView, onResend)
             }
         }
     }
@@ -229,7 +269,7 @@ private fun TimeLabel(time: Long) {
 }
 
 @Composable
-private fun MessageRow(message: PrivateMessage, pictures: PictureView) {
+private fun MessageRow(message: PrivateMessage, pictures: PictureView, onResend: (PrivateMessage) -> Unit) {
     when (val content = message.content) {
         is PrivateMessage.Content.Tip -> Text(
             text = content.text,
@@ -241,7 +281,20 @@ private fun MessageRow(message: PrivateMessage, pictures: PictureView) {
             color = ExtendedTheme.colors.textSecondary,
         )
 
-        is PrivateMessage.Content.Text -> Bubble(message.fromMe) { TextBubble(content.text, message.fromMe) }
+        is PrivateMessage.Content.Text -> Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End.takeIf { message.fromMe } ?: Alignment.Start) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DeliveryMark(message, onResend)
+                Bubble(message.fromMe) { TextBubble(content.text, message.fromMe) }
+            }
+            if (message.delivery == PrivateMessage.Delivery.Failed) {
+                Text(
+                    text = message.failure ?: stringResource(R.string.private_message_send_failed),
+                    modifier = Modifier.padding(top = 2.dp, end = 4.dp),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colors.error,
+                )
+            }
+        }
         is PrivateMessage.Content.Picture -> Bubble(message.fromMe) { PictureBubble(message.id, content, pictures) }
     }
 }
@@ -256,6 +309,136 @@ private fun Bubble(fromMe: Boolean, content: @Composable () -> Unit) {
             horizontalArrangement = if (fromMe) Arrangement.End else Arrangement.Start,
         ) {
             Box(modifier = Modifier.widthIn(max = most)) { content() }
+        }
+    }
+}
+
+/** Beside a text of the user's the server hasn't taken: a clock while sending, a mark to send it again once failed. */
+@Composable
+private fun RowScope.DeliveryMark(message: PrivateMessage, onResend: (PrivateMessage) -> Unit) {
+    val colors = ExtendedTheme.colors
+    when (message.delivery) {
+        PrivateMessage.Delivery.Sent -> Unit
+        PrivateMessage.Delivery.Sending -> Icon(
+            imageVector = Symbols.Schedule,
+            contentDescription = stringResource(R.string.private_message_sending),
+            tint = colors.textSecondary,
+            modifier = Modifier
+                .padding(end = 6.dp)
+                .size(16.dp),
+        )
+
+        PrivateMessage.Delivery.Failed -> Box(
+            modifier = Modifier
+                .padding(end = 6.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colors.error)
+                .clickable(
+                    onClickLabel = stringResource(R.string.private_message_resend),
+                    role = Role.Button,
+                ) { onResend(message) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text = "!", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** A text field and a send button, floating over the bottom of the page, and the first-time notice over them. */
+@Composable
+private fun ChatComposer(onSend: (String) -> Unit) {
+    val colors = ExtendedTheme.colors
+    val settings = rememberSettings()
+    var showNotice by remember { mutableStateOf(settings[SettingKeys.PrivateMessageWarning]) }
+    var text by rememberSaveable { mutableStateOf("") }
+    val blank = text.isBlank()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showNotice) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .floatingGlass(Corners.lg, barButton = false)
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(imageVector = Symbols.Warning, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                Text(
+                    text = stringResource(R.string.private_message_notice_risk),
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = colors.text,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = {
+                        showNotice = false
+                        settings[SettingKeys.PrivateMessageWarning] = false
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Symbols.Close,
+                        contentDescription = stringResource(R.string.reply_notice_dismiss),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .floatingGlass(Corners.full, barButton = false)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (text.isEmpty()) {
+                    Text(text = stringResource(R.string.private_message_hint), fontSize = 15.sp, lineHeight = 22.sp, color = colors.textSecondary)
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    textStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = colors.text),
+                    cursorBrush = SolidColor(colors.accent),
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            val press = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .pressScale(press)
+                    .size(44.dp)
+                    .floatingGlass(CircleShape, barButton = false)
+                    .clickable(
+                        interactionSource = press,
+                        indication = PressFeedback.overlay(CircleShape),
+                        enabled = !blank,
+                        role = Role.Button,
+                    ) {
+                        onSend(text.trim())
+                        text = ""
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Symbols.Send,
+                    contentDescription = stringResource(R.string.private_message_send),
+                    tint = if (blank) colors.textDisabled else colors.accent,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
