@@ -408,7 +408,7 @@ private fun ReplyErrorRow(error: ReplyError, onEvent: (ReplyComposerEvent) -> Un
 
 /** A line under the header for what the person should know before sending, with what to do about it. */
 @Composable
-private fun NoticeRow(
+internal fun NoticeRow(
     icon: ImageVector,
     text: String,
     actions: @Composable () -> Unit,
@@ -439,7 +439,7 @@ private fun NoticeRow(
 private val WarnColor = Color(0xFFD9822B)
 
 @Composable
-private fun RowButton(text: String, onClick: () -> Unit) {
+internal fun RowButton(text: String, onClick: () -> Unit) {
     val colors = ExtendedTheme.colors
     val press = remember { MutableInteractionSource() }
     Text(
@@ -672,7 +672,7 @@ private fun SendButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PictureStrip(
+internal fun PictureStrip(
     images: ImmutableList<String>,
     onAdd: () -> Unit,
     onRemove: (Int) -> Unit,

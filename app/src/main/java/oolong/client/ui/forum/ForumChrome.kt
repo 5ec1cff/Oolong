@@ -412,6 +412,7 @@ internal fun ForumHeaderPlaceholder(
 internal fun ForumTopBar(
     onEvent: (ForumEvent) -> Unit,
     canSearch: Boolean = true,
+    canPost: Boolean = false,
     menu: (() -> List<ContextMenuItem>)? = null,
     title: @Composable () -> Unit = {},
     hiddenFraction: () -> Float = { 0f },
@@ -422,6 +423,11 @@ internal fun ForumTopBar(
         title = title,
         navigationIcon = { BackNavigationIcon(onBackPressed = { onEvent(ForumEvent.Back) }) },
         actions = {
+            if (canPost) {
+                IconButton(onClick = { onEvent(ForumEvent.NewThread) }) {
+                    Icon(imageVector = Symbols.Edit, contentDescription = stringResource(id = R.string.title_new_thread))
+                }
+            }
             if (canSearch) {
                 IconButton(onClick = { onEvent(ForumEvent.Search) }) {
                     Icon(

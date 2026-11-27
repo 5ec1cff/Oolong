@@ -22,6 +22,7 @@ import oolong.client.navigation.ForumDetailKey
 import oolong.client.navigation.ForumRuleDetailKey
 import oolong.client.navigation.ForumSearchPostKey
 import oolong.client.navigation.Navigator
+import oolong.client.navigation.NewThreadKey
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
@@ -53,13 +54,29 @@ fun ForumRoute(
         Text(text = stringResource(id = R.string.title_dialog_unfollow_forum, state.forumName))
     }
 
-    val onEvent: (ForumEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, homeScreen, unfollowDialog) {
+    val refusedDefault = stringResource(id = R.string.new_thread_refused)
+    val onEvent: (ForumEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, homeScreen, unfollowDialog, refusedDefault) {
         { event ->
             val current = viewModel.state.value
             val forum = current.forum
             when (event) {
                 ForumEvent.Back -> navigator.navigateUp()
                 ForumEvent.Search -> forum?.let { navigator.navigate(ForumSearchPostKey(it.name, it.id)) }
+                ForumEvent.NewThread -> forum?.let {
+                    val refused = it.postingRefused
+                    if (refused != null) {
+                        context.toastShort(refused.ifBlank { refusedDefault })
+                    } else {
+                        navigator.navigate(
+                            NewThreadKey(
+                                forumId = it.id,
+                                forumName = it.name,
+                                tabs = it.postTabs.map { tab -> NewThreadKey.Tab(tab.id, tab.name) },
+                                tbs = viewModel.tbs,
+                            )
+                        )
+                    }
+                }
                 ForumEvent.OpenDetail -> forum?.let { navigator.navigate(ForumDetailKey(forumId = it.id, ruleTitle = it.ruleTitle)) }
                 ForumEvent.OpenRule -> forum?.let { navigator.navigate(ForumRuleDetailKey(it.id)) }
                 ForumEvent.Share -> shareForum(context, current.forumName)

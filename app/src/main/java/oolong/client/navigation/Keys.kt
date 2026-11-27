@@ -129,6 +129,18 @@ data class TopicKey(val id: Long, val name: String) : Key
 @Serializable
 data class WebViewKey(val initialUrl: String, val task: Boolean = false) : Key
 
+/** Starting a thread in a forum, with the moderators' [tabs] it can be filed under. */
+@Serializable
+data class NewThreadKey(
+    val forumId: Long,
+    val forumName: String,
+    val tabs: List<Tab> = emptyList(),
+    val tbs: String? = null,
+) : Key {
+    @Serializable
+    data class Tab(val id: Int, val name: String)
+}
+
 /**
  * The server's captcha at [url], asked for by a post waiting to be sent again; [request] names
  * that post, so the pass reaches the one that asked.

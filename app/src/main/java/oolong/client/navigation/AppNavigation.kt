@@ -65,6 +65,7 @@ import oolong.client.ui.main.NavigationItem
 import oolong.client.ui.main.NavigationRail
 import oolong.client.ui.main.notifications.NotificationsPage
 import oolong.client.ui.main.rememberMainTabItems
+import oolong.client.ui.newthread.NewThreadPage
 import oolong.client.ui.offline.OfflineThreadsPage
 import oolong.client.ui.photoview.LocalPhotoFloors
 import oolong.client.ui.photoview.PhotoViewerHost
@@ -138,6 +139,7 @@ private fun KeyContent(key: Key) {
         is TopicKey -> TopicPage(key)
         is WebViewKey -> WebViewPage(key.initialUrl)
         is CaptchaKey -> CaptchaPage(key)
+        is NewThreadKey -> NewThreadPage(key)
         LoginKey -> LoginPage()
         SettingsKey -> SettingsPage()
         AccountManageKey -> AccountManagePage()
@@ -190,7 +192,7 @@ private val Key.readsAtWidth: Boolean
 
 /** Whether [this] is done and left, as logging in or reporting a post, shown as a sheet on wide windows. */
 private val Key.isTask: Boolean
-    get() = this == LoginKey || (this is WebViewKey && task) || this is CaptchaKey
+    get() = this == LoginKey || (this is WebViewKey && task) || this is CaptchaKey || this is NewThreadKey
 
 private fun Key.metadata(): Map<String, Any> = when (presentation) {
     Presentation.Sheet -> BottomSheetSceneStrategy.bottomSheet()

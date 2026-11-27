@@ -798,6 +798,17 @@
     <string name="reply_notice_dismiss">Don\'t show again</string>
     <string name="reply_official_client">Official app</string>
     <string name="reply_copied_for_official">Copied. You can paste it in the official app.</string>
+    <string name="title_new_thread">New thread</string>
+    <string name="title_new_thread_in">New thread · %1$s</string>
+    <string name="new_thread_send">Post</string>
+    <string name="new_thread_sending">Posting</string>
+    <string name="new_thread_title_hint">Title (optional)</string>
+    <string name="new_thread_content_hint">Content</string>
+    <string name="new_thread_tab">Section</string>
+    <string name="new_thread_notice_risk">Posting from this app may get the account restricted</string>
+    <string name="new_thread_refused">This forum isn\'t taking new threads</string>
+    <string name="new_thread_unknown">Couldn\'t confirm it was posted. Check the forum\'s latest threads before posting again</string>
+    <string name="new_thread_retry">Post again</string>
     <string name="reply_verify">Verify</string>
     <string name="title_captcha">Verification</string>
     <string name="reply_error_verification">Complete verification to send. Your text has been kept.</string>

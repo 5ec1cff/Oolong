@@ -33,6 +33,10 @@ data class ForumDetail(
     /** The classes good threads are filed under; id 0 is all of them. */
     val goodClasses: ImmutableList<GoodClass> = persistentListOf(),
     val tabs: ImmutableList<ForumTab> = ForumTab.Fixed,
+    /** The moderators' tabs a new thread can be filed under. */
+    val postTabs: ImmutableList<ForumTab.Custom> = persistentListOf(),
+    /** Why the viewer can't start a thread here, as the server says; null when they can. */
+    val postingRefused: String? = null,
 ) {
     val summary: ForumSummary get() = ForumSummary(id, name, avatar)
 }

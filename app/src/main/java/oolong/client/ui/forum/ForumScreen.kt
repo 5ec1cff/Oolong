@@ -141,6 +141,7 @@ private fun ForumContent(
             topBar = {
                 ForumTopBar(
                     onEvent = onEvent,
+                    canPost = state.loggedIn,
                     menu = forumMenu(onEvent, liked = forum.liked),
                     title = { ForumBarTitle(forum, onEvent) },
                     hiddenFraction = { away.value },

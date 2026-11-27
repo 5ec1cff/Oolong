@@ -100,7 +100,10 @@ class ForumViewModel @AssistedInject constructor(
     private val forumName: String = key.forumName
 
     private val forum = MutableStateFlow<ForumDetail?>(null)
-    private var tbs: String? = null
+
+    /** The tbs the forum page last returned, sent along with actions here. */
+    var tbs: String? = null
+        private set
     private val selection = MutableStateFlow(Selection())
     private val pagers = MutableStateFlow<Map<ForumTab, Pager<ForumCursor, ThreadSummary>>>(emptyMap())
     private val actions = Actions(viewModelScope)

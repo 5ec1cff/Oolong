@@ -342,8 +342,10 @@ private const val TopThreadsLayout = "frs_top_thread_card"
 private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
     val forum = forum ?: return null
     val signUser = forum.sign_in_info?.user_info
-    val custom = nav_tab_info?.tab.orEmpty()
-        .filter { it.isGeneralTab == 1 && it.tabType == CUSTOM_TAB_TYPE }
+    val customTabs = nav_tab_info?.tab.orEmpty().filter { it.isGeneralTab == 1 && it.tabType == CUSTOM_TAB_TYPE }
+    val custom = customTabs.map { ForumTab.Custom(it.tabId, it.tabName, it.tabType) }
+    val postTabs = customTabs
+        .filter { it.is_no_show_in_publisher != 1 && it.no_can_post != 1 }
         .map { ForumTab.Custom(it.tabId, it.tabName, it.tabType) }
     return ForumDetail(
         id = forum.id,
@@ -365,7 +367,20 @@ private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
         ruleTitle = forum_rule?.takeIf { it.has_forum_rule == 1 }?.title?.takeIf { it.isNotEmpty() },
         goodClasses = forum.good_classify.map { GoodClass(it.class_id, it.class_name) }.toImmutableList(),
         tabs = (ForumTab.Fixed + custom).toImmutableList(),
+        postTabs = postTabs.toImmutableList(),
+        postingRefused = postingRefused(),
     )
+}
+
+/**
+ * Why a thread can't be started here, from the page's anti-spam state: the forum taking nothing
+ * new, or the server's own reason. Its reason text is there even where posting is allowed, so it
+ * only counts when posting isn't, and a page that says neither allows it.
+ */
+internal fun FrsPageResponseData.postingRefused(): String? {
+    if (forum?.is_readonly == "1") return ""
+    val anti = anti ?: return null
+    return anti.forbid_info.takeIf { anti.ifpost != 1 && it.isNotEmpty() }
 }
 
 /** The type of the tabs a forum's moderators set up, as nav tabs list them. */

@@ -38,6 +38,8 @@ import oolong.client.data.history.AccountHistoryOwner
 import oolong.client.data.history.DatabaseThreadHistory
 import oolong.client.data.history.HistoryOwner
 import oolong.client.data.history.ThreadHistory
+import oolong.client.data.post.OwnThread
+import oolong.client.data.post.OwnThreads
 import oolong.client.data.post.PosterName
 import oolong.client.data.privatemessage.AccountUid
 import oolong.client.data.privatemessage.ImServer
@@ -52,6 +54,7 @@ import oolong.client.data.web.WebSessions
 import oolong.client.diagnostics.FileRecentResponses
 import oolong.client.diagnostics.RecentResponses
 import oolong.core.network.im.ImRemoteDataSource
+import oolong.core.network.user.UserRemoteDataSource
 import java.io.File
 import javax.inject.Singleton
 
@@ -121,6 +124,14 @@ abstract class RepositoryModule {
         @Singleton
         fun provideRecentResponses(@ApplicationContext context: Context): RecentResponses =
             FileRecentResponses(RecentResponses.dir(context))
+
+        @Provides
+        fun provideOwnThreads(remote: UserRemoteDataSource, accounts: AccountRepository): OwnThreads = OwnThreads {
+            val uid = accounts.current.value?.uid?.toLongOrNull() ?: return@OwnThreads emptyList()
+            remote.posts(uid, page = 1, threads = true).post_list.map {
+                OwnThread(threadId = it.thread_id, forumId = it.forum_id, title = it.title, time = it.create_time.toLong())
+            }
+        }
 
         @Provides
         fun providePosterName(accounts: AccountRepository): PosterName = PosterName { accounts.current.value?.nameShow }

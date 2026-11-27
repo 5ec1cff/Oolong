@@ -126,6 +126,7 @@ class ForumRepositoryTest {
                 todaySignCount = 1_200, hasHead = true, ruleTitle = "吧规",
                 goodClasses = persistentListOf(GoodClass(0, "全部"), GoodClass(3, "攻略")),
                 tabs = persistentListOf(ForumTab.Good, ForumTab.Latest, ForumTab.Hot, ForumTab.Custom(99, "吧友互助", 15)),
+                postTabs = persistentListOf(ForumTab.Custom(99, "吧友互助", 15)),
             ),
             page.forum,
         )
