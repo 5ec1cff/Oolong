@@ -5,8 +5,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import oolong.core.network.CommonParams
 import oolong.core.network.TiebaProfile
@@ -36,6 +39,12 @@ data class ImGroup(val id: Long, val type: Int, val lastMessageId: Long) {
 
         /** One forum's broadcasts to its members. */
         const val ForumBroadcasts = 30
+
+        /**
+         * Where pulling a group from its start begins: messages after this id. The private
+         * messages answer nothing from 0, the other groups answer the same from either.
+         */
+        const val FromStart = 1L
     }
 }
 
@@ -44,7 +53,7 @@ data class ImSession(val userId: Long, val userName: String, val portrait: Strin
 
 data class ImMessage(
     val id: Long,
-    /** 1 text; 7 a forum's broadcast and 10 counters, both JSON; 22 a read receipt. */
+    /** One of [ImMessage.Text] and the rest. */
     val type: Int,
     val content: String,
     /** Unix time in seconds. */
@@ -57,9 +66,56 @@ data class ImMessage(
     val senderPortrait: String,
     /** Who it was sent to. */
     val receiverId: Long,
+    val receiverName: String = "",
+    val receiverNameShow: String = "",
+    val receiverPortrait: String = "",
     /** The raw message, for fields not decoded yet. */
-    val raw: okio.ByteString,
-)
+    val raw: okio.ByteString = okio.ByteString.EMPTY,
+) {
+    /** The picture a [Picture] message carries, or null when it carries none that can be read. */
+    fun picture(): ImPicture? = if (type == Picture) ImPicture.parse(content) else null
+
+    companion object {
+        const val Text = 1
+
+        /** A picture, as JSON: see [ImPicture]. */
+        const val Picture = 2
+
+        /** A forum's broadcast, as JSON cards. */
+        const val Broadcast = 7
+
+        /** Counters of the user's notifications, as JSON. */
+        const val Counters = 10
+
+        /** That the other side read up to here. */
+        const val ReadReceipt = 22
+
+        /** A note from the server inside a conversation, such as that the two now follow each other. */
+        const val Tip = 30
+    }
+}
+
+/** A picture sent in a private message: [large] up to 900 px on its longer side, [small] smaller. */
+data class ImPicture(val large: String, val small: String, val width: Int, val height: Int) {
+    companion object {
+        /** Reads the JSON array a picture message holds; null when it holds no picture address. */
+        fun parse(content: String): ImPicture? {
+            val item = runCatching { Json.parseToJsonElement(content) }.getOrNull()?.let { element ->
+                (element as? JsonArray)?.firstOrNull() ?: element
+            } as? JsonObject ?: return null
+            fun field(name: String) = (item[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val large = field("big_src").ifEmpty { field("src") }
+            if (large.isEmpty()) return null
+            val size = field("bsize").split(',').mapNotNull { it.trim().toIntOrNull() }
+            return ImPicture(
+                large = large,
+                small = field("src").ifEmpty { large },
+                width = size.getOrNull(0) ?: 0,
+                height = size.getOrNull(1) ?: 0,
+            )
+        }
+    }
+}
 
 /** A notice from the server that group [groupId] has a new message, up to [messageId]. */
 data class ImPush(val groupId: Long, val groupType: Int, val messageId: Long, val type: Int)
@@ -170,10 +226,16 @@ class ImRemoteDataSource(
                     senderNameShow = message.userInfo?.nameShow.orEmpty(),
                     senderPortrait = message.userInfo?.portrait.orEmpty(),
                     receiverId = message.toUid,
+                    receiverName = message.toUserInfo?.userName.orEmpty(),
+                    receiverNameShow = message.toUserInfo?.nameShow.orEmpty(),
+                    receiverPortrait = message.toUserInfo?.portrait.orEmpty(),
                     raw = message.encodeByteString(),
                 )
             }
     }
+
+    /** Waits until the open connection ends, and tells why; at once when none is open. */
+    suspend fun awaitDisconnect(): Throwable = connection?.awaitEnd() ?: IOException("Not connected")
 
     suspend fun close() = mutex.withLock {
         connection?.close()

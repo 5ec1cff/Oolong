@@ -30,6 +30,7 @@ internal class ImConnection(
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<ImFrame>>()
     private val nextRequestId = AtomicInteger((System.currentTimeMillis() / 1000).toInt())
     private val opened = CompletableDeferred<Unit>()
+    private val ended = CompletableDeferred<Throwable>()
 
     @Volatile
     var closed = false
@@ -106,8 +107,12 @@ internal class ImConnection(
         fail(IOException("Closed"))
     }
 
+    /** Waits until the connection ends, and tells why. */
+    suspend fun awaitEnd(): Throwable = ended.await()
+
     private fun fail(t: Throwable) {
         if (failure == null) failure = t
+        ended.complete(failure ?: t)
         closed = true
         opened.completeExceptionally(t)
         pending.values.forEach { it.completeExceptionally(t) }
