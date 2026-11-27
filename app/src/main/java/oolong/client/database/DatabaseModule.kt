@@ -47,4 +47,7 @@ object DatabaseModule {
 
     @Provides
     fun provideOfflineThreadDao(database: AppDatabase) = database.offlineThreadDao()
+
+    @Provides
+    fun providePrivateMessageDao(database: AppDatabase) = database.privateMessageDao()
 }

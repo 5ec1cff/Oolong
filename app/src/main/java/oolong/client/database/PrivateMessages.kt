@@ -1,0 +1,161 @@
+package oolong.client.database
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * A private message of account [owner]'s, as much of it as is shown. The copy here is the one
+ * the user keeps: the server is not counted on to keep them. A picture is kept by address here
+ * and as a file of its own, apart from the database.
+ */
+@Entity(
+    tableName = "private_messages",
+    primaryKeys = ["owner", "id"],
+    // Message ids grow with time, so this index also orders a conversation by time
+    indices = [Index(value = ["owner", "peer_id", "id"])],
+)
+data class PrivateMessageEntity(
+    val owner: Long,
+    val id: Long,
+    /** The other side of the conversation, whoever sent it. */
+    @ColumnInfo(name = "peer_id") val peerId: Long,
+    @ColumnInfo(name = "from_me") val fromMe: Boolean,
+    val type: Int,
+    /** The text, or empty for a picture. */
+    val text: String,
+    /** A picture's address, up to 900 px on its longer side. */
+    val picture: String?,
+    @ColumnInfo(name = "picture_width") val pictureWidth: Int,
+    @ColumnInfo(name = "picture_height") val pictureHeight: Int,
+    /** Unix time in seconds. */
+    val time: Long,
+)
+
+/** Account [owner]'s conversation with [peerId]: who they are, and how far it has been read. */
+@Entity(tableName = "private_chats", primaryKeys = ["owner", "peer_id"])
+data class PrivateChatEntity(
+    val owner: Long,
+    @ColumnInfo(name = "peer_id") val peerId: Long,
+    /** As the newest message naming them did. */
+    val name: String,
+    @ColumnInfo(name = "name_show") val nameShow: String,
+    val portrait: String,
+    /** The last message seen; the other side's messages after it are unread. */
+    @ColumnInfo(name = "read_up_to") val readUpTo: Long,
+)
+
+/** Where account [owner]'s next pull of group [groupId] starts: after message [after]. */
+@Entity(tableName = "private_message_cursors", primaryKeys = ["owner", "group_id"])
+data class PrivateMessageCursorEntity(
+    val owner: Long,
+    @ColumnInfo(name = "group_id") val groupId: Long,
+    val after: Long,
+)
+
+/** A conversation with its newest message and how many of the other side's are unread. */
+data class PrivateChatRow(
+    @Embedded val chat: PrivateChatEntity,
+    @Embedded(prefix = "last_") val last: PrivateMessageEntity,
+    val unread: Int,
+)
+
+@Dao
+interface PrivateMessageDao {
+    /** Keeps messages not kept yet; one pulled again is left as it is, so pulls may overlap. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(messages: List<PrivateMessageEntity>)
+
+    /** The newest [limit] messages with [peerId], newest first. */
+    @Query("SELECT * FROM private_messages WHERE owner = :owner AND peer_id = :peerId ORDER BY id DESC LIMIT :limit")
+    fun latest(owner: Long, peerId: Long, limit: Int): Flow<List<PrivateMessageEntity>>
+
+    @Query(
+        """
+        SELECT c.*,
+            m.owner AS last_owner, m.id AS last_id, m.peer_id AS last_peer_id, m.from_me AS last_from_me, m.type AS last_type,
+            m.text AS last_text, m.picture AS last_picture, m.picture_width AS last_picture_width,
+            m.picture_height AS last_picture_height, m.time AS last_time,
+            (SELECT COUNT(*) FROM private_messages u
+                WHERE u.owner = c.owner AND u.peer_id = c.peer_id AND u.from_me = 0 AND u.type IN (:counted) AND u.id > c.read_up_to) AS unread
+        FROM private_chats c
+        JOIN private_messages m ON m.owner = c.owner AND m.peer_id = c.peer_id
+            AND m.id = (SELECT MAX(id) FROM private_messages x WHERE x.owner = c.owner AND x.peer_id = c.peer_id)
+        WHERE c.owner = :owner
+        ORDER BY m.id DESC
+        """
+    )
+    fun chats(owner: Long, counted: List<Int>): Flow<List<PrivateChatRow>>
+
+    @Query("SELECT * FROM private_chats WHERE owner = :owner AND peer_id = :peerId")
+    fun chatFlow(owner: Long, peerId: Long): Flow<PrivateChatEntity?>
+
+    @Query("SELECT * FROM private_chats WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun chat(owner: Long, peerId: Long): PrivateChatEntity?
+
+    @Upsert
+    suspend fun upsertChat(chat: PrivateChatEntity)
+
+    @Query("SELECT MAX(id) FROM private_messages WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun lastId(owner: Long, peerId: Long): Long?
+
+    @Query("UPDATE private_chats SET read_up_to = :id WHERE owner = :owner AND peer_id = :peerId AND read_up_to < :id")
+    suspend fun markRead(owner: Long, peerId: Long, id: Long)
+
+    @Query("SELECT after FROM private_message_cursors WHERE owner = :owner AND group_id = :groupId")
+    suspend fun cursor(owner: Long, groupId: Long): Long?
+
+    @Upsert
+    suspend fun upsertCursor(cursor: PrivateMessageCursorEntity)
+
+    /** Roughly the bytes the messages take, every account's: their text and addresses, and a little for each row. */
+    @Query("SELECT COALESCE(SUM(LENGTH(CAST(text AS BLOB)) + COALESCE(LENGTH(picture), 0) + 48), 0) FROM private_messages")
+    suspend fun bytes(): Long
+
+    @Query("SELECT picture FROM private_messages WHERE owner = :owner AND peer_id = :peerId AND picture IS NOT NULL")
+    suspend fun pictures(owner: Long, peerId: Long): List<String>
+
+    @Query("SELECT picture FROM private_messages WHERE owner = :owner AND picture IS NOT NULL")
+    suspend fun allPictures(owner: Long): List<String>
+
+    @Query("DELETE FROM private_messages WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun deleteMessages(owner: Long, peerId: Long)
+
+    @Query("DELETE FROM private_chats WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun deleteChatRow(owner: Long, peerId: Long)
+
+    /** Deletes the conversation with [peerId] and its messages. */
+    @Transaction
+    suspend fun deleteChat(owner: Long, peerId: Long) {
+        deleteMessages(owner, peerId)
+        deleteChatRow(owner, peerId)
+    }
+
+    @Query("DELETE FROM private_messages WHERE owner = :owner")
+    suspend fun deleteAllMessages(owner: Long)
+
+    @Query("DELETE FROM private_chats WHERE owner = :owner")
+    suspend fun deleteAllChats(owner: Long)
+
+    @Query("DELETE FROM private_message_cursors WHERE owner = :owner")
+    suspend fun deleteCursors(owner: Long)
+
+    @Query("SELECT owner FROM private_chats UNION SELECT owner FROM private_message_cursors")
+    suspend fun owners(): List<Long>
+
+    /** Deletes everything of account [owner]'s: for an account removed from the device. */
+    @Transaction
+    suspend fun deleteOwner(owner: Long) {
+        deleteAllMessages(owner)
+        deleteAllChats(owner)
+        deleteCursors(owner)
+    }
+}
