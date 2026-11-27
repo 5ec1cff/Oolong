@@ -193,6 +193,24 @@ class PostRemoteDataSourceTest {
     }
 
     @Test
+    fun `a new thread repeats its pictures, hiding and declaration in ext`() = runTest {
+        enqueue(AddThreadResponse(data_ = AddThreadResponseData(tid = "1", pid = "2")))
+
+        dataSource.addThread(
+            AddThreadRequestData(fid = "52", kw = "吧名", content = "正文#(pic,abc,100,200)", is_hide = "1"),
+            contentStatement = ContentStatement.ORIGINAL,
+        )
+
+        val sent = AddThreadRequest.ADAPTER.decode(parts("/c/c/thread/add?cmd=309730&format=protobuf").last().second).data_!!
+        assertEquals("""{"need_image":1,"is_hide":1,"need_follow_forum":0,"content_statement":"贴子原创声明"}""", sent.ext)
+    }
+
+    @Test
+    fun `a new thread without pictures or declaration says so in ext`() {
+        assertEquals("""{"need_image":0,"is_hide":0,"need_follow_forum":0}""", threadExt(hasPictures = false, hidden = false, contentStatement = null))
+    }
+
+    @Test
     fun `a new thread asks for a captcha as a reply does`() = runTest {
         server.enqueue(
             MockResponse.Builder().body(

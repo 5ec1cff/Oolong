@@ -71,12 +71,25 @@ class PostRemoteDataSource(
 
     /**
      * Starts a thread. [data] carries the business fields; the common request, with `tbs`, is
-     * filled in here as for [addPost], whose pipeline this shares.
+     * filled in here as for [addPost], whose pipeline this shares, and so is `ext`, which repeats
+     * whether the thread has pictures and is hidden from the profile.
+     *
+     * @param contentStatement what the author declares about the content, such as
+     * [ContentStatement.ORIGINAL]; null for nothing
      */
-    suspend fun addThread(data: AddThreadRequestData, tbs: String? = null): AddThreadResponseData {
+    suspend fun addThread(
+        data: AddThreadRequestData,
+        tbs: String? = null,
+        contentStatement: String? = null,
+    ): AddThreadResponseData {
         val common = commonParams.protobuf(profile, includeTbs = true)
             .let { if (tbs != null) it.copy(tbs = tbs) else it }
-        val request = AddThreadRequest(data.copy(common = common, tbs = "", sig = "", bot_conf = data.bot_conf))
+        val ext = threadExt(
+            hasPictures = data.content.orEmpty().contains("#(pic,"),
+            hidden = data.is_hide == "1",
+            contentStatement = contentStatement,
+        )
+        val request = AddThreadRequest(data.copy(common = common, tbs = "", sig = "", bot_conf = data.bot_conf, ext = ext))
         val fields = signedParams(commonParams.form(profile), withSig = false)
         val response = try {
             service.addThread(ProtobufBody(request, fields))
@@ -117,4 +130,19 @@ class PostRemoteDataSource(
         )
         if (error != null) throw error
     }
+}
+
+/** What an author may declare about a thread's content, as the server names it. */
+object ContentStatement {
+    const val ORIGINAL = "贴子原创声明"
+    const val AI_GENERATED = "贴子含AI内容"
+}
+
+/** The `ext` JSON of a new thread, written compactly with its keys in this order. */
+internal fun threadExt(hasPictures: Boolean, hidden: Boolean, contentStatement: String?): String = buildString {
+    append("{\"need_image\":").append(if (hasPictures) 1 else 0)
+    append(",\"is_hide\":").append(if (hidden) 1 else 0)
+    append(",\"need_follow_forum\":0")
+    if (contentStatement != null) append(",\"content_statement\":\"").append(contentStatement).append('"')
+    append('}')
 }
