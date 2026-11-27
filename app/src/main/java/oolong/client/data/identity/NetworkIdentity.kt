@@ -35,6 +35,7 @@ import oolong.core.network.identity.InstallIdentity
 import oolong.core.network.identity.NetworkType
 import oolong.core.network.identity.Session
 import oolong.core.network.identity.SessionProvider
+import oolong.core.network.im.ImRemoteDataSource
 import oolong.core.network.message.MessageRemoteDataSource
 import oolong.core.network.post.PostRemoteDataSource
 import oolong.core.network.search.SearchRemoteDataSource
@@ -278,6 +279,13 @@ object NetworkIdentityModule {
         commonParams: CommonParams,
         device: DeviceIdentity,
     ): MessageRemoteDataSource = MessageRemoteDataSource(network, commonParams, device)
+
+    @Provides
+    @Singleton
+    fun provideImRemoteDataSource(
+        commonParams: CommonParams,
+        device: DeviceIdentity,
+    ): ImRemoteDataSource = ImRemoteDataSource(commonParams, device)
 
     @Provides
     @Singleton
