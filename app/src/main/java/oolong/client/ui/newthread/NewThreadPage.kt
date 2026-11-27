@@ -3,27 +3,32 @@ package oolong.client.ui.newthread
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +38,7 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,10 +48,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -57,8 +65,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,8 +86,10 @@ import oolong.client.navigation.NewThreadKey
 import oolong.client.navigation.ThreadKey
 import oolong.client.ui.designsystem.Button
 import oolong.client.ui.designsystem.ConfirmDialog
+import oolong.client.ui.designsystem.ContentSwap
 import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
+import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.VerticalDivider
 import oolong.client.ui.designsystem.WavyLoader
 import oolong.client.ui.designsystem.choiceMenuItems
@@ -97,9 +109,11 @@ import oolong.client.ui.reply.PanelButton
 import oolong.client.ui.reply.ReplyEditor
 import oolong.client.ui.reply.RowButton
 import oolong.client.ui.reply.ToggleChip
-import oolong.client.ui.reply.rememberImeHeight
+import oolong.client.ui.reply.rememberPanelDock
 import oolong.client.ui.reply.rememberReplyEditorState
 import oolong.core.designsystem.theme.Corners
+import oolong.core.designsystem.theme.LocalReduceMotion
+import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.Radius
 import java.io.File
@@ -137,13 +151,19 @@ fun NewThreadPage(
     var title by rememberSaveable { mutableStateOf("") }
     var tabId by rememberSaveable { mutableStateOf<Int?>(null) }
     var panel by rememberSaveable { mutableStateOf(false) }
+    // Whether the panel was left for the keyboard, which it then waits for, or put away
+    var keyboardAsked by remember { mutableStateOf(false) }
+    fun showPanel(show: Boolean, keyboard: Boolean) {
+        keyboardAsked = keyboard
+        panel = show
+    }
     var showNotice by remember { mutableStateOf(settings[SettingKeys.PostOrReplyWarning]) }
     val discardDialog = rememberDialogState()
     val picker = rememberLauncherForActivityResult(PickMediasContract) { uris -> viewModel.addImages(uris.map(Uri::toString)) }
     val imeBottom = WindowInsets.ime.getBottom(density)
-    val imeHeight = rememberImeHeight(imeBottom, WindowInsets.imeAnimationTarget.getBottom(density))
     // The keyboard coming up, as when a field is tapped, takes the panel's place
-    LaunchedEffect(imeBottom > 0) { if (imeBottom > 0) panel = false }
+    LaunchedEffect(imeBottom > 0) { if (imeBottom > 0 && panel) showPanel(false, keyboard = true) }
+    val dock = rememberPanelDock(panelShown = panel, keyboardAsked = keyboardAsked)
     LaunchedEffect(viewModel) {
         viewModel.posted.collect { posted ->
             navigator.navigateUp()
@@ -155,10 +175,10 @@ fun NewThreadPage(
     fun leave() {
         if (written) discardDialog.show() else navigator.navigateUp()
     }
-    BackHandler(enabled = panel) { panel = false }
+    BackHandler(enabled = panel) { showPanel(false, keyboard = false) }
     BackHandler(enabled = !panel && written) { leave() }
     fun send() {
-        panel = false
+        showPanel(false, keyboard = false)
         editor.hideKeyboard()
         val tab = key.tabs.firstOrNull { it.id == tabId }?.let { ForumTab.Custom(it.id, it.name, CustomTabType) }
         viewModel.send(NewThread(key.forumId, key.forumName, title, editor.text.trim(), tab), key.tbs)
@@ -200,11 +220,9 @@ fun NewThreadPage(
             )
         },
         bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (panel) Modifier else Modifier.navigationBarsPadding().imePadding()),
-            ) {
+            // The tools ride the keyboard frame by frame, or the panel in its place, as one piece;
+            // the space under them is the keyboard's or the panel's, so the page above follows too
+            Column(modifier = Modifier.fillMaxWidth()) {
                 ToolBar(
                     panel = panel,
                     enabled = !state.busy,
@@ -212,25 +230,35 @@ fun NewThreadPage(
                     original = state.originalImages,
                     onPanel = {
                         if (panel) {
-                            panel = false
+                            showPanel(false, keyboard = true)
                             editor.showKeyboard()
                         } else {
                             editor.hideKeyboard()
-                            panel = true
+                            showPanel(true, keyboard = false)
                         }
                     },
                     onPick = { picker.launch(MaxImages - state.images.size) },
                     onOriginal = viewModel::setOriginalImages,
                 )
-                if (panel) {
-                    EmoticonPanel(
-                        onEmoticonClick = { editor.insert("#(${it.name})") },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(with(density) { imeHeight.toDp() })
-                            .background(colors.background)
-                            .navigationBarsPadding(),
-                    )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { dock.top.toDp() })
+                        .clipToBounds(),
+                ) {
+                    if (dock.panelUp) {
+                        EmoticonPanel(
+                            onEmoticonClick = { editor.insert("#(${it.name})") },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // Laid at its whole height from the top, so going down it slides rather than shrinks
+                                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                                .height(with(density) { dock.panelHeight.toDp() })
+                                .graphicsLayer { alpha = dock.panelAlpha }
+                                .background(colors.background)
+                                .navigationBarsPadding(),
+                        )
+                    }
                 }
             }
         },
@@ -245,7 +273,8 @@ fun NewThreadPage(
                 .padding(padding)
                 .padding(bottom = 16.dp),
         ) {
-            if (showNotice) {
+            // Notices open and close their space instead of shoving what follows
+            Reveal(value = Unit.takeIf { showNotice }) {
                 NoticeRow(icon = Symbols.Warning, text = stringResource(R.string.new_thread_notice_risk)) {
                     RowButton(stringResource(R.string.reply_notice_dismiss)) {
                         showNotice = false
@@ -253,9 +282,11 @@ fun NewThreadPage(
                     }
                 }
             }
-            state.error?.let { error -> ErrorRow(error, viewModel, onVerify = { viewModel.captcha()?.let(navigator::navigate) }, onRetry = ::send) }
+            Reveal(value = state.error) { error ->
+                ErrorRow(error, viewModel, onVerify = { viewModel.captcha()?.let(navigator::navigate) }, onRetry = ::send)
+            }
             Column(modifier = Modifier.alpha(faded)) {
-                TitleField(title = title, enabled = !state.busy, onTitle = { title = it.take(MaxTitleLength) }, onFocus = { panel = false })
+                TitleField(title = title, enabled = !state.busy, onTitle = { title = it.take(MaxTitleLength) }, onFocus = { if (panel) showPanel(false, keyboard = true) })
                 if (key.tabs.isNotEmpty()) {
                     TabSelector(tabs = key.tabs, selected = tabId, enabled = !state.busy, onSelect = { tabId = it })
                 }
@@ -264,7 +295,7 @@ fun NewThreadPage(
                     state = editor,
                     hint = stringResource(R.string.new_thread_content_hint),
                     enabled = !state.busy,
-                    onFocus = { panel = false },
+                    onFocus = { if (panel) showPanel(false, keyboard = true) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 96.dp)
@@ -316,11 +347,16 @@ private fun PublishButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) 
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         modifier = Modifier.padding(end = 4.dp),
     ) {
-        if (busy) {
-            WavyLoader(color = colors.onEmphasis, modifier = Modifier.size(14.dp))
-            Spacer(modifier = Modifier.size(6.dp))
+        // The spinner and the words swap in place, the button resizing with them rather than jumping
+        ContentSwap(targetState = busy, contentAlignment = Alignment.Center) { sending ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (sending) {
+                    WavyLoader(color = colors.onEmphasis, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                }
+                Text(text = stringResource(if (sending) R.string.new_thread_sending else R.string.new_thread_send))
+            }
         }
-        Text(text = stringResource(if (busy) R.string.new_thread_sending else R.string.new_thread_send))
     }
 }
 
@@ -368,6 +404,8 @@ private fun TabSelector(tabs: List<NewThreadKey.Tab>, selected: Int?, enabled: B
         modifier = Modifier
             .padding(start = 16.dp, top = 2.dp, bottom = 6.dp)
             .height(28.dp)
+            // Its width follows the chosen tab's name instead of jumping to it
+            .animateContentSize(animationSpec = Motion.settle())
             .clip(Corners.full)
             .background(colors.chip)
             .clickMenu(
@@ -401,21 +439,52 @@ private fun PictureGrid(
     onPlaced: (index: Int, bounds: Rect) -> Unit,
 ) {
     val colors = ExtendedTheme.colors
-    // The pictures' indices, then the add tile's place while there is room
-    val cells: List<Int> = images.indices.toList() + if (images.size < MaxImages) listOf(AddTile) else emptyList()
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        cells.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { index ->
+    val reduceMotion = LocalReduceMotion.current
+    // Each picture told apart by its address and which copy of it it is, then the add tile while there is room
+    val keys: List<Any> = buildList {
+        val seen = HashMap<String, Int>()
+        images.forEach { image ->
+            val copy = seen.merge(image, 1, Int::plus)!!
+            add("$image#$copy")
+        }
+        if (images.size < MaxImages) add(AddTile)
+    }
+    BoxWithConstraints(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
+        val density = LocalDensity.current
+        val gap = 6.dp
+        val cellSize = (maxWidth - gap * 2) / 3
+        val step = with(density) { (cellSize + gap).roundToPx() }
+        val rows = (keys.size + 2) / 3
+        // The block grows and shrinks with its rows instead of jumping
+        val height by animateDpAsState(
+            targetValue = cellSize * rows + gap * (rows - 1).coerceAtLeast(0),
+            animationSpec = if (reduceMotion) snap() else Motion.settle(),
+            label = "pictureGridHeight",
+        )
+        Box(modifier = Modifier.fillMaxWidth().height(height)) {
+            keys.forEachIndexed { place, cellKey ->
+                key(cellKey) {
+                    val target = IntOffset(step * (place % 3), step * (place / 3))
+                    // A cell glides to its new place when one before it goes or comes
+                    val offset = remember { Animatable(target, IntOffset.VectorConverter) }
+                    LaunchedEffect(target) {
+                        if (reduceMotion) offset.snapTo(target) else offset.animateTo(target, Motion.settle())
+                    }
+                    // A new picture grows in where it lands
+                    val appear = remember { Animatable(if (reduceMotion) 1f else 0f) }
+                    LaunchedEffect(Unit) { appear.animateTo(1f, Motion.pop()) }
                     val cell = Modifier
-                        .weight(1f)
-                        .aspectRatio(1f)
+                        .offset { offset.value }
+                        .size(cellSize)
+                        .graphicsLayer {
+                            alpha = appear.value.coerceIn(0f, 1f)
+                            val scale = lerp(0.85f, 1f, appear.value)
+                            scaleX = scale
+                            scaleY = scale
+                        }
                         .clip(Corners.sm)
                         .background(colors.chip)
-                    if (index == AddTile) {
+                    if (cellKey == AddTile) {
                         Box(
                             modifier = cell.clickable(
                                 interactionSource = null,
@@ -435,6 +504,7 @@ private fun PictureGrid(
                             )
                         }
                     } else {
+                        val index = place
                         Box(modifier = cell) {
                             AsyncImage(
                                 model = images[index],
@@ -471,15 +541,13 @@ private fun PictureGrid(
                         }
                     }
                 }
-                // A short last row keeps its cells the size of the others
-                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** The add tile's place among the pictures' indices. */
-private const val AddTile = -1
+/** The add tile's key among the pictures'. */
+private const val AddTile = "add"
 
 /** The tools on glass over the keyboard or the emoticons: emoticons, pictures, and with pictures the original-size choice. */
 @Composable
