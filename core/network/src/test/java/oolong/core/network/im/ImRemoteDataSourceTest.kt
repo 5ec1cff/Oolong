@@ -13,11 +13,21 @@ import okio.ByteString.Companion.toByteString
 import oolong.core.network.CommonParams
 import oolong.core.network.FakeDevice
 import oolong.core.network.FakeInstall
+import oolong.core.network.TiebaServerException
 import oolong.core.network.fakeSession
+import oolong.core.network.protos.im.BlockInfo
+import oolong.core.network.protos.im.CommitPersonalMsgRequest
+import oolong.core.network.protos.im.CommitPersonalMsgResponse
+import oolong.core.network.protos.im.CommitPersonalMsgResponseData
+import oolong.core.network.protos.im.CommitReceivedPmsgRequest
+import oolong.core.network.protos.im.CommitReceivedPmsgRequestData
+import oolong.core.network.protos.im.CommitReceivedPmsgResponse
+import oolong.core.network.protos.im.CommitReceivedPmsgResponseData
 import oolong.core.network.protos.im.GetGroupMsgRequest
 import oolong.core.network.protos.im.GetGroupMsgResponse
 import oolong.core.network.protos.im.GetGroupMsgResponseData
 import oolong.core.network.protos.im.GroupMsg
+import oolong.core.network.protos.im.ImError
 import oolong.core.network.protos.im.ImGroupInfo
 import oolong.core.network.protos.im.ImMsgInfo
 import oolong.core.network.protos.im.ImUserInfo
@@ -30,6 +40,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class ImRemoteDataSourceTest {
@@ -127,5 +138,67 @@ class ImRemoteDataSourceTest {
         assertEquals("1", request.data_.gettype)
         assertEquals(listOf(901L to "hi"), messages.map { it.id to it.content })
         assertEquals(7L, messages.single().senderId)
+    }
+
+    private fun serveSend(answer: CommitPersonalMsgResponse) = serve { frame ->
+        when (frame.cmd) {
+            1001 -> handshakeAnswer
+            205001 -> answer.encode()
+            205006 -> CommitReceivedPmsgResponse(data_ = CommitReceivedPmsgResponseData(readMsgId = 901)).encode()
+            else -> null
+        }
+    }
+
+    @Test
+    fun `sends a text with its record id, encrypted`() = runBlocking {
+        serveSend(CommitPersonalMsgResponse(data_ = CommitPersonalMsgResponseData(msgId = 902, groupId = 55, recordId = 90_001, toUid = 7)))
+
+        val sent = dataSource.send(toUid = 7, text = "测试", recordId = 90_001)
+
+        received.poll(5, TimeUnit.SECONDS)
+        val frame = received.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(205001, frame.cmd)
+        val request = CommitPersonalMsgRequest.ADAPTER.decode(frame.payload).data_!!
+        assertEquals(7L, request.toUid)
+        assertEquals(1, request.msgType)
+        assertEquals("测试", request.content)
+        assertEquals(90_001L, request.recordId)
+        assertEquals(ImSent(messageId = 902, groupId = 55, recordId = 90_001), sent)
+    }
+
+    @Test
+    fun `a message the server turns down fails with its reason`() = runBlocking {
+        serveSend(
+            CommitPersonalMsgResponse(
+                data_ = CommitPersonalMsgResponseData(blockInfo = BlockInfo(blockErrno = 3, blockErrmsg = "对方设置了不接收私信")),
+            )
+        )
+
+        val error = assertFailsWith<ImMessageRefusedException> { dataSource.send(toUid = 7, text = "x", recordId = 1) }
+
+        assertEquals(3, error.code)
+        assertEquals("对方设置了不接收私信", error.message)
+    }
+
+    @Test
+    fun `an error from the server fails the send`() = runBlocking {
+        serveSend(CommitPersonalMsgResponse(error = ImError(errorno = 110003, errmsg = "未登录")))
+
+        val error = assertFailsWith<TiebaServerException> { dataSource.send(toUid = 7, text = "x", recordId = 1) }
+
+        assertEquals(110003, error.code)
+    }
+
+    @Test
+    fun `tells how far the user read`() = runBlocking {
+        serveSend(CommitPersonalMsgResponse())
+
+        dataSource.reportRead(groupId = 55, peerId = 7, messageId = 901)
+
+        received.poll(5, TimeUnit.SECONDS)
+        val frame = received.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(205006, frame.cmd)
+        val request = CommitReceivedPmsgRequest.ADAPTER.decode(frame.payload).data_!!
+        assertEquals(CommitReceivedPmsgRequestData(groupId = 55, toUid = 7, msgType = 22, msgId = 901), request)
     }
 }

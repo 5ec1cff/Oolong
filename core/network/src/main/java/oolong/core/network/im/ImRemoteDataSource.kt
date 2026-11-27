@@ -16,6 +16,12 @@ import oolong.core.network.TiebaProfile
 import oolong.core.network.TiebaServerException
 import oolong.core.network.identity.DeviceIdentity
 import oolong.core.network.identity.NetworkType
+import oolong.core.network.protos.im.CommitPersonalMsgRequest
+import oolong.core.network.protos.im.CommitPersonalMsgRequestData
+import oolong.core.network.protos.im.CommitPersonalMsgResponse
+import oolong.core.network.protos.im.CommitReceivedPmsgRequest
+import oolong.core.network.protos.im.CommitReceivedPmsgRequestData
+import oolong.core.network.protos.im.CommitReceivedPmsgResponse
 import oolong.core.network.protos.im.GetGroupMsgRequest
 import oolong.core.network.protos.im.GetGroupMsgRequestData
 import oolong.core.network.protos.im.GetGroupMsgResponse
@@ -117,13 +123,19 @@ data class ImPicture(val large: String, val small: String, val width: Int, val h
     }
 }
 
+/** A private message the server took: its id in group [groupId], and the [recordId] it was sent with. */
+data class ImSent(val messageId: Long, val groupId: Long, val recordId: Long)
+
+/** The server turned a private message down, saying [message] when it says why. */
+class ImMessageRefusedException(val code: Int, override val message: String) : IOException(message)
+
 /** A notice from the server that group [groupId] has a new message, up to [messageId]. */
 data class ImPush(val groupId: Long, val groupType: Int, val messageId: Long, val type: Int)
 
 /**
- * The private message server, reached over a WebSocket opened on demand. Only reading is offered:
- * the handshake, the groups it lists, a group's messages after a given one, and the server's
- * pushes while the connection is open.
+ * The private message server, reached over a WebSocket opened on demand: the handshake, the
+ * groups it lists, a group's messages after a given one, the server's pushes while the connection
+ * is open, sending a text and telling how far the user has read.
  */
 class ImRemoteDataSource(
     private val commonParams: CommonParams,
@@ -234,6 +246,39 @@ class ImRemoteDataSource(
             }
     }
 
+    /**
+     * Sends [text] to user [toUid]. [recordId] tells this message apart from the user's others to
+     * them; the server answers with it. Fails with [ImMessageRefusedException] when the server
+     * turns the message down.
+     */
+    suspend fun send(toUid: Long, text: String, recordId: Long): ImSent {
+        connect()
+        val open = checkNotNull(connection)
+        val request = CommitPersonalMsgRequest(
+            CommitPersonalMsgRequestData(toUid = toUid, msgType = ImMessage.Text, content = text, recordId = recordId)
+        )
+        val answer = open.request(SendCmd, request.encode())
+        val response = CommitPersonalMsgResponse.ADAPTER.decode(answer.payload)
+        response.error.throwIfFailed(response)
+        val data = response.data_ ?: throw IOException("Sent without an answer")
+        val block = data.blockInfo
+        if (block != null && block.blockErrno != 0) throw ImMessageRefusedException(block.blockErrno, block.blockErrmsg)
+        if (data.msgId == 0L) throw IOException("Sent without a message id")
+        return ImSent(messageId = data.msgId, groupId = data.groupId, recordId = data.recordId)
+    }
+
+    /** Tells the server the user read the messages from [peerId] in group [groupId] up to [messageId]. */
+    suspend fun reportRead(groupId: Long, peerId: Long, messageId: Long) {
+        connect()
+        val open = checkNotNull(connection)
+        val request = CommitReceivedPmsgRequest(
+            CommitReceivedPmsgRequestData(groupId = groupId, toUid = peerId, msgType = ImMessage.ReadReceipt, msgId = messageId)
+        )
+        val answer = open.request(ReadCmd, request.encode())
+        val response = CommitReceivedPmsgResponse.ADAPTER.decode(answer.payload)
+        response.error.throwIfFailed(response)
+    }
+
     /** Waits until the open connection ends, and tells why; at once when none is open. */
     suspend fun awaitDisconnect(): Throwable = connection?.awaitEnd() ?: IOException("Not connected")
 
@@ -298,6 +343,8 @@ class ImRemoteDataSource(
         internal const val HandshakeCmd = 1001
         internal const val PullCmd = 202003
         internal const val PushCmd = 202006
+        internal const val SendCmd = 205001
+        internal const val ReadCmd = 205006
         private val AccountFields = setOf("BDUSS", "stoken", "tbs")
         private const val ExtensionsHeader = "Sec-WebSocket-Extensions"
         private const val Extensions = "im_version=2.3"
