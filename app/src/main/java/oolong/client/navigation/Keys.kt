@@ -87,6 +87,10 @@ data class UserProfileKey(val uid: Long, val tab: UserTab = UserTab.Threads) : K
 @Serializable
 data class UserFollowsKey(val uid: Long, val fans: Boolean, val name: String) : Key
 
+/** The private conversation with user [peerId]; [name] and [portrait] head it until its messages load. */
+@Serializable
+data class PrivateChatKey(val peerId: Long, val name: String = "", val portrait: String = "") : Key
+
 @Serializable
 data object EditProfileKey : Key
 

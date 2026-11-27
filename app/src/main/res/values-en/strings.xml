@@ -93,6 +93,11 @@
     </plurals>
     <string name="text_liked_one">Liked this · %1$s</string>
     <string name="text_liked_deleted">This was deleted</string>
+    <string name="title_private_chats">Chats</string>
+    <string name="private_message_picture">[Picture]</string>
+    <string name="private_chat_delete">Delete chat</string>
+    <string name="private_chat_delete_confirm">Delete the chat with %1$s?</string>
+    <string name="private_chat_delete_note">Its messages and pictures are removed from this device and cannot be recovered.</string>
     <string name="title_send_to_desktop">Add to home screen</string>
     <string name="toast_send_to_desktop_success">Shortcut requested</string>
     <string name="toast_send_to_desktop_failed">Couldn\'t create shortcut: %1$s</string>

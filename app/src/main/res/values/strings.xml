@@ -90,6 +90,11 @@
     </plurals>
     <string name="text_liked_one">赞了你 · %1$s</string>
     <string name="text_liked_deleted">内容已被删除</string>
+    <string name="title_private_chats">私信</string>
+    <string name="private_message_picture">[图片]</string>
+    <string name="private_chat_delete">删除对话</string>
+    <string name="private_chat_delete_confirm">删除与「%1$s」的对话？</string>
+    <string name="private_chat_delete_note">对话中的消息和图片将从本机删除，且无法恢复。</string>
     <string name="title_send_to_desktop">发送到桌面</string>
     <string name="toast_send_to_desktop_success">已尝试发送快捷方式</string>
     <string name="toast_send_to_desktop_failed">无法创建快捷方式：%1$s</string>

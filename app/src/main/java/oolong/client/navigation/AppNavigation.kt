@@ -42,6 +42,7 @@ import oolong.client.navigation.transition.PagePeek
 import oolong.client.navigation.transition.PageTransitions
 import oolong.client.navigation.transition.rememberPageScenes
 import oolong.client.ui.captcha.CaptchaPage
+import oolong.client.ui.chat.PrivateChatPage
 import oolong.client.ui.designsystem.LocalNavigationRailShown
 import oolong.client.ui.designsystem.adaptive.LocalWindowSizeClass
 import oolong.client.ui.designsystem.adaptive.WindowHeightSizeClass
@@ -125,6 +126,7 @@ private fun KeyContent(key: Key) {
         is ForumSearchPostKey -> ForumSearchPostPage(key)
         is UserProfileKey -> UserProfilePage(key)
         is UserFollowsKey -> UserFollowsPage(key)
+        is PrivateChatKey -> PrivateChatPage(key)
         EditProfileKey -> EditProfilePage()
         is NotificationsKey -> NotificationsPage(initialTab = key.initialTab)
         is SearchKey -> SearchPage(keyword = key.keyword)

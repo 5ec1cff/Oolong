@@ -1,17 +1,26 @@
 package oolong.client.ui.main.notifications
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import oolong.client.R
 import oolong.client.model.NotificationType
@@ -28,6 +37,8 @@ import oolong.client.ui.designsystem.TabText
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.main.MainTabs
 import oolong.client.ui.main.OnTabReselected
+import oolong.client.ui.main.notifications.chats.PrivateChatsListPage
+import oolong.client.ui.main.notifications.chats.PrivateChatsViewModel
 import oolong.client.ui.main.notifications.likes.ReceivedLikesListPage
 import oolong.client.ui.main.notifications.likes.ReceivedLikesViewModel
 import oolong.client.ui.main.notifications.list.NotificationsListPage
@@ -39,17 +50,17 @@ fun NotificationsPage(
     navigator: Navigator = LocalNavigator.current,
     initialTab: Int = 0,
 ) {
-    val pages = notificationPages()
     val pagerState = rememberPagerState(
         initialPage = initialTab,
-    ) { pages.size }
-    val coroutineScope = rememberCoroutineScope()
+    ) { NotificationTabCount }
+    val pages = notificationPages(pagerState)
+    val chatsUnread by hiltViewModel<PrivateChatsViewModel>().hasUnread.collectAsStateWithLifecycle(false)
     ProvideNavigator(navigator = navigator) {
         GlassScaffold(
             backgroundColor = Color.Transparent,
             topBar = {
                 GlassTopBar(
-                    title = { NotificationTabs(pagerState, pages.map { it.first }) },
+                    title = { NotificationTabs(pagerState, pages.map { it.first }, chatsUnread) },
                     centerTitle = true,
                     navigationIcon = {
                         BackNavigationIcon {
@@ -80,23 +91,26 @@ fun NotificationsTab(
     initialTab: Int = 0,
     viewModel: NotificationsViewModel = hiltViewModel(),
     likesViewModel: ReceivedLikesViewModel = hiltViewModel(),
+    chatsViewModel: PrivateChatsViewModel = hiltViewModel(),
 ) {
-    val pages = notificationPages()
     val pagerState = rememberPagerState(
         initialPage = initialTab,
-    ) { pages.size }
+    ) { NotificationTabCount }
+    val pages = notificationPages(pagerState)
+    val chatsUnread by chatsViewModel.hasUnread.collectAsStateWithLifecycle(false)
     // Tapping the tab again refreshes the list in view
     OnTabReselected(MainTabs.NOTIFICATIONS) {
-        when (val type = NotificationTypes.getOrNull(pagerState.currentPage)) {
-            null -> likesViewModel.refresh()
-            else -> viewModel.refresh(type)
+        when (pagerState.currentPage) {
+            LikesTab -> likesViewModel.refresh()
+            ChatsTab -> Unit
+            else -> viewModel.refresh(NotificationTypes[pagerState.currentPage])
         }
     }
     GlassScaffold(
         backgroundColor = Color.Transparent,
         topBar = {
             GlassTopBar(
-                title = { NotificationTabs(pagerState, pages.map { it.first }) },
+                title = { NotificationTabs(pagerState, pages.map { it.first }, chatsUnread) },
                 centerTitle = true,
             )
         },
@@ -114,12 +128,15 @@ fun NotificationsTab(
     }
 }
 
-/** The notification lists, in the order of the tabs; the likes come after them. */
+/** The notification lists, in the order of the tabs; the likes and the conversations come after them. */
 private val NotificationTypes = listOf(NotificationType.ReplyMe, NotificationType.AtMe)
+private const val LikesTab = 2
+private const val ChatsTab = 3
+private const val NotificationTabCount = 4
 
-/** The tabs' names and pages: replies, mentions, likes. */
+/** The tabs' names and pages: replies, mentions, likes, private conversations. */
 @Composable
-private fun notificationPages() = listOf<Pair<String, (@Composable (PaddingValues) -> Unit)>>(
+private fun notificationPages(pagerState: PagerState) = listOf<Pair<String, (@Composable (PaddingValues) -> Unit)>>(
     stringResource(id = R.string.messages_tab_replies) to @Composable {
         NotificationsListPage(type = NotificationType.ReplyMe, contentPadding = it)
     },
@@ -129,11 +146,14 @@ private fun notificationPages() = listOf<Pair<String, (@Composable (PaddingValue
     stringResource(id = R.string.messages_tab_likes) to @Composable {
         ReceivedLikesListPage(contentPadding = it)
     },
+    stringResource(id = R.string.title_private_chats) to @Composable {
+        PrivateChatsListPage(active = pagerState.currentPage == ChatsTab, contentPadding = it)
+    },
 )
 
 /** The pages' names on a tab capsule in the bar's title row: on these pages the tabs are the title. */
 @Composable
-private fun NotificationTabs(pagerState: PagerState, names: List<String>) {
+private fun NotificationTabs(pagerState: PagerState, names: List<String>, chatsUnread: Boolean) {
     val coroutineScope = rememberCoroutineScope()
     GlassTabRow(
         selectedTabIndex = pagerState.currentPage,
@@ -142,7 +162,17 @@ private fun NotificationTabs(pagerState: PagerState, names: List<String>) {
     ) {
         names.forEachIndexed { index, name ->
             GlassTab(
-                text = { TabText(name, pagerState.currentPage == index) },
+                text = {
+                    if (index == ChatsTab && chatsUnread) {
+                        // A dot after the name while a conversation has unread messages
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TabText(name, pagerState.currentPage == index)
+                            Box(modifier = Modifier.size(6.dp).background(ExtendedTheme.colors.emphasis, CircleShape))
+                        }
+                    } else {
+                        TabText(name, pagerState.currentPage == index)
+                    }
+                },
                 selected = pagerState.currentPage == index,
                 selectedContentColor = ExtendedTheme.colors.text,
                 unselectedContentColor = ExtendedTheme.colors.textSecondary,
