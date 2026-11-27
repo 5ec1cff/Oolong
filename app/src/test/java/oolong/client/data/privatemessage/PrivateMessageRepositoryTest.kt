@@ -144,6 +144,36 @@ class PrivateMessageRepositoryTest {
     }
 
     @Test
+    fun `a deleted conversation stays deleted when everything is pulled again`() = runBlocking {
+        server.pages[1L] = listOf(message(10, Peer, Me), message(11, Other, Me))
+        repository.catchUp(Me, Group)
+        repository.deleteChat(Peer)
+
+        // As after the messages were cleared: the server sends all of them again
+        database.privateMessageDao().deleteCursors(Me)
+        repository.catchUp(Me, Group)
+
+        assertEquals(listOf(Other), repository.chats.first().map { it.peer.id })
+        assertEquals(emptyList(), repository.messages(Peer).first())
+    }
+
+    @Test
+    fun `clearing messages pulls again what the server keeps, read as before`() = runBlocking {
+        server.pages[1L] = listOf(message(10, Peer, Me), message(11, Peer, Me))
+        repository.catchUp(Me, Group)
+        repository.markRead(Peer)
+
+        repository.clearMessages()
+        assertEquals(emptyList(), repository.chats.first())
+
+        server.asked.clear()
+        repository.catchUp(Me, Group)
+        assertEquals(1L, server.asked.first())
+        assertEquals(listOf(10L, 11L), repository.messages(Peer).first().map { it.id })
+        assertEquals(listOf(0), repository.chats.first().map { it.unread })
+    }
+
+    @Test
     fun `pulling the same messages again keeps one copy`() = runBlocking {
         server.pages[1L] = listOf(message(10, Peer, Me), message(11, Peer, Me))
         repository.catchUp(Me, Group)

@@ -53,6 +53,11 @@ data class PrivateChatEntity(
     @ColumnInfo(name = "read_up_to") val readUpTo: Long,
     /** The newest of the other side's messages the server was told were read. */
     @ColumnInfo(name = "reported_up_to", defaultValue = "0") val reportedUpTo: Long = 0,
+    /**
+     * The newest message when the user deleted the conversation: those up to it are not kept
+     * again when pulled anew. The row itself stays for that, shown only once newer messages come.
+     */
+    @ColumnInfo(name = "deleted_up_to", defaultValue = "0") val deletedUpTo: Long = 0,
 )
 
 /**
@@ -193,12 +198,15 @@ interface PrivateMessageDao {
     @Query("DELETE FROM private_outbox WHERE owner = :owner AND peer_id = :peerId")
     suspend fun deleteOutboxOf(owner: Long, peerId: Long)
 
-    /** Deletes the conversation with [peerId] and its messages. */
+    @Query("UPDATE private_chats SET deleted_up_to = :id WHERE owner = :owner AND peer_id = :peerId AND deleted_up_to < :id")
+    suspend fun markDeleted(owner: Long, peerId: Long, id: Long)
+
+    /** Deletes the conversation with [peerId]'s messages, and marks them not to be kept again. */
     @Transaction
     suspend fun deleteChat(owner: Long, peerId: Long) {
+        lastId(owner, peerId)?.let { markDeleted(owner, peerId, it) }
         deleteMessages(owner, peerId)
         deleteOutboxOf(owner, peerId)
-        deleteChatRow(owner, peerId)
     }
 
     @Query("DELETE FROM private_messages WHERE owner = :owner")
@@ -215,6 +223,18 @@ interface PrivateMessageDao {
 
     @Query("SELECT owner FROM private_chats UNION SELECT owner FROM private_message_cursors UNION SELECT owner FROM private_outbox")
     suspend fun owners(): List<Long>
+
+    /**
+     * Deletes account [owner]'s messages, sent or not, and where pulling them starts, so the next
+     * pull fetches again what the server still has. The conversations stay: how far each was
+     * read, and which the user deleted, which are not kept again.
+     */
+    @Transaction
+    suspend fun clearMessages(owner: Long) {
+        deleteAllMessages(owner)
+        deleteAllOutbox(owner)
+        deleteCursors(owner)
+    }
 
     /** Deletes everything of account [owner]'s: for an account removed from the device. */
     @Transaction

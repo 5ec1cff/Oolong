@@ -201,7 +201,10 @@ class PrivateMessageRepository @Inject constructor(
     /** Deletes the saved pictures; the messages stay and save theirs again when shown, if the address still works. */
     suspend fun clearPictures() = pictures.clear()
 
-    /** Deletes the conversation with [peerId] from the device, with its pictures. It can't be had again. */
+    /**
+     * Deletes the conversation with [peerId] from the device, with its pictures, for good: its
+     * messages are not kept again if pulled anew; newer ones open it again.
+     */
     suspend fun deleteChat(peerId: Long) {
         val uid = owner.value ?: return
         pulling.withLock {
@@ -209,6 +212,19 @@ class PrivateMessageRepository @Inject constructor(
             dao.deleteChat(uid, peerId)
             // A picture sent in another conversation too stays for that one
             pictures.delete(uid, gone, kept = dao.allPictures(uid))
+        }
+    }
+
+    /**
+     * Frees what the account in use's messages take: deletes them and their pictures from the
+     * device, and pulls again, the next time they are shown, whatever the server still has.
+     * Conversations the user deleted stay deleted.
+     */
+    suspend fun clearMessages() {
+        val uid = owner.value ?: return
+        pulling.withLock {
+            dao.clearMessages(uid)
+            pictures.deleteOwner(uid)
         }
     }
 
@@ -290,7 +306,11 @@ class PrivateMessageRepository @Inject constructor(
      * is history, not news.
      */
     private suspend fun keep(uid: Long, messages: List<ImMessage>, first: Boolean) {
-        val kept = messages.mapNotNull { message -> message.toEntity(uid)?.let { message to it } }
+        val deleted = HashMap<Long, Long>()
+        val kept = messages.mapNotNull { message -> message.toEntity(uid)?.let { message to it } }.filter { (_, entity) ->
+            // What the user deleted is not kept again
+            entity.id > deleted.getOrPut(entity.peerId) { dao.chat(uid, entity.peerId)?.deletedUpTo ?: 0 }
+        }
         dao.insert(kept.map { it.second })
         val recent = System.currentTimeMillis() / 1000 - FreshSeconds
         kept.groupBy { it.second.peerId }.forEach { (peerId, list) ->
@@ -299,7 +319,7 @@ class PrivateMessageRepository @Inject constructor(
                 ?: if (first) list.filter { it.second.time < recent }.maxOfOrNull { it.second.id } ?: 0 else 0
             // Named as the newest message that names the other side does
             val named = list.sortedByDescending { it.second.id }.map { it.first.toChat(uid, readUpTo) }.firstOrNull { it.name.isNotEmpty() }
-                ?.copy(reportedUpTo = existing?.reportedUpTo ?: 0)
+                ?.copy(reportedUpTo = existing?.reportedUpTo ?: 0, deletedUpTo = existing?.deletedUpTo ?: 0)
             dao.upsertChat(named ?: existing?.copy(readUpTo = readUpTo) ?: list.first().first.toChat(uid, readUpTo))
         }
     }
