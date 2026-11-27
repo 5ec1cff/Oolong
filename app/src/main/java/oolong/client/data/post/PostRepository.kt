@@ -46,6 +46,8 @@ data class NewThread(
     val title: String,
     val content: String,
     val tab: ForumTab.Custom? = null,
+    /** Whether others don't see it among the account's threads on its profile; the forum shows it all the same. */
+    val hiddenFromProfile: Boolean = false,
 )
 
 /** A thread the server took. */
@@ -195,7 +197,7 @@ internal fun newThreadRequest(thread: NewThread, nameShow: String, captcha: Capt
         entrance_type = "0",
         fid = thread.forumId.toString(),
         kw = thread.forumName,
-        is_hide = "0",
+        is_hide = if (thread.hiddenFromProfile) "1" else "0",
         is_ntitle = if (title.isEmpty()) "1" else "0",
         is_pictxt = "0",
         is_show_bless = 0,

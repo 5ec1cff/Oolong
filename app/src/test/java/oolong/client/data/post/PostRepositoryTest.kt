@@ -115,6 +115,14 @@ class PostRepositoryTest {
         assertEquals("1", request.is_ntitle)
         assertEquals("", request.tab_id)
         assertEquals("", request.is_general_tab)
+        assertEquals("0", request.is_hide)
+    }
+
+    @Test
+    fun `a new thread hidden from the profile says so`() {
+        val request = newThreadRequest(NewThread(52, "测试", "标题", "正文", hiddenFromProfile = true), "昵称", captcha = null)
+
+        assertEquals("1", request.is_hide)
     }
 
     @Test
