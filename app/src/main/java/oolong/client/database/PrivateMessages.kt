@@ -51,6 +51,31 @@ data class PrivateChatEntity(
     val portrait: String,
     /** The last message seen; the other side's messages after it are unread. */
     @ColumnInfo(name = "read_up_to") val readUpTo: Long,
+    /** The newest of the other side's messages the server was told were read. */
+    @ColumnInfo(name = "reported_up_to", defaultValue = "0") val reportedUpTo: Long = 0,
+)
+
+/**
+ * A text account [owner] wrote to [peerId] that the server has not taken yet: being sent, or
+ * failed. Once taken it becomes a [PrivateMessageEntity] under the id the server gave it, and the
+ * same message pulled later is that one again.
+ */
+@Entity(
+    tableName = "private_outbox",
+    primaryKeys = ["owner", "record_id"],
+    indices = [Index(value = ["owner", "peer_id"])],
+)
+data class PrivateOutboxEntity(
+    val owner: Long,
+    /** What the message is sent with, to tell it apart from the user's others; sent again with the same. */
+    @ColumnInfo(name = "record_id") val recordId: Long,
+    @ColumnInfo(name = "peer_id") val peerId: Long,
+    val text: String,
+    /** Unix time in seconds, when it was written. */
+    val time: Long,
+    val failed: Boolean,
+    /** Why the server turned it down, when it said. */
+    val reason: String?,
 )
 
 /** Where account [owner]'s next pull of group [groupId] starts: after message [after]. */
@@ -110,6 +135,39 @@ interface PrivateMessageDao {
     @Query("UPDATE private_chats SET read_up_to = :id WHERE owner = :owner AND peer_id = :peerId AND read_up_to < :id")
     suspend fun markRead(owner: Long, peerId: Long, id: Long)
 
+    @Query("SELECT MAX(id) FROM private_messages WHERE owner = :owner AND peer_id = :peerId AND from_me = 0")
+    suspend fun lastFromPeer(owner: Long, peerId: Long): Long?
+
+    @Query("UPDATE private_chats SET reported_up_to = :id WHERE owner = :owner AND peer_id = :peerId AND reported_up_to < :id")
+    suspend fun markReported(owner: Long, peerId: Long, id: Long)
+
+    /** The texts written to [peerId] and not taken by the server yet, in the order written. */
+    @Query("SELECT * FROM private_outbox WHERE owner = :owner AND peer_id = :peerId ORDER BY record_id")
+    fun outbox(owner: Long, peerId: Long): Flow<List<PrivateOutboxEntity>>
+
+    @Query("SELECT * FROM private_outbox WHERE owner = :owner AND record_id = :recordId")
+    suspend fun outboxItem(owner: Long, recordId: Long): PrivateOutboxEntity?
+
+    @Query("SELECT MAX(record_id) FROM private_outbox WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun lastRecordId(owner: Long, peerId: Long): Long?
+
+    @Upsert
+    suspend fun upsertOutbox(item: PrivateOutboxEntity)
+
+    @Query("DELETE FROM private_outbox WHERE owner = :owner AND record_id = :recordId")
+    suspend fun deleteOutbox(owner: Long, recordId: Long)
+
+    /** Texts still marked as being sent when the app starts were cut off: they count as failed. */
+    @Query("UPDATE private_outbox SET failed = 1 WHERE failed = 0")
+    suspend fun failUnsent()
+
+    /** The text the server took: kept under its id, and no longer waiting. */
+    @Transaction
+    suspend fun sent(item: PrivateOutboxEntity, message: PrivateMessageEntity) {
+        insert(listOf(message))
+        deleteOutbox(item.owner, item.recordId)
+    }
+
     @Query("SELECT after FROM private_message_cursors WHERE owner = :owner AND group_id = :groupId")
     suspend fun cursor(owner: Long, groupId: Long): Long?
 
@@ -132,10 +190,14 @@ interface PrivateMessageDao {
     @Query("DELETE FROM private_chats WHERE owner = :owner AND peer_id = :peerId")
     suspend fun deleteChatRow(owner: Long, peerId: Long)
 
+    @Query("DELETE FROM private_outbox WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun deleteOutboxOf(owner: Long, peerId: Long)
+
     /** Deletes the conversation with [peerId] and its messages. */
     @Transaction
     suspend fun deleteChat(owner: Long, peerId: Long) {
         deleteMessages(owner, peerId)
+        deleteOutboxOf(owner, peerId)
         deleteChatRow(owner, peerId)
     }
 
@@ -148,7 +210,10 @@ interface PrivateMessageDao {
     @Query("DELETE FROM private_message_cursors WHERE owner = :owner")
     suspend fun deleteCursors(owner: Long)
 
-    @Query("SELECT owner FROM private_chats UNION SELECT owner FROM private_message_cursors")
+    @Query("DELETE FROM private_outbox WHERE owner = :owner")
+    suspend fun deleteAllOutbox(owner: Long)
+
+    @Query("SELECT owner FROM private_chats UNION SELECT owner FROM private_message_cursors UNION SELECT owner FROM private_outbox")
     suspend fun owners(): List<Long>
 
     /** Deletes everything of account [owner]'s: for an account removed from the device. */
@@ -157,5 +222,6 @@ interface PrivateMessageDao {
         deleteAllMessages(owner)
         deleteAllChats(owner)
         deleteCursors(owner)
+        deleteAllOutbox(owner)
     }
 }

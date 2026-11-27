@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
@@ -28,11 +29,13 @@ import oolong.client.database.PrivateChatEntity
 import oolong.client.database.PrivateMessageCursorEntity
 import oolong.client.database.PrivateMessageDao
 import oolong.client.database.PrivateMessageEntity
+import oolong.client.database.PrivateOutboxEntity
 import oolong.client.model.PrivateChat
 import oolong.client.model.PrivateMessage
 import oolong.client.model.User
 import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
+import oolong.core.network.im.ImMessageRefusedException
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,7 +73,13 @@ class PrivateMessageRepository @Inject constructor(
     private val owner: StateFlow<Long?> = account.uid
     private val pulling = Mutex()
 
+    /** The private message group of the account connected last, for telling the server what was read. */
+    @Volatile
+    private var group: Long? = null
+
     init {
+        // Whatever was still being sent when the app last stopped didn't finish
+        scope.launch { dao.failUnsent() }
         // A removed account's messages and pictures go with it
         scope.launch {
             account.all.collect { kept ->
@@ -97,9 +106,79 @@ class PrivateMessageRepository @Inject constructor(
     /** Whether any conversation has messages from the other side not seen yet. */
     val hasUnread: Flow<Boolean> = chats.map { list -> list.any { it.unread > 0 } }.distinctUntilChanged()
 
-    /** The newest [limit] messages with [peerId], oldest first. */
+    /**
+     * The newest [limit] messages with [peerId], oldest first, then the user's texts the server
+     * has not taken yet.
+     */
     fun messages(peerId: Long, limit: Int = Int.MAX_VALUE): Flow<List<PrivateMessage>> = owner.flatMapLatest { uid ->
-        if (uid == null) flowOf(emptyList()) else dao.latest(uid, peerId, limit).map { list -> list.asReversed().map { it.toMessage() } }
+        if (uid == null) {
+            flowOf(emptyList())
+        } else {
+            combine(dao.latest(uid, peerId, limit), dao.outbox(uid, peerId)) { kept, waiting ->
+                kept.asReversed().map { it.toMessage() } + waiting.map { it.toMessage() }
+            }
+        }
+    }
+
+    /**
+     * Sends [text] to [peerId]: kept as being sent at once, then as sent under the server's id,
+     * or as failed. Nothing is sent again on its own; see [resend].
+     */
+    suspend fun send(peerId: Long, text: String) {
+        val uid = owner.value ?: return
+        val item = pulling.withLock {
+            // Above every message of the conversation's, as the server numbers the user's own
+            val base = maxOf((dao.lastId(uid, peerId) ?: 0) * 100, dao.lastRecordId(uid, peerId) ?: 0)
+            PrivateOutboxEntity(
+                owner = uid,
+                recordId = base + 1,
+                peerId = peerId,
+                text = text,
+                time = System.currentTimeMillis() / 1000,
+                failed = false,
+                reason = null,
+            ).also { dao.upsertOutbox(it) }
+        }
+        deliver(item)
+    }
+
+    /** Sends again a text that failed, under the same record id. */
+    suspend fun resend(message: PrivateMessage) {
+        val uid = owner.value ?: return
+        val item = dao.outboxItem(uid, -message.id)?.takeIf { it.failed } ?: return
+        val sending = item.copy(failed = false, reason = null)
+        dao.upsertOutbox(sending)
+        deliver(sending)
+    }
+
+    private suspend fun deliver(item: PrivateOutboxEntity) {
+        try {
+            val sent = server.send(item.peerId, item.text, item.recordId)
+            pulling.withLock {
+                dao.sent(
+                    item,
+                    PrivateMessageEntity(
+                        owner = item.owner,
+                        id = sent.messageId,
+                        peerId = item.peerId,
+                        fromMe = true,
+                        type = ImMessage.Text,
+                        text = item.text,
+                        picture = null,
+                        pictureWidth = 0,
+                        pictureHeight = 0,
+                        time = item.time,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { dao.upsertOutbox(item.copy(failed = true)) }
+            throw e
+        } catch (e: ImMessageRefusedException) {
+            dao.upsertOutbox(item.copy(failed = true, reason = e.message.takeIf { it.isNotBlank() }))
+        } catch (e: Exception) {
+            dao.upsertOutbox(item.copy(failed = true))
+        }
     }
 
     /** The other side of the conversation with [peerId], once a message with them is kept. */
@@ -133,11 +212,26 @@ class PrivateMessageRepository @Inject constructor(
         }
     }
 
-    /** Marks the conversation with [peerId] read up to its newest message, on this device only. */
+    /**
+     * Marks the conversation with [peerId] read up to its newest message, and tells the server so
+     * when the other side wrote something since it was last told.
+     */
     suspend fun markRead(peerId: Long) {
         val uid = owner.value ?: return
         val last = dao.lastId(uid, peerId) ?: return
         dao.markRead(uid, peerId, last)
+        val fromPeer = dao.lastFromPeer(uid, peerId) ?: return
+        val reported = dao.chat(uid, peerId)?.reportedUpTo ?: return
+        val groupId = group ?: return
+        if (fromPeer <= reported) return
+        try {
+            server.reportRead(groupId, peerId, fromPeer)
+            dao.markReported(uid, peerId, fromPeer)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Told again the next time the conversation is read
+        }
     }
 
     private fun follow(uid: Long): Flow<PrivateMessageSync> = flow {
@@ -176,6 +270,7 @@ class PrivateMessageRepository @Inject constructor(
 
     /** Pulls group [groupId] from where the last pull stopped, or from its start the first time. */
     internal suspend fun catchUp(uid: Long, groupId: Long) = pulling.withLock {
+        group = groupId
         val stored = dao.cursor(uid, groupId)
         var after = stored ?: ImGroup.FromStart
         // Each answer runs from the cursor on; a later one is asked for only if it may have stopped short
@@ -204,6 +299,7 @@ class PrivateMessageRepository @Inject constructor(
                 ?: if (first) list.filter { it.second.time < recent }.maxOfOrNull { it.second.id } ?: 0 else 0
             // Named as the newest message that names the other side does
             val named = list.sortedByDescending { it.second.id }.map { it.first.toChat(uid, readUpTo) }.firstOrNull { it.name.isNotEmpty() }
+                ?.copy(reportedUpTo = existing?.reportedUpTo ?: 0)
             dao.upsertChat(named ?: existing?.copy(readUpTo = readUpTo) ?: list.first().first.toChat(uid, readUpTo))
         }
     }
@@ -273,6 +369,17 @@ internal fun PrivateMessageEntity.toMessage() = PrivateMessage(
         else -> PrivateMessage.Content.Text(text)
     },
     time = time,
+)
+
+/** A text not taken by the server yet, under the negative of its record id so it can't be taken for a kept one. */
+internal fun PrivateOutboxEntity.toMessage() = PrivateMessage(
+    id = -recordId,
+    peerId = peerId,
+    fromMe = true,
+    content = PrivateMessage.Content.Text(text),
+    time = time,
+    delivery = if (failed) PrivateMessage.Delivery.Failed else PrivateMessage.Delivery.Sending,
+    failure = reason,
 )
 
 internal fun PrivateChatEntity.toUser() = User(

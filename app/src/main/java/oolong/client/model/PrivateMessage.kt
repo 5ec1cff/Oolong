@@ -11,7 +11,13 @@ data class PrivateMessage(
     val content: Content,
     /** Unix time in seconds. */
     val time: Long,
+    /** Whether the server has the message; only the user's own can be anything but [Delivery.Sent]. */
+    val delivery: Delivery = Delivery.Sent,
+    /** Why the server turned it down, when it did and said why. */
+    val failure: String? = null,
 ) {
+    enum class Delivery { Sent, Sending, Failed }
+
     @Immutable
     sealed interface Content {
         data class Text(val text: String) : Content

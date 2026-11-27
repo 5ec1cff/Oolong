@@ -18,13 +18,16 @@ import oolong.client.database.AppDatabase
 import oolong.client.model.PrivateMessage
 import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
+import oolong.core.network.im.ImMessageRefusedException
 import oolong.core.network.im.ImPush
+import oolong.core.network.im.ImSent
 import oolong.core.network.im.ImSession
 import org.junit.After
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class PrivateMessageRepositoryTest {
@@ -172,6 +175,67 @@ class PrivateMessageRepositoryTest {
         assertEquals(listOf(13L, 14L), repository.messages(Peer, limit = 2).first().map { it.id })
     }
 
+    @Test
+    fun `a text shows as sent under the server's id, and pulling it again keeps one`() = runBlocking {
+        server.pages[1L] = listOf(message(10, Peer, Me))
+        repository.catchUp(Me, Group)
+        server.sendResult = { 30 }
+
+        repository.send(Peer, "测试")
+
+        assertEquals(Triple(Peer, "测试", 10L * 100 + 1), server.sent.single())
+        val shown = repository.messages(Peer).first()
+        assertEquals(listOf(10L, 30L), shown.map { it.id })
+        assertEquals(PrivateMessage.Delivery.Sent, shown.last().delivery)
+        server.pages[10L] = listOf(message(30, Me, Peer, content = "测试"))
+        repository.catchUp(Me, Group)
+        assertEquals(listOf(10L, 30L), repository.messages(Peer).first().map { it.id })
+    }
+
+    @Test
+    fun `a text the server turns down stays as failed with its reason, and can be sent again`() = runBlocking {
+        server.pages[1L] = listOf(message(10, Peer, Me))
+        repository.catchUp(Me, Group)
+        server.sendResult = { throw ImMessageRefusedException(3, "对方不接收私信") }
+
+        repository.send(Peer, "x")
+
+        val failed = repository.messages(Peer).first().last()
+        assertEquals(PrivateMessage.Delivery.Failed, failed.delivery)
+        assertEquals("对方不接收私信", failed.failure)
+        assertTrue(failed.id < 0)
+        server.sendResult = { 31 }
+
+        repository.resend(failed)
+
+        assertEquals(listOf(1001L, 1001L), server.sent.map { it.third })
+        assertEquals(listOf(10L, 31L), repository.messages(Peer).first().map { it.id })
+    }
+
+    @Test
+    fun `a text cut off by an error with no reason fails plainly`() = runBlocking {
+        server.pages[1L] = listOf(message(10, Peer, Me))
+        repository.catchUp(Me, Group)
+        server.sendResult = { throw java.io.IOException("closed") }
+
+        repository.send(Peer, "x")
+
+        val failed = repository.messages(Peer).first().last()
+        assertEquals(PrivateMessage.Delivery.Failed, failed.delivery)
+        assertEquals(null, failed.failure)
+    }
+
+    @Test
+    fun `reading tells the server once, up to the other side's newest`() = runBlocking {
+        server.pages[1L] = listOf(message(10, Peer, Me), message(11, Me, Peer))
+        repository.catchUp(Me, Group)
+
+        repository.markRead(Peer)
+        repository.markRead(Peer)
+
+        assertEquals(listOf(Triple(Group, Peer, 10L)), server.reported)
+    }
+
     private class FakeServer : PrivateMessageServer {
         val pages = mutableMapOf<Long, List<ImMessage>>()
         val asked = mutableListOf<Long>()
@@ -184,6 +248,20 @@ class PrivateMessageRepositoryTest {
         }
 
         override val pushes = MutableSharedFlow<ImPush>()
+
+        /** What sending answers: the server's message id, or a failure. */
+        var sendResult: () -> Long = { 0 }
+        val sent = mutableListOf<Triple<Long, String, Long>>()
+        val reported = mutableListOf<Triple<Long, Long, Long>>()
+
+        override suspend fun send(toUid: Long, text: String, recordId: Long): ImSent {
+            sent += Triple(toUid, text, recordId)
+            return ImSent(messageId = sendResult(), groupId = Group, recordId = recordId)
+        }
+
+        override suspend fun reportRead(groupId: Long, peerId: Long, messageId: Long) {
+            reported += Triple(groupId, peerId, messageId)
+        }
 
         override suspend fun awaitDisconnect(): Throwable = kotlinx.coroutines.awaitCancellation()
 
