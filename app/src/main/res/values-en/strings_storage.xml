@@ -9,6 +9,9 @@
     <string name="storage_temporary">Temporary files</string>
     <string name="storage_clear_cache_confirm">Clear all cache?</string>
     <string name="storage_clear_cache_note">It is loaded again when needed.</string>
+    <string name="storage_message_pictures">Chat pictures</string>
+    <string name="storage_clear_message_pictures_confirm">Clear chat pictures?</string>
+    <string name="storage_clear_message_pictures_note">The messages stay. Pictures download again when viewed; those whose links have expired can no longer be shown.</string>
     <string name="storage_group_extensions">Smart extensions</string>
     <string name="storage_extensions_note">Downloaded when needed, run on this device</string>
     <string name="storage_runtime">Core components</string>
