@@ -3,6 +3,7 @@ package oolong.client.ui.newthread
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -27,9 +28,9 @@ class NewThreadViewModelTest {
     fun `a thread that got no answer but went through is opened, not sent again`() = runTest {
         coEvery { repository.startThread(thread, null, null) } throws PostResultUnknownException(IOException())
         coEvery { repository.findPosted(thread, any()) } returns PostedThread(300, 0)
-        val viewModel = NewThreadViewModel(repository)
+        val viewModel = NewThreadViewModel(repository).apply { setText(0, "正文") }
 
-        viewModel.send(thread, tbs = null)
+        viewModel.send(thread.copy(content = ""), tbs = null)
         runCurrent()
 
         assertEquals(PostedThread(300, 0), viewModel.posted.first())
@@ -41,9 +42,9 @@ class NewThreadViewModelTest {
     fun `a thread that got no answer and is not found may be sent again`() = runTest {
         coEvery { repository.startThread(thread, null, null) } throws PostResultUnknownException(IOException())
         coEvery { repository.findPosted(thread, any()) } returns null
-        val viewModel = NewThreadViewModel(repository)
+        val viewModel = NewThreadViewModel(repository).apply { setText(0, "正文") }
 
-        viewModel.send(thread, tbs = null)
+        viewModel.send(thread.copy(content = ""), tbs = null)
         runCurrent()
 
         assertEquals(NewThreadError.Unknown, viewModel.state.value.error)
@@ -63,5 +64,22 @@ class NewThreadViewModelTest {
         runCurrent()
 
         coVerify(exactly = 1) { repository.uploadPictures("测试", listOf("content://picture"), original = true) }
+    }
+
+    @Test
+    fun `placed pictures go where they stand and the rest after the text`() = runTest {
+        coEvery { repository.uploadPictures(any(), any(), any()) } returns listOf("#(pic,2,1,1)", "#(pic,1,1,1)")
+        val sent = slot<NewThread>()
+        coEvery { repository.startThread(capture(sent), null, null) } returns PostedThread(302, 0)
+        val viewModel = NewThreadViewModel(repository)
+        viewModel.setText(0, "上下")
+        viewModel.addImages(listOf("content://a", "content://b"))
+        viewModel.placeImage(pictureId = 2, blockId = 0, offset = 1)
+
+        viewModel.send(thread.copy(content = ""), tbs = null)
+        runCurrent()
+
+        coVerify(exactly = 1) { repository.uploadPictures("测试", listOf("content://b", "content://a"), original = false) }
+        assertEquals("上\n#(pic,2,1,1)\n下\n#(pic,1,1,1)", sent.captured.content)
     }
 }

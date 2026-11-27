@@ -810,6 +810,14 @@
     <string name="new_thread_refused">This forum isn\'t taking new threads</string>
     <string name="new_thread_unknown">Couldn\'t confirm it was posted. Check the forum\'s latest threads before posting again</string>
     <string name="new_thread_retry">Post again</string>
+    <string name="new_thread_place_at_cursor">Place at cursor</string>
+    <string name="new_thread_move_to_end">Move to end</string>
+    <string name="new_thread_visibility">Visibility</string>
+    <string name="new_thread_visibility_all">Everywhere</string>
+    <string name="new_thread_visibility_all_detail">In the forum and on your profile</string>
+    <string name="new_thread_visibility_hidden">Hidden on profile</string>
+    <string name="new_thread_visibility_hidden_detail">Others won\'t see it among your profile\'s threads</string>
+    <string name="new_thread_visibility_hidden_short">Hidden on profile</string>
     <string name="reply_verify">Verify</string>
     <string name="title_captcha">Verification</string>
     <string name="reply_error_verification">Complete verification to send. Your text has been kept.</string>

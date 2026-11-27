@@ -4,9 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +43,8 @@ sealed interface NewThreadError {
 
 @Immutable
 data class NewThreadState(
-    val images: ImmutableList<String> = persistentListOf(),
+    /** The text and its pictures, placed among it or after it. */
+    val body: ThreadBody = ThreadBody(),
     /** Whether the pictures go up at their original size. */
     val originalImages: Boolean = false,
     val uploading: Boolean = false,
@@ -93,14 +91,34 @@ class NewThreadViewModel @Inject constructor(
         }
     }
 
-    fun addImages(uris: List<String>) = _state.update { it.copy(images = (it.images + uris).toImmutableList()) }
+    fun addImages(uris: List<String>) = updateBody { it.addToGrid(uris) }
 
-    fun removeImage(index: Int) = _state.update { state ->
-        state.copy(images = state.images.filterIndexed { i, _ -> i != index }.toImmutableList())
-    }
+    fun removeImage(pictureId: Long) = updateBody { it.remove(pictureId) }
 
-    fun replaceImage(index: Int, uri: String) = _state.update { state ->
-        state.copy(images = state.images.mapIndexed { i, old -> if (i == index) uri else old }.toImmutableList())
+    fun replaceImage(pictureId: Long, uri: String) = updateBody { it.replace(pictureId, uri) }
+
+    fun setText(blockId: Long, text: String) = updateBody { it.withText(blockId, text) }
+
+    fun selectImage(pictureId: Long?) = updateBody { it.select(pictureId) }
+
+    /** Places picture [pictureId] in text block [blockId] at [offset]; null when it can't go there. */
+    fun placeImage(pictureId: Long, blockId: Long, offset: Int): BodyCursor? = changeBody { it.place(pictureId, blockId, offset) }
+
+    fun moveImageToEnd(pictureId: Long): BodyCursor? = changeBody { it.moveToEnd(pictureId) }
+
+    /** A backspace at the start of text block [blockId]; where the cursor goes, if it moves. */
+    fun backspaceAtStart(blockId: Long): BodyCursor? = changeBody { it.backspaceAtStart(blockId) }
+
+    private fun updateBody(change: (ThreadBody) -> ThreadBody) = _state.update { it.copy(body = change(it.body)) }
+
+    private fun changeBody(change: (ThreadBody) -> Pair<ThreadBody, BodyCursor?>?): BodyCursor? {
+        var cursor: BodyCursor? = null
+        _state.update { state ->
+            val (body, to) = change(state.body) ?: return@update state
+            cursor = to
+            state.copy(body = body)
+        }
+        return cursor
     }
 
     fun setOriginalImages(original: Boolean) = _state.update { it.copy(originalImages = original) }
@@ -110,16 +128,20 @@ class NewThreadViewModel @Inject constructor(
     /** The captcha the thread waits on, to open; null when it waits on none the app can show. */
     fun captcha(): CaptchaKey? = waiting?.let { (request, captcha) -> CaptchaKey(captcha.picUrl, request) }
 
-    /** Uploads the pictures picked, if any, and sends [thread] with them, once. */
+    /**
+     * Uploads the pictures, if any, and sends [thread] with the body as its content, the pictures
+     * placed in the text where they stand and the rest after it, once.
+     */
     fun send(thread: NewThread, tbs: String?) = actions.launch("send") {
         _state.update { it.copy(error = null) }
-        val images = _state.value.images
+        val body = _state.value.body
+        val images = body.pictures
         val content = if (images.isEmpty()) {
-            thread.content
+            body.content(emptyMap())
         } else {
             _state.update { it.copy(uploading = true) }
             val pictures = try {
-                repository.uploadPictures(thread.forumName, images, original = _state.value.originalImages)
+                repository.uploadPictures(thread.forumName, images.map { it.uri }, original = _state.value.originalImages)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -129,7 +151,7 @@ class NewThreadViewModel @Inject constructor(
                 _state.update { it.copy(uploading = false) }
             }
             pictures ?: return@launch
-            listOf(thread.content, pictures.joinToString("\n")).filter { it.isNotBlank() }.joinToString("\n")
+            body.content(images.map { it.id }.zip(pictures).toMap())
         }
         post(thread.copy(content = content), tbs, captcha = null)
     }

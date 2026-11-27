@@ -12,6 +12,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import android.webkit.MimeTypeMap
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.compose.runtime.Composable
@@ -48,12 +50,15 @@ class ReplyEditorState {
             field = value
             pending?.let { text -> value?.let { show(it, text) } }
             pending = null
+            pendingCursor?.let { offset -> value?.setSelection(offset.coerceIn(0, value.length())) }
+            pendingCursor = null
             if (focusPending && value != null) {
                 focusPending = false
                 value.post { showKeyboard(value.context, value) }
             }
         }
     private var pending: String? = null
+    private var pendingCursor: Int? = null
     private var focusPending = false
 
     /**
@@ -64,6 +69,66 @@ class ReplyEditorState {
 
     /** Sends the reply, as Ctrl+Enter on a keyboard asks; null while it can't be sent. */
     var onSend: (() -> Unit)? = null
+
+    /**
+     * A backspace with the cursor at the very start, where there is nothing to delete; null
+     * where that means nothing, as in a reply.
+     */
+    var onBackspaceAtStart: (() -> Unit)? = null
+
+    /** Where the cursor is, or the end of the text before the field is there. */
+    val cursor: Int get() = view?.selectionStart?.coerceAtLeast(0) ?: text.length
+
+    /** Whether the field has the keyboard's focus. */
+    val focused: Boolean get() = view?.hasFocus() == true
+
+    /** Puts the cursor at [offset], focused, with the keyboard up. */
+    fun focusAt(offset: Int) {
+        val view = view
+        if (view == null) {
+            pendingCursor = offset
+            focusPending = true
+            return
+        }
+        view.requestFocus()
+        view.setSelection(offset.coerceIn(0, view.length()))
+        showKeyboard(view.context, view)
+    }
+
+    /**
+     * The offset in the text nearest to [windowX], [windowY], a point in the window, and the
+     * window y where something put in there would start: the top of its line at the line's start,
+     * else the line's bottom, as what follows on the line moves below it. Null before the field
+     * is there.
+     */
+    fun offsetAt(windowX: Float, windowY: Float): Pair<Int, Float>? {
+        val view = view ?: return null
+        val location = IntArray(2).also(view::getLocationInWindow)
+        val layout = view.layout ?: return null
+        val y = (windowY - location[1] - view.totalPaddingTop).coerceIn(0f, (layout.height - 1).coerceAtLeast(0).toFloat())
+        val line = layout.getLineForVertical(y.toInt())
+        val offset = layout.getOffsetForHorizontal(line, windowX - location[0] - view.totalPaddingLeft)
+        return offset to (insertionY(offset) ?: return null)
+    }
+
+    /** Where something put in at [offset] would start, in the window y; see [offsetAt]. */
+    fun insertionY(offset: Int): Float? {
+        val view = view ?: return null
+        val layout = view.layout ?: return null
+        val location = IntArray(2).also(view::getLocationInWindow)
+        val at = offset.coerceIn(0, view.length())
+        val line = layout.getLineForOffset(at)
+        val y = if (at == layout.getLineStart(line)) layout.getLineTop(line) else layout.getLineBottom(line)
+        return (location[1] + view.totalPaddingTop + y).toFloat()
+    }
+
+    /** The window y of the top of the line [offset] is on. */
+    fun lineTop(offset: Int): Float? {
+        val view = view ?: return null
+        val layout = view.layout ?: return null
+        val location = IntArray(2).also(view::getLocationInWindow)
+        return (location[1] + view.totalPaddingTop + layout.getLineTop(layout.getLineForOffset(offset.coerceIn(0, view.length())))).toFloat()
+    }
 
     /** What is written, emoticons as their codes. */
     var text by mutableStateOf("")
@@ -130,6 +195,7 @@ fun ReplyEditor(
                 view.onImages = { uris -> state.onImages?.invoke(uris) }
                 view.takesImages = { state.onImages != null }
                 view.onSend = { state.onSend?.invoke() != null }
+                view.onBackspaceAtStart = { state.onBackspaceAtStart?.invoke() != null }
                 state.view = view
             }
         },
@@ -172,6 +238,8 @@ internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
         post { if (isEnabled != enabledWanted) isEnabled = enabledWanted }
     }
 
+    /** A backspace at the very start; false when that means nothing here. */
+    var onBackspaceAtStart: () -> Boolean = { false }
     private var fixing = false
 
     init {
@@ -235,7 +303,27 @@ internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
     // Ctrl+Enter sends, as in other apps' message fields; Enter alone starts a new line
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if ((keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) && event.isCtrlPressed && onSend()) return true
+        if (keyCode == KeyEvent.KEYCODE_DEL && atStart() && onBackspaceAtStart()) return true
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun atStart() = selectionStart == 0 && selectionEnd == 0
+
+    // Keyboards delete through the connection, which at the very start has nothing to delete and
+    // so tells nobody; a delete asked there is the backspace at the start
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val connection = super.onCreateInputConnection(outAttrs) ?: return null
+        return object : InputConnectionWrapper(connection, true) {
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (beforeLength > 0 && afterLength == 0 && atStart() && onBackspaceAtStart()) return true
+                return super.deleteSurroundingText(beforeLength, afterLength)
+            }
+
+            override fun sendKeyEvent(event: KeyEvent): Boolean {
+                if (event.keyCode == KeyEvent.KEYCODE_DEL && event.action == KeyEvent.ACTION_DOWN && atStart() && onBackspaceAtStart()) return true
+                return super.sendKeyEvent(event)
+            }
+        }
     }
 
     fun setCursorColor(color: Int) {

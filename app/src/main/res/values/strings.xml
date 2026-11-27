@@ -799,6 +799,14 @@
     <string name="new_thread_refused">本吧暂不能发帖</string>
     <string name="new_thread_unknown">未能确认是否已发出，可查看本吧最新帖子后再重发</string>
     <string name="new_thread_retry">重发</string>
+    <string name="new_thread_place_at_cursor">放到光标处</string>
+    <string name="new_thread_move_to_end">移到末尾</string>
+    <string name="new_thread_visibility">可见范围</string>
+    <string name="new_thread_visibility_all">全场景可见</string>
+    <string name="new_thread_visibility_all_detail">吧内、个人主页均可见</string>
+    <string name="new_thread_visibility_hidden">个人主页不可见</string>
+    <string name="new_thread_visibility_hidden_detail">个人主页中该贴对其他用户不展示</string>
+    <string name="new_thread_visibility_hidden_short">主页不可见</string>
     <string name="reply_verify">去验证</string>
     <string name="title_captcha">安全验证</string>
     <string name="reply_error_verification">完成验证后才能发送，内容已保留</string>
