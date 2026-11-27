@@ -1,0 +1,243 @@
+package oolong.core.network.im
+
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.OkHttpClient
+import oolong.core.network.CommonParams
+import oolong.core.network.TiebaProfile
+import oolong.core.network.TiebaServerException
+import oolong.core.network.identity.DeviceIdentity
+import oolong.core.network.identity.NetworkType
+import oolong.core.network.protos.im.GetGroupMsgRequest
+import oolong.core.network.protos.im.GetGroupMsgRequestData
+import oolong.core.network.protos.im.GetGroupMsgResponse
+import oolong.core.network.protos.im.GroupLastId
+import oolong.core.network.protos.im.ImError
+import oolong.core.network.protos.im.PushNotifyResponse
+import oolong.core.network.protos.im.UpdateClientInfoRequest
+import oolong.core.network.protos.im.UpdateClientInfoRequestData
+import oolong.core.network.protos.im.UpdateClientInfoResponse
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** A group of messages on the server: the private messages, or other kinds. */
+data class ImGroup(val id: Long, val type: Int, val lastMessageId: Long) {
+    companion object {
+        /** The group holding the user's private messages. */
+        const val PrivateMessages = 6
+
+        /** Counters of the user's notifications. */
+        const val Counters = 8
+
+        /** One forum's broadcasts to its members. */
+        const val ForumBroadcasts = 30
+    }
+}
+
+/** What the handshake tells: who the account is, and its groups. */
+data class ImSession(val userId: Long, val userName: String, val portrait: String, val groups: List<ImGroup>)
+
+data class ImMessage(
+    val id: Long,
+    /** 1 text; 7 a forum's broadcast and 10 counters, both JSON; 22 a read receipt. */
+    val type: Int,
+    val content: String,
+    /** Unix time in seconds. */
+    val time: Long,
+    val senderId: Long,
+    /** The sender's account name. */
+    val senderName: String,
+    /** The sender's display name, when they have one. */
+    val senderNameShow: String,
+    val senderPortrait: String,
+    /** Who it was sent to. */
+    val receiverId: Long,
+    /** The raw message, for fields not decoded yet. */
+    val raw: okio.ByteString,
+)
+
+/** A notice from the server that group [groupId] has a new message, up to [messageId]. */
+data class ImPush(val groupId: Long, val groupType: Int, val messageId: Long, val type: Int)
+
+/**
+ * The private message server, reached over a WebSocket opened on demand. Only reading is offered:
+ * the handshake, the groups it lists, a group's messages after a given one, and the server's
+ * pushes while the connection is open.
+ */
+class ImRemoteDataSource(
+    private val commonParams: CommonParams,
+    private val device: DeviceIdentity,
+    client: OkHttpClient = OkHttpClient(),
+    private val url: String = DefaultUrl,
+    pingIntervalSeconds: Long = PingIntervalSeconds,
+    private val profile: TiebaProfile = TiebaProfile.PROTO,
+) {
+    private val client = client.newBuilder()
+        .pingInterval(pingIntervalSeconds, TimeUnit.SECONDS)
+        // OkHttp keeps this header to itself on WebSocket requests, and would refuse the
+        // server's echo of it as an extension it doesn't know
+        .addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header(ExtensionsHeader, Extensions).build())
+        }
+        .addNetworkInterceptor { chain ->
+            chain.proceed(chain.request()).newBuilder().removeHeader(ExtensionsHeader).build()
+        }
+        .build()
+    private val mutex = Mutex()
+    private val policy = ImReconnectPolicy()
+    private var connection: ImConnection? = null
+    private var session: ImSession? = null
+
+    private val _pushes = MutableSharedFlow<ImPush>(extraBufferCapacity = 64)
+
+    /** Makes each connection's cipher; tests give one whose secret they know. */
+    internal var newCipher: () -> ImCipher = { ImCipher() }
+
+    /** New-message notices while connected. */
+    val pushes: SharedFlow<ImPush> = _pushes.asSharedFlow()
+
+    /** Why the last connection ended, if it has. */
+    val lastFailure: Throwable? get() = connection?.failure
+
+    /** Connects and shakes hands unless already connected, and tells what the handshake told. */
+    suspend fun connect(): ImSession = mutex.withLock {
+        val open = connection
+        val known = session
+        if (open != null && !open.closed && known != null) return known
+        open?.close()
+        policy.check()
+        val fresh = ImConnection(client, url, ::onPush)
+        try {
+            // As the server asks: quicker over Wi-Fi
+            fresh.open(if (device.networkType == NetworkType.WIFI) 5_000 else 10_000)
+            val cipher = newCipher()
+            val answer = fresh.request(HandshakeCmd, handshake(cipher).encode(), encrypt = false)
+            val response = UpdateClientInfoResponse.ADAPTER.decode(answer.payload)
+            response.error.throwIfFailed(response)
+            val data = checkNotNull(response.data_) { "Handshake without data" }
+            val user = data.userInfo
+            if (user == null || user.userId == 0L || data.isUserAvailable != user.userId) {
+                throw IOException("Handshake refused the account")
+            }
+            fresh.cipher = cipher
+            val established = ImSession(
+                userId = user.userId,
+                userName = user.userName,
+                portrait = user.portrait,
+                groups = data.groupInfo.map { ImGroup(it.groupId, it.groupType, it.lastMsgId) },
+            )
+            connection = fresh
+            session = established
+            policy.succeeded()
+            established
+        } catch (e: Exception) {
+            fresh.close()
+            policy.failed()
+            throw e
+        }
+    }
+
+    /**
+     * The messages of group [groupId] after message [afterId], as the server returns them for
+     * [getType]; connects first if needed.
+     */
+    suspend fun messages(groupId: Long, afterId: Long, getType: Int = 1): List<ImMessage> {
+        connect()
+        val open = checkNotNull(connection)
+        val request = GetGroupMsgRequest(
+            cuid = cuid(),
+            data_ = GetGroupMsgRequestData(groupMids = listOf(GroupLastId(groupId, afterId)), gettype = getType.toString()),
+        )
+        val answer = open.request(PullCmd, request.encode())
+        val response = GetGroupMsgResponse.ADAPTER.decode(answer.payload)
+        response.error.throwIfFailed(response)
+        return response.data_?.groupInfo.orEmpty()
+            .filter { it.groupInfo?.groupId == groupId }
+            .flatMap { it.msgList }
+            .map { message ->
+                ImMessage(
+                    id = message.msgId,
+                    type = message.msgType,
+                    content = message.content,
+                    time = message.createTime.toLong(),
+                    senderId = message.userId.takeIf { it != 0L } ?: message.userInfo?.userId ?: 0,
+                    senderName = message.userInfo?.userName.orEmpty(),
+                    senderNameShow = message.userInfo?.nameShow.orEmpty(),
+                    senderPortrait = message.userInfo?.portrait.orEmpty(),
+                    receiverId = message.toUid,
+                    raw = message.encodeByteString(),
+                )
+            }
+    }
+
+    suspend fun close() = mutex.withLock {
+        connection?.close()
+        connection = null
+        session = null
+    }
+
+    private fun onPush(frame: ImFrame) {
+        if (frame.cmd != PushCmd) return
+        val response = try {
+            PushNotifyResponse.ADAPTER.decode(frame.payload)
+        } catch (e: IOException) {
+            return
+        }
+        response.multiMsg.mapNotNull { it.data_ }.forEach {
+            _pushes.tryEmit(ImPush(it.groupId, it.groupType, it.msgId, it.type))
+        }
+    }
+
+    private fun handshake(cipher: ImCipher): UpdateClientInfoRequest {
+        val session = checkNotNull(commonParams.session()) { "Not logged in" }
+        return UpdateClientInfoRequest(
+            cuid = cuid(),
+            data_ = UpdateClientInfoRequestData(
+                bduss = session.bduss,
+                device = deviceJson(),
+                secretKey = okio.ByteString.of(*cipher.sealedSecret()),
+                stoken = session.stoken.orEmpty(),
+            ),
+        )
+    }
+
+    /** The device fields the handshake carries: the form's common fields without the account's. */
+    internal fun deviceJson(): String {
+        val fields = commonParams.form(profile).filter { (name, _) -> name !in AccountFields }.toMap(LinkedHashMap())
+        fields["_os_version"] = device.osVersion
+        fields["user_agent"] = commonParams.userAgent(profile)
+        fields["net"] = device.networkType.toString()
+        fields["_phone_screen"] = "${device.screenWidth},${device.screenHeight}"
+        fields["scr_w"] = device.screenWidth.toString()
+        fields["scr_h"] = device.screenHeight.toString()
+        fields["scr_dip"] = device.screenDensity.toString()
+        fields["q_type"] = "0"
+        fields["pversion"] = "1.0.3"
+        fields["_msg_status"] = "0"
+        fields["_pic_quality"] = "0"
+        fields["sdk_ver"] = profile.sdkVersion
+        return JsonObject(fields.mapValues { JsonPrimitive(it.value) }).toString()
+    }
+
+    private fun cuid() = "${device.cuid}|com.baidu.tieba${profile.version}"
+
+    private fun ImError?.throwIfFailed(response: Any) {
+        if (this != null && errorno != 0) throw TiebaServerException(errorno, errmsg, response)
+    }
+
+    companion object {
+        const val DefaultUrl = "ws://im.tieba.baidu.com:8000"
+        const val PingIntervalSeconds = 180L
+        internal const val HandshakeCmd = 1001
+        internal const val PullCmd = 202003
+        internal const val PushCmd = 202006
+        private val AccountFields = setOf("BDUSS", "stoken", "tbs")
+        private const val ExtensionsHeader = "Sec-WebSocket-Extensions"
+        private const val Extensions = "im_version=2.3"
+    }
+}
