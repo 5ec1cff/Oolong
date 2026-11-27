@@ -59,16 +59,22 @@ import oolong.client.navigation.Navigator
 import oolong.client.navigation.OfflineThreadsKey
 import oolong.client.ui.designsystem.BackNavigationIcon
 import oolong.client.ui.designsystem.ConfirmDialog
+import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.DialogState
 import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.Refocus
+import oolong.client.ui.designsystem.clickMenu
+import oolong.client.ui.designsystem.menuAnchor
 import oolong.client.ui.designsystem.rememberDialogState
+import oolong.client.ui.designsystem.rememberMenuTriggerState
 import oolong.client.ui.designsystem.theme.ExtendedTheme
+import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.editor.rememberAutoMaskFiles
 import oolong.client.ui.settings.components.prefs.GroupHeader
 import oolong.client.ui.settings.components.prefs.PrefsChevron
+import oolong.client.ui.settings.components.prefs.PrefsChoiceValue
 import oolong.client.ui.settings.components.prefs.PrefsScreen
 import oolong.client.ui.settings.components.prefs.widgets.TextPref
 import oolong.core.designsystem.theme.Motion
@@ -78,6 +84,8 @@ private sealed interface Asked {
     data object ClearCache : Asked
 
     data object ClearMessagePictures : Asked
+
+    data object ClearChats : Asked
 
     data class Download(val ability: Ability) : Asked
 
@@ -198,20 +206,30 @@ fun StoragePage(
                         onClick = { navigator.navigate(OfflineThreadsKey) },
                     )
                 }
+                prefsItem {
+                    // Text and pictures together; what can go is chosen in a menu out of the size
+                    val bytes = size(now.messages + now.messagePictures)
+                    val clearPictures = stringResource(R.string.storage_clear_pictures)
+                    val clearChats = stringResource(R.string.storage_clear_chats)
+                    val actions = buildList {
+                        if (now.messagePictures > 0) add(ContextMenuItem(Symbols.Image, clearPictures) { ask(Asked.ClearMessagePictures) })
+                        if (now.messages > 0) add(ContextMenuItem(Symbols.Delete, clearChats) { ask(Asked.ClearChats) })
+                    }
+                    val menu = rememberMenuTriggerState()
+                    Box(modifier = if (actions.isEmpty()) Modifier else Modifier.clickMenu(items = { actions }, state = menu)) {
+                        TextPref(
+                            title = stringResource(R.string.title_private_chats),
+                            darkenOnDisable = false,
+                            trailingContent = {
+                                if (actions.isEmpty()) Value(bytes) else PrefsChoiceValue(text = bytes, modifier = Modifier.menuAnchor(menu))
+                            },
+                        )
+                    }
+                }
             }
             prefsGroup(header = { GroupHeader(stringResource(R.string.storage_group_other)) }) {
                 prefsItem {
                     TextPref(title = stringResource(R.string.storage_app), darkenOnDisable = false, trailingContent = { Value(size(now.app)) })
-                }
-                prefsItem {
-                    TextPref(title = stringResource(R.string.title_private_chats), darkenOnDisable = false, trailingContent = { Value(size(now.messages)) })
-                }
-                prefsItem {
-                    TextPref(
-                        title = stringResource(R.string.storage_message_pictures),
-                        darkenOnDisable = false,
-                        trailingContent = { Action(size(now.messagePictures), stringResource(R.string.button_clear)) { ask(Asked.ClearMessagePictures) } },
-                    )
                 }
                 prefsItem {
                     TextPref(title = stringResource(R.string.storage_records), darkenOnDisable = false, trailingContent = { Value(size(now.records)) })
@@ -254,6 +272,10 @@ private fun AskedDialog(asked: Asked?, dialog: DialogState, files: AutoMaskFiles
                     messages.clearPictures()
                     done()
                 }
+                Asked.ClearChats -> scope.launch {
+                    messages.clearMessages()
+                    done()
+                }
                 is Asked.Download -> files.start(what.ability)
                 is Asked.Delete -> scope.launch {
                     files.delete(what.ability)
@@ -264,7 +286,7 @@ private fun AskedDialog(asked: Asked?, dialog: DialogState, files: AutoMaskFiles
         },
         confirmText = stringResource(
             when (what) {
-                Asked.ClearCache, Asked.ClearMessagePictures, Asked.ClearAll -> R.string.button_clear
+                Asked.ClearCache, Asked.ClearMessagePictures, Asked.ClearChats, Asked.ClearAll -> R.string.button_clear
                 is Asked.Download -> R.string.storage_download
                 is Asked.Delete -> R.string.storage_delete
             },
@@ -274,6 +296,7 @@ private fun AskedDialog(asked: Asked?, dialog: DialogState, files: AutoMaskFiles
                 when (what) {
                     Asked.ClearCache -> stringResource(R.string.storage_clear_cache_confirm)
                     Asked.ClearMessagePictures -> stringResource(R.string.storage_clear_message_pictures_confirm)
+                    Asked.ClearChats -> stringResource(R.string.storage_clear_chats_confirm)
                     is Asked.Download -> stringResource(R.string.storage_download_confirm, name)
                     is Asked.Delete -> stringResource(R.string.storage_delete_confirm, name)
                     Asked.ClearAll -> stringResource(R.string.storage_clear_all_confirm)
@@ -285,6 +308,7 @@ private fun AskedDialog(asked: Asked?, dialog: DialogState, files: AutoMaskFiles
             when (what) {
                 Asked.ClearCache -> stringResource(R.string.storage_clear_cache_note)
                 Asked.ClearMessagePictures -> stringResource(R.string.storage_clear_message_pictures_note)
+                Asked.ClearChats -> stringResource(R.string.storage_clear_chats_note)
                 is Asked.Download -> {
                     val download by files.state(what.ability).collectAsState()
                     stringResource(R.string.storage_download_note, size(missingBytes(download)))

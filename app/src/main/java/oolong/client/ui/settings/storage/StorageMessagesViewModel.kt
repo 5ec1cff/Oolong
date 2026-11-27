@@ -15,4 +15,6 @@ class StorageMessagesViewModel @Inject constructor(
     suspend fun pictureBytes(): Long = repository.pictureBytes()
 
     suspend fun clearPictures() = repository.clearPictures()
+
+    suspend fun clearMessages() = repository.clearMessages()
 }
