@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import oolong.client.model.ForumTab
+import oolong.core.network.post.ContentStatement
 import oolong.core.network.post.PostRemoteDataSource
 import oolong.core.network.protos.ReplyExp
 import oolong.core.network.protos.addPost.AddPostRequestData
@@ -146,5 +147,15 @@ class PostRepositoryTest {
         assertNull(repository.findPosted(thread.copy(forumId = 53), since = 1_700_000_000))
         // One posted long before is another thread with the same title
         assertNull(repository.findPosted(thread, since = 1_700_001_000))
+    }
+
+    @Test
+    fun `a new thread's content declaration goes with it`() = runTest {
+        val statement = slot<String>()
+        coEvery { remote.addThread(any(), any(), capture(statement)) } returns AddThreadResponseData(tid = "300", pid = "400")
+
+        repository.startThread(NewThread(52, "测试", "", "正文", statement = ThreadStatement.Original), tbs = null)
+
+        assertEquals(ContentStatement.ORIGINAL, statement.captured)
     }
 }

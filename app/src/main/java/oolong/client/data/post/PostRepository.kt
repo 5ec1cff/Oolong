@@ -12,6 +12,7 @@ import oolong.client.data.settings.Settings
 import oolong.client.media.FileUtil
 import oolong.client.media.upload.ImageUploader
 import oolong.client.model.ForumTab
+import oolong.core.network.post.ContentStatement
 import oolong.core.network.post.PostRemoteDataSource
 import oolong.core.network.protos.addPost.AddPostRequestData
 import oolong.core.network.protos.addThread.AddThreadRequestData
@@ -48,7 +49,15 @@ data class NewThread(
     val tab: ForumTab.Custom? = null,
     /** Whether others don't see it among the account's threads on its profile; the forum shows it all the same. */
     val hiddenFromProfile: Boolean = false,
+    /** What the author declares about the content, if anything. */
+    val statement: ThreadStatement? = null,
 )
+
+/** What an author may declare about a thread's content. */
+enum class ThreadStatement(internal val value: String) {
+    AiGenerated(ContentStatement.AI_GENERATED),
+    Original(ContentStatement.ORIGINAL),
+}
 
 /** A thread the server took. */
 data class PostedThread(val threadId: Long, val postId: Long)
@@ -110,7 +119,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun startThread(thread: NewThread, tbs: String?, captcha: CaptchaAnswer? = null): PostedThread = withContext(io) {
         val response = try {
-            remote.addThread(newThreadRequest(thread, posterName.nameShow().orEmpty(), captcha), tbs)
+            remote.addThread(newThreadRequest(thread, posterName.nameShow().orEmpty(), captcha), tbs, thread.statement?.value)
         } catch (e: IOException) {
             throw PostResultUnknownException(e)
         }

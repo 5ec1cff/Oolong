@@ -818,6 +818,12 @@
     <string name="new_thread_visibility_hidden">Hidden on profile</string>
     <string name="new_thread_visibility_hidden_detail">Others won\'t see it among your profile\'s threads</string>
     <string name="new_thread_visibility_hidden_short">Hidden on profile</string>
+    <string name="new_thread_statement">Content declaration</string>
+    <string name="new_thread_statement_none">None</string>
+    <string name="new_thread_statement_ai">Contains AI-generated content</string>
+    <string name="new_thread_statement_original">Original work</string>
+    <string name="new_thread_statement_ai_short">AI content</string>
+    <string name="new_thread_statement_original_short">Original</string>
     <string name="reply_verify">Verify</string>
     <string name="title_captcha">Verification</string>
     <string name="reply_error_verification">Complete verification to send. Your text has been kept.</string>

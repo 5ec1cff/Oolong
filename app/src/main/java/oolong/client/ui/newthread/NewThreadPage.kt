@@ -83,6 +83,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import oolong.client.R
 import oolong.client.data.post.NewThread
+import oolong.client.data.post.ThreadStatement
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.rememberSettings
 import oolong.client.media.PickMediasContract
@@ -163,6 +164,7 @@ fun NewThreadPage(
     var title by rememberSaveable { mutableStateOf("") }
     var tabId by rememberSaveable { mutableStateOf<Int?>(null) }
     var hidden by rememberSaveable { mutableStateOf(false) }
+    var statement by rememberSaveable { mutableStateOf<ThreadStatement?>(null) }
     var panel by rememberSaveable { mutableStateOf(false) }
     // Whether the panel was left for the keyboard, which it then waits for, or put away
     var keyboardAsked by remember { mutableStateOf(false) }
@@ -196,7 +198,7 @@ fun NewThreadPage(
         editors.hideKeyboard()
         val tab = key.tabs.firstOrNull { it.id == tabId }?.let { ForumTab.Custom(it.id, it.name, CustomTabType) }
         // The content is the body's, which the view model builds with the pictures once uploaded
-        viewModel.send(NewThread(key.forumId, key.forumName, title, content = "", tab = tab, hiddenFromProfile = hidden), key.tbs)
+        viewModel.send(NewThread(key.forumId, key.forumName, title, content = "", tab = tab, hiddenFromProfile = hidden, statement = statement), key.tbs)
     }
 
     // The fields show what a change did to the text, and the cursor goes where it says, scrolled
@@ -396,6 +398,7 @@ fun NewThreadPage(
                             TabSelector(tabs = key.tabs, selected = tabId, enabled = !state.busy, onSelect = { tabId = it })
                         }
                         VisibilitySelector(hidden = hidden, enabled = !state.busy, onSelect = { hidden = it })
+                        StatementSelector(statement = statement, enabled = !state.busy, onSelect = { statement = it })
                     }
                     VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     BodyBlocks(
@@ -580,6 +583,56 @@ private fun VisibilitySelector(hidden: Boolean, enabled: Boolean, onSelect: (Boo
         if (hidden) {
             Text(
                 text = stringResource(R.string.new_thread_visibility_hidden_short),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+            )
+        }
+    }
+}
+
+/** What the author declares about the content: a seal while nothing is declared, its short name once chosen, the choices in place. */
+@Composable
+private fun StatementSelector(statement: ThreadStatement?, enabled: Boolean, onSelect: (ThreadStatement?) -> Unit) {
+    val colors = ExtendedTheme.colors
+    val none = stringResource(R.string.new_thread_statement_none)
+    val ai = stringResource(R.string.new_thread_statement_ai)
+    val original = stringResource(R.string.new_thread_statement_original)
+    Row(
+        modifier = Modifier
+            .height(28.dp)
+            .animateContentSize(animationSpec = Motion.settle())
+            .clip(Corners.full)
+            .background(colors.chip)
+            .clickMenu(
+                items = {
+                    listOf(
+                        ContextMenuItem(null, none, selected = statement == null) { onSelect(null) },
+                        ContextMenuItem(null, ai, selected = statement == ThreadStatement.AiGenerated) { onSelect(ThreadStatement.AiGenerated) },
+                        ContextMenuItem(null, original, selected = statement == ThreadStatement.Original) { onSelect(ThreadStatement.Original) },
+                    )
+                },
+                enabled = enabled,
+                indication = PressFeedback.overlay(Corners.full),
+            )
+            .padding(horizontal = if (statement != null) 10.dp else 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = Symbols.Verified,
+            contentDescription = stringResource(R.string.new_thread_statement),
+            tint = if (statement != null) colors.text else colors.textSecondary,
+            modifier = Modifier.size(15.dp),
+        )
+        if (statement != null) {
+            Text(
+                text = stringResource(
+                    when (statement) {
+                        ThreadStatement.AiGenerated -> R.string.new_thread_statement_ai_short
+                        ThreadStatement.Original -> R.string.new_thread_statement_original_short
+                    }
+                ),
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text,

@@ -807,6 +807,12 @@
     <string name="new_thread_visibility_hidden">个人主页不可见</string>
     <string name="new_thread_visibility_hidden_detail">个人主页中该贴对其他用户不展示</string>
     <string name="new_thread_visibility_hidden_short">主页不可见</string>
+    <string name="new_thread_statement">内容声明</string>
+    <string name="new_thread_statement_none">不声明</string>
+    <string name="new_thread_statement_ai">贴子含AI内容</string>
+    <string name="new_thread_statement_original">贴子原创声明</string>
+    <string name="new_thread_statement_ai_short">含AI内容</string>
+    <string name="new_thread_statement_original_short">原创</string>
     <string name="reply_verify">去验证</string>
     <string name="title_captcha">安全验证</string>
     <string name="reply_error_verification">完成验证后才能发送，内容已保留</string>

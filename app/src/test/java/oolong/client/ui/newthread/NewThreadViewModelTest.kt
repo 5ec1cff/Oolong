@@ -11,6 +11,7 @@ import oolong.client.data.post.NewThread
 import oolong.client.data.post.PostRepository
 import oolong.client.data.post.PostResultUnknownException
 import oolong.client.data.post.PostedThread
+import oolong.client.data.post.ThreadStatement
 import oolong.client.testing.MainDispatcherRule
 import org.junit.Rule
 import java.io.IOException
@@ -81,5 +82,17 @@ class NewThreadViewModelTest {
 
         coVerify(exactly = 1) { repository.uploadPictures("测试", listOf("content://b", "content://a"), original = false) }
         assertEquals("上\n#(pic,2,1,1)\n下\n#(pic,1,1,1)", sent.captured.content)
+    }
+
+    @Test
+    fun `the chosen content declaration goes with the thread`() = runTest {
+        val sent = slot<NewThread>()
+        coEvery { repository.startThread(capture(sent), null, null) } returns PostedThread(303, 0)
+        val viewModel = NewThreadViewModel(repository).apply { setText(0, "正文") }
+
+        viewModel.send(thread.copy(content = "", statement = ThreadStatement.AiGenerated), tbs = null)
+        runCurrent()
+
+        assertEquals(ThreadStatement.AiGenerated, sent.captured.statement)
     }
 }
