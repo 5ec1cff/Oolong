@@ -21,6 +21,7 @@ import oolong.client.model.ForumDetail
 import oolong.client.navigation.ForumDetailKey
 import oolong.client.navigation.ForumRuleDetailKey
 import oolong.client.navigation.ForumSearchPostKey
+import oolong.client.navigation.LoginKey
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.NewThreadKey
 import oolong.client.navigation.ProvideNavigator
@@ -64,7 +65,9 @@ fun ForumRoute(
                 ForumEvent.Search -> forum?.let { navigator.navigate(ForumSearchPostKey(it.name, it.id)) }
                 ForumEvent.NewThread -> forum?.let {
                     val refused = it.postingRefused
-                    if (refused != null) {
+                    if (!current.loggedIn) {
+                        navigator.navigate(LoginKey)
+                    } else if (refused != null) {
                         context.toastShort(refused.ifBlank { refusedDefault })
                     } else {
                         navigator.navigate(
@@ -104,6 +107,7 @@ fun ForumRoute(
     }
 
     val fab = when (Settings.of(context)[SettingKeys.ForumFabFunction]) {
+        "post" -> ForumFab.Post
         "refresh" -> ForumFab.Refresh
         "back_to_top" -> ForumFab.BackToTop
         else -> ForumFab.Hidden

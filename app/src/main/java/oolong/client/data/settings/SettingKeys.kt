@@ -53,7 +53,7 @@ object SettingKeys {
     /** Whether motion is reduced (see LocalReduceMotion), besides by the system turning animations off. */
     val ReduceMotion = Setting.boolean("reduceMotion", false)
 
-    val ForumFabFunction = Setting.string("forumFabFunction", "hide")
+    val ForumFabFunction = Setting.string("forumFabFunction", "post")
 
     /** The name of a [oolong.client.ui.thread.SubPostStyle]. */
     val SubPostStyle = Setting.string("subPostStyle", "Timeline")

@@ -71,7 +71,7 @@ import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.pressScale
 
 /** What the floating button does, as set in the settings. */
-enum class ForumFab { Refresh, BackToTop, Hidden }
+enum class ForumFab { Post, Refresh, BackToTop, Hidden }
 
 /**
  * The forum page: the header over the tabs' lists, going up under the bar as they scroll, and one
@@ -141,7 +141,6 @@ private fun ForumContent(
             topBar = {
                 ForumTopBar(
                     onEvent = onEvent,
-                    canPost = state.loggedIn,
                     menu = forumMenu(onEvent, liked = forum.liked),
                     title = { ForumBarTitle(forum, onEvent) },
                     hiddenFraction = { away.value },
@@ -182,17 +181,31 @@ private fun ForumContent(
                             .shadow(elevation = 8.dp, shape = CircleShape)
                             .background(pageAccentOrPrimary(), CircleShape)
                             .clickable(interactionSource = press, indication = PressFeedback.overlay(CircleShape), role = Role.Button) {
-                                coroutineScope.launch {
-                                    listStates[state.selectedTab]?.animateScrollToItem(0)
-                                    if (fab == ForumFab.Refresh) onEvent(ForumEvent.Refresh)
+                                if (fab == ForumFab.Post) {
+                                    onEvent(ForumEvent.NewThread)
+                                } else {
+                                    coroutineScope.launch {
+                                        listStates[state.selectedTab]?.animateScrollToItem(0)
+                                        if (fab == ForumFab.Refresh) onEvent(ForumEvent.Refresh)
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             tint = onPageAccent(),
-                            imageVector = if (fab == ForumFab.Refresh) Symbols.Refresh else Symbols.VerticalAlignTop,
-                            contentDescription = stringResource(if (fab == ForumFab.Refresh) R.string.btn_refresh else R.string.btn_back_to_top),
+                            imageVector = when (fab) {
+                                ForumFab.Post -> Symbols.Edit
+                                ForumFab.Refresh -> Symbols.Refresh
+                                else -> Symbols.VerticalAlignTop
+                            },
+                            contentDescription = stringResource(
+                                when (fab) {
+                                    ForumFab.Post -> R.string.title_new_thread
+                                    ForumFab.Refresh -> R.string.btn_refresh
+                                    else -> R.string.btn_back_to_top
+                                }
+                            ),
                         )
                     }
                 }

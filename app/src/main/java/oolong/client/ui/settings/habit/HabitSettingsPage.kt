@@ -26,6 +26,7 @@ val HabitSettings = settingsPage(R.string.title_settings_read_habit, HabitSettin
             "1" to R.string.title_sort_by_send,
         )
         choice(SettingKeys.ForumFabFunction, R.string.settings_forum_fab_function,
+            "post" to R.string.title_new_thread,
             "refresh" to R.string.btn_refresh,
             "back_to_top" to R.string.btn_back_to_top,
             "hide" to R.string.btn_hide,
