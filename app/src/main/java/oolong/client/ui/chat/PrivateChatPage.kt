@@ -1,5 +1,6 @@
 package oolong.client.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -7,13 +8,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,7 +28,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
@@ -41,12 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,6 +83,7 @@ import oolong.client.model.User
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.PrivateChatKey
 import oolong.client.navigation.UserProfileKey
+import oolong.client.ui.components.EmoticonText
 import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.components.NetworkImage
 import oolong.client.ui.components.relativeTime
@@ -97,6 +102,11 @@ import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.main.notifications.chats.FollowPrivateMessages
+import oolong.client.ui.reply.EmoticonPanel
+import oolong.client.ui.reply.PanelButton
+import oolong.client.ui.reply.ReplyEditor
+import oolong.client.ui.reply.rememberImeHeight
+import oolong.client.ui.reply.rememberReplyEditorState
 import oolong.client.util.TiebaUtil
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.PressFeedback
@@ -345,100 +355,130 @@ private fun RowScope.DeliveryMark(message: PrivateMessage, onResend: (PrivateMes
     }
 }
 
-/** A text field and a send button, floating over the bottom of the page, and the first-time notice over them. */
+/**
+ * A text field with the emoticons button and a send button, floating over the bottom of the page,
+ * the first-time notice over them, and the emoticons in place of the keyboard while they show.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatComposer(onSend: (String) -> Unit) {
     val colors = ExtendedTheme.colors
+    val density = LocalDensity.current
     val settings = rememberSettings()
     var showNotice by remember { mutableStateOf(settings[SettingKeys.PrivateMessageWarning]) }
-    var text by rememberSaveable { mutableStateOf("") }
-    val blank = text.isBlank()
+    val editor = rememberReplyEditorState()
+    var panel by rememberSaveable { mutableStateOf(false) }
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    val imeHeight = rememberImeHeight(imeBottom, WindowInsets.imeAnimationTarget.getBottom(density))
+    // The keyboard coming up, as when the field is tapped, takes the panel's place
+    LaunchedEffect(imeBottom > 0) { if (imeBottom > 0) panel = false }
+    BackHandler(enabled = panel) { panel = false }
+    val blank = editor.text.isBlank()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .then(if (panel) Modifier else Modifier.navigationBarsPadding().imePadding())
+            .padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (showNotice) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .floatingGlass(Corners.lg, barButton = false)
-                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(imageVector = Symbols.Warning, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
-                Text(
-                    text = stringResource(R.string.private_message_notice_risk),
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
-                    color = colors.text,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        showNotice = false
-                        settings[SettingKeys.PrivateMessageWarning] = false
-                    },
-                    modifier = Modifier.size(32.dp),
+        Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showNotice) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .floatingGlass(Corners.lg, barButton = false)
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(imageVector = Symbols.Warning, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = stringResource(R.string.private_message_notice_risk),
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = colors.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = {
+                            showNotice = false
+                            settings[SettingKeys.PrivateMessageWarning] = false
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Symbols.Close,
+                            contentDescription = stringResource(R.string.reply_notice_dismiss),
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .floatingGlass(Corners.full, barButton = false)
+                        .padding(start = 16.dp, end = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ReplyEditor(
+                        state = editor,
+                        hint = stringResource(R.string.private_message_hint),
+                        enabled = true,
+                        onFocus = { panel = false },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(max = 140.dp)
+                            .padding(vertical = 10.dp),
+                    )
+                    PanelButton(shown = panel) {
+                        if (panel) {
+                            panel = false
+                            editor.showKeyboard()
+                        } else {
+                            editor.hideKeyboard()
+                            panel = true
+                        }
+                    }
+                }
+                val press = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .pressScale(press)
+                        .size(44.dp)
+                        .floatingGlass(CircleShape, barButton = false)
+                        .clickable(
+                            interactionSource = press,
+                            indication = PressFeedback.overlay(CircleShape),
+                            enabled = !blank,
+                            role = Role.Button,
+                        ) {
+                            onSend(editor.text.trim())
+                            editor.setText("")
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Symbols.Close,
-                        contentDescription = stringResource(R.string.reply_notice_dismiss),
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(16.dp),
+                        imageVector = Symbols.Send,
+                        contentDescription = stringResource(R.string.private_message_send),
+                        tint = if (blank) colors.textDisabled else colors.accent,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
         }
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
+        if (panel) {
+            EmoticonPanel(
+                onEmoticonClick = { editor.insert("#(${it.name})") },
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 44.dp)
-                    .floatingGlass(Corners.full, barButton = false)
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (text.isEmpty()) {
-                    Text(text = stringResource(R.string.private_message_hint), fontSize = 15.sp, lineHeight = 22.sp, color = colors.textSecondary)
-                }
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    textStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = colors.text),
-                    cursorBrush = SolidColor(colors.accent),
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            val press = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .pressScale(press)
-                    .size(44.dp)
-                    .floatingGlass(CircleShape, barButton = false)
-                    .clickable(
-                        interactionSource = press,
-                        indication = PressFeedback.overlay(CircleShape),
-                        enabled = !blank,
-                        role = Role.Button,
-                    ) {
-                        onSend(text.trim())
-                        text = ""
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Symbols.Send,
-                    contentDescription = stringResource(R.string.private_message_send),
-                    tint = if (blank) colors.textDisabled else colors.accent,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+                    .fillMaxWidth()
+                    .height(with(density) { imeHeight.toDp() })
+                    .background(colors.background)
+                    .navigationBarsPadding(),
+            )
         }
     }
 }
@@ -448,7 +488,7 @@ private fun TextBubble(text: String, fromMe: Boolean) {
     val context = LocalContext.current
     val colors = ExtendedTheme.colors
     val copy = stringResource(R.string.menu_copy)
-    Text(
+    EmoticonText(
         text = text,
         modifier = Modifier
             .background(if (fromMe) colors.accent else colors.chip, Corners.lg)

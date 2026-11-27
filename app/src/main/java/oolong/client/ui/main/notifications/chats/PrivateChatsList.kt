@@ -43,6 +43,7 @@ import oolong.client.model.PrivateChat
 import oolong.client.model.PrivateMessage
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.PrivateChatKey
+import oolong.client.ui.components.EmoticonText
 import oolong.client.ui.components.relativeTime
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.ConfirmDialog
@@ -149,7 +150,7 @@ private fun PrivateChatRow(chat: PrivateChat, menu: () -> List<ContextMenuItem>,
                 Text(text = relativeTime(chat.last.time), fontSize = 12.sp, color = colors.textSecondary, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                EmoticonText(
                     text = preview(chat.last),
                     modifier = Modifier.weight(1f),
                     fontSize = 13.5.sp,

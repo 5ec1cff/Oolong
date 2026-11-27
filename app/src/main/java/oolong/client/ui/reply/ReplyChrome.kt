@@ -926,7 +926,7 @@ private fun LayoutCoordinates.boundsIn(container: LayoutCoordinates?): Rect =
  * once the keyboard has settled, not while it slides in or out.
  */
 @Composable
-private fun rememberImeHeight(imeBottom: Int, imeTarget: Int): Int {
+internal fun rememberImeHeight(imeBottom: Int, imeTarget: Int): Int {
     val settings = rememberSettings()
     var height by remember { mutableStateOf(settings[SettingKeys.ImeHeight]) }
     LaunchedEffect(imeBottom, imeTarget) {

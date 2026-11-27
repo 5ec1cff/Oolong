@@ -520,7 +520,7 @@ private val RemoveTarget = 36.dp
 
 /** The emoticons button, whose icon turns into the keyboard's while the panel shows. */
 @Composable
-private fun PanelButton(shown: Boolean, onClick: () -> Unit) {
+internal fun PanelButton(shown: Boolean, onClick: () -> Unit) {
     val colors = ExtendedTheme.colors
     val turn = remember { Animatable(if (shown) 1f else 0f, Motion.ProgressThreshold) }
     LaunchedEffect(shown) { turn.animateTo(if (shown) 1f else 0f, Motion.snap(Motion.ProgressThreshold)) }
