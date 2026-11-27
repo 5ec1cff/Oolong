@@ -456,7 +456,7 @@ internal fun RowButton(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToggleChip(
+internal fun ToggleChip(
     text: String,
     icon: ImageVector,
     checked: Boolean,

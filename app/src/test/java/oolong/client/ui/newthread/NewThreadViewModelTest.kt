@@ -50,4 +50,18 @@ class NewThreadViewModelTest {
         assertEquals(false, viewModel.state.value.busy)
         coVerify(exactly = 1) { repository.startThread(any(), any(), any()) }
     }
+
+    @Test
+    fun `pictures go up at their original size when that is chosen`() = runTest {
+        coEvery { repository.uploadPictures(any(), any(), any()) } returns listOf("#(pic,1,2,3)")
+        coEvery { repository.startThread(any(), null, null) } returns PostedThread(301, 0)
+        val viewModel = NewThreadViewModel(repository)
+        viewModel.addImages(listOf("content://picture"))
+        viewModel.setOriginalImages(true)
+
+        viewModel.send(thread, tbs = null)
+        runCurrent()
+
+        coVerify(exactly = 1) { repository.uploadPictures("测试", listOf("content://picture"), original = true) }
+    }
 }

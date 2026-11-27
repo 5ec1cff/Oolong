@@ -799,10 +799,11 @@
     <string name="reply_official_client">Official app</string>
     <string name="reply_copied_for_official">Copied. You can paste it in the official app.</string>
     <string name="title_new_thread">New thread</string>
-    <string name="title_new_thread_in">New thread · %1$s</string>
     <string name="new_thread_send">Post</string>
     <string name="new_thread_sending">Posting</string>
-    <string name="new_thread_title_hint">Title (optional)</string>
+    <string name="new_thread_title_hint">Title</string>
+    <string name="new_thread_no_tab">No section</string>
+    <string name="new_thread_discard_title">Discard this thread?</string>
     <string name="new_thread_content_hint">Content</string>
     <string name="new_thread_tab">Section</string>
     <string name="new_thread_notice_risk">Posting from this app may get the account restricted</string>

@@ -47,6 +47,8 @@ sealed interface NewThreadError {
 @Immutable
 data class NewThreadState(
     val images: ImmutableList<String> = persistentListOf(),
+    /** Whether the pictures go up at their original size. */
+    val originalImages: Boolean = false,
     val uploading: Boolean = false,
     val sending: Boolean = false,
     /** Looking among the account's threads for one whose sending got no answer. */
@@ -101,6 +103,8 @@ class NewThreadViewModel @Inject constructor(
         state.copy(images = state.images.mapIndexed { i, old -> if (i == index) uri else old }.toImmutableList())
     }
 
+    fun setOriginalImages(original: Boolean) = _state.update { it.copy(originalImages = original) }
+
     fun dismissError() = _state.update { it.copy(error = null) }
 
     /** The captcha the thread waits on, to open; null when it waits on none the app can show. */
@@ -115,7 +119,7 @@ class NewThreadViewModel @Inject constructor(
         } else {
             _state.update { it.copy(uploading = true) }
             val pictures = try {
-                repository.uploadPictures(thread.forumName, images, original = false)
+                repository.uploadPictures(thread.forumName, images, original = _state.value.originalImages)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

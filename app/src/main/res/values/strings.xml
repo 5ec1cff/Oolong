@@ -788,10 +788,11 @@
     <string name="reply_official_client">官方客户端</string>
     <string name="reply_copied_for_official">内容已复制，可在官方客户端粘贴</string>
     <string name="title_new_thread">发帖</string>
-    <string name="title_new_thread_in">发帖 · %1$s吧</string>
     <string name="new_thread_send">发布</string>
     <string name="new_thread_sending">发布中</string>
-    <string name="new_thread_title_hint">标题（选填）</string>
+    <string name="new_thread_title_hint">标题</string>
+    <string name="new_thread_no_tab">不选分区</string>
+    <string name="new_thread_discard_title">放弃这次编辑？</string>
     <string name="new_thread_content_hint">正文</string>
     <string name="new_thread_tab">分区</string>
     <string name="new_thread_notice_risk">在本应用发帖，账号可能受到限制</string>
