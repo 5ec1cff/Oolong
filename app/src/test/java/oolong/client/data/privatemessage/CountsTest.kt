@@ -17,4 +17,10 @@ class CountsTest {
         assertEquals(UnreadCounts(replies = 5), parseCounts("""{"replyme":5}"""))
         assertNull(parseCounts("not json"))
     }
+
+    @Test
+    fun `a read receipt gives the id read up to`() {
+        assertEquals(385521543663L, readReceipt("""{"eventId":22001,"eventParam":{"groupId":113689889,"readMsgId":385521543663}}"""))
+        assertNull(readReceipt("""{"eventId":22001}"""))
+    }
 }

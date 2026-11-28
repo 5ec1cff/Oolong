@@ -19,8 +19,8 @@ import androidx.room.RoomDatabase
         PrivateMessageCursorEntity::class,
         PrivateOutboxEntity::class,
     ],
-    version = 10,
-    autoMigrations = [AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
+    version = 11,
+    autoMigrations = [AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao

@@ -31,6 +31,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import oolong.client.arch.ApplicationScope
 import oolong.client.database.PrivateChatEntity
 import oolong.client.database.PrivateMessageCursorEntity
@@ -238,6 +239,11 @@ class PrivateMessageRepository @Inject constructor(
         return uid to chats
     }
 
+    /** How far the other side read the user's messages with them; the user's up to this id are read. */
+    fun peerReadUpTo(peerId: Long): Flow<Long> = owner.flatMapLatest { uid ->
+        if (uid == null) flowOf(0L) else dao.chatFlow(uid, peerId).map { it?.peerReadUpTo ?: 0L }
+    }.distinctUntilChanged()
+
     /** The other side of the conversation with [peerId], once a message with them is kept. */
     fun peer(peerId: Long): Flow<User?> = owner.flatMapLatest { uid ->
         if (uid == null) flowOf(null) else dao.chatFlow(uid, peerId).map { it?.toUser() }
@@ -397,8 +403,13 @@ class PrivateMessageRepository @Inject constructor(
                 ?: if (first) list.filter { it.second.time < recent }.maxOfOrNull { it.second.id } ?: 0 else 0
             // Named as the newest message that names the other side does
             val named = list.sortedByDescending { it.second.id }.map { it.first.toChat(uid, readUpTo) }.firstOrNull { it.name.isNotEmpty() }
-                ?.copy(reportedUpTo = existing?.reportedUpTo ?: 0, deletedUpTo = existing?.deletedUpTo ?: 0)
+                ?.copy(reportedUpTo = existing?.reportedUpTo ?: 0, deletedUpTo = existing?.deletedUpTo ?: 0, peerReadUpTo = existing?.peerReadUpTo ?: 0)
             dao.upsertChat(named ?: existing?.copy(readUpTo = readUpTo) ?: list.first().first.toChat(uid, readUpTo))
+        }
+        // The other side's read receipts: how far they read the user's messages
+        messages.filter { it.type == ImMessage.ReadReceipt && it.senderId != uid }.forEach { receipt ->
+            val read = readReceipt(receipt.content) ?: return@forEach
+            dao.markPeerRead(uid, receipt.senderId, read)
         }
     }
 
@@ -413,6 +424,13 @@ class PrivateMessageRepository @Inject constructor(
         private const val FreshSeconds = 7 * 24 * 3600L
         private val RetryDelaysMillis = longArrayOf(3_000, 10_000, 30_000, 60_000)
     }
+}
+
+/** The message id a read receipt says the other side read up to, `{"eventParam":{"readMsgId":…}}`, or null. */
+internal fun readReceipt(json: String): Long? = try {
+    Json.parseToJsonElement(json).jsonObject["eventParam"]?.jsonObject?.get("readMsgId")?.jsonPrimitive?.longOrNull
+} catch (e: Exception) {
+    null
 }
 
 /** The counts in a counters message, `{"replyme":0,"atme":0,"zan":0,"fans":0,…}`, or null when they can't be read. */

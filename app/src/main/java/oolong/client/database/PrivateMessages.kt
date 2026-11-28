@@ -58,6 +58,8 @@ data class PrivateChatEntity(
      * again when pulled anew. The row itself stays for that, shown only once newer messages come.
      */
     @ColumnInfo(name = "deleted_up_to", defaultValue = "0") val deletedUpTo: Long = 0,
+    /** How far the other side read the user's messages, as their read receipts say; those up to it are read. */
+    @ColumnInfo(name = "peer_read_up_to", defaultValue = "0") val peerReadUpTo: Long = 0,
 )
 
 /**
@@ -150,6 +152,9 @@ interface PrivateMessageDao {
 
     @Query("UPDATE private_chats SET read_up_to = :id WHERE owner = :owner AND peer_id = :peerId AND read_up_to < :id")
     suspend fun markRead(owner: Long, peerId: Long, id: Long)
+
+    @Query("UPDATE private_chats SET peer_read_up_to = :id WHERE owner = :owner AND peer_id = :peerId AND peer_read_up_to < :id")
+    suspend fun markPeerRead(owner: Long, peerId: Long, id: Long)
 
     @Query("SELECT MAX(id) FROM private_messages WHERE owner = :owner AND peer_id = :peerId AND from_me = 0")
     suspend fun lastFromPeer(owner: Long, peerId: Long): Long?

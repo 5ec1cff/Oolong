@@ -144,6 +144,9 @@ class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
         if (shown >= limit.value) limit.value += PageSize
     }
 
+    /** How far the other side read the user's messages. */
+    val peerReadUpTo: StateFlow<Long> = repository.peerReadUpTo(peerId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
     val peer: StateFlow<User?> = repository.peer(peerId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val sync: StateFlow<PrivateMessageSync> get() = repository.sync
@@ -201,6 +204,7 @@ fun PrivateChatPage(
     val navigator = LocalNavigator.current
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val peer by viewModel.peer.collectAsStateWithLifecycle()
+    val peerRead by viewModel.peerReadUpTo.collectAsStateWithLifecycle()
     var sync by remember { mutableStateOf<PrivateMessageSync>(PrivateMessageSync.Idle) }
     FollowPrivateMessages(active = true, viewModel.sync) { sync = it }
     // Whatever is on screen counts as seen, also what comes in while it is open
@@ -228,7 +232,7 @@ fun PrivateChatPage(
             loadingScreen = { Box(modifier = Modifier.padding(padding)) { DefaultLoadingScreen() } },
             emptyScreen = { Box(modifier = Modifier.padding(padding)) { DefaultEmptyScreen() } },
         ) {
-            ChatList(list, padding, viewModel::loadOlder, viewModel::picture, viewModel::resend)
+            ChatList(list, peerRead, padding, viewModel::loadOlder, viewModel::picture, viewModel::resend)
         }
     }
 }
@@ -236,12 +240,18 @@ fun PrivateChatPage(
 @Composable
 private fun ChatList(
     list: List<PrivateMessage>,
+    peerRead: Long,
     padding: PaddingValues,
     onLoadOlder: () -> Unit,
     picture: suspend (String) -> File?,
     onResend: (PrivateMessage) -> Unit,
 ) {
     val items = remember(list) { chatItems(list).asReversed() }
+    // Under the user's newest message, once the other side has read it
+    val read = remember(list, peerRead) {
+        list.lastOrNull { it.fromMe && it.content !is PrivateMessage.Content.Tip }
+            ?.takeIf { it.delivery == PrivateMessage.Delivery.Sent && it.id <= peerRead }?.id
+    }
     val pictures = remember(list) {
         list.mapNotNull { (it.content as? PrivateMessage.Content.Picture)?.let { picture -> it.id to picture } }
     }
@@ -264,7 +274,17 @@ private fun ChatList(
         items(items, key = { it.key }) { item ->
             when (item) {
                 is ChatItem.Time -> TimeLabel(item.time)
-                is ChatItem.Message -> MessageRow(item.message, pictureView, onResend)
+                is ChatItem.Message -> Column(horizontalAlignment = Alignment.End) {
+                    MessageRow(item.message, pictureView, onResend)
+                    if (item.message.id == read) {
+                        Text(
+                            text = stringResource(R.string.private_message_read),
+                            modifier = Modifier.padding(top = 2.dp, end = 4.dp),
+                            fontSize = 12.sp,
+                            color = ExtendedTheme.colors.textSecondary,
+                        )
+                    }
+                }
             }
         }
     }

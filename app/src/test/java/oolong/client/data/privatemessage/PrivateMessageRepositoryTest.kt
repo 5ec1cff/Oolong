@@ -115,6 +115,18 @@ class PrivateMessageRepositoryTest {
     }
 
     @Test
+    fun `the other side's read receipt says how far the user's messages were read`() = runBlocking {
+        server.pages[1L] = listOf(
+            message(10, Me, Peer, content = "早"),
+            message(11, Peer, Me, type = ImMessage.ReadReceipt, content = """{"eventId":22001,"eventParam":{"groupId":1,"readMsgId":10}}"""),
+        )
+
+        repository.catchUp(Me, Group)
+
+        assertEquals(10L, repository.peerReadUpTo(Peer).first())
+    }
+
+    @Test
     fun `pictures are kept with their size and read receipts are left out`() = runBlocking {
         server.pages[1L] = listOf(
             message(10, Peer, Me, type = ImMessage.Picture, content = """[{"bsize":"640,480","big_src":"http://a/big.jpg","src":"http://a/small.jpg","type":"3"}]"""),
