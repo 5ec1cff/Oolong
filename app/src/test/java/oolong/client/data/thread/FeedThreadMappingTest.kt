@@ -178,9 +178,10 @@ class FeedThreadMappingTest {
         val feed = thread.feed!!
         val brand = thread.copy(feed = feed.copy(log_param = listOf(kv("card_type", "brandLotteryAd"))))
         val network = thread.copy(feed = feed.copy(log_param = listOf(kv("card_type", "afd"))))
+        val liveRoom = thread.copy(feed = feed.copy(log_param = listOf(kv("card_type", "yyVoiceAdx"))))
         val promoted = thread.copy(feed = feed.copy(business_info = feed.business_info + kv("thread_type", "76")))
 
-        assertEquals(emptyList<Any>(), listOf(brand, network, promoted).toThreadSummaries(emoticons))
+        assertEquals(emptyList<Any>(), listOf(brand, network, liveRoom, promoted).toThreadSummaries(emoticons))
     }
 
     @Test

@@ -34,13 +34,13 @@ fun List<LayoutFactory>.toThreadSummaries(emoticons: EmoticonRegistry): List<Thr
 
 /**
  * Whether a card laid out as a thread is an advert: by its card's kind, as the advert networks'
- * own (`afd`, `bear`) and brands' (`brandLotteryAd` and the like), or by a thread type kept for
- * promotions.
+ * own (`afd`, `bear`), brands' (`brandLotteryAd` and the like) and those sold through an exchange
+ * (`yyVoiceAdx`, a live room's), or by a thread type kept for promotions.
  */
 private fun FeedLayout.isAdvert(): Boolean {
     val cardType = log_param.firstOrNull { it.key == "card_type" }?.value_.orEmpty()
     val threadType = business_info.firstOrNull { it.key == "thread_type" }?.value_?.toIntOrNull()
-    return cardType in AdvertCards || cardType.endsWith("Ad") || threadType in PromotedThreadTypes
+    return cardType in AdvertCards || cardType.endsWith("Ad") || cardType.endsWith("Adx") || threadType in PromotedThreadTypes
 }
 
 /** Whether the list has the forum's pinned threads, which only some of its answers carry. */
