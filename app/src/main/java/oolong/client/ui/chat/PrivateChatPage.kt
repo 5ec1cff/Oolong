@@ -1,5 +1,6 @@
 package oolong.client.ui.chat
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +62,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,6 +74,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import oolong.client.R
 import oolong.client.arch.ApplicationScope
+import oolong.client.background.notify.PrivateMessageNotifier
 import oolong.client.data.privatemessage.PrivateMessageRepository
 import oolong.client.data.privatemessage.PrivateMessageSync
 import oolong.client.data.settings.SettingKeys
@@ -121,6 +124,7 @@ class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
     @dagger.assisted.Assisted val peerId: Long,
     private val repository: PrivateMessageRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
     @dagger.assisted.AssistedFactory
     interface Factory {
@@ -149,6 +153,7 @@ class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
 
     /** Marks everything shown as seen. */
     fun markRead() {
+        repository.accountUid?.let { PrivateMessageNotifier.cancel(context, it, peerId) }
         viewModelScope.launch { repository.markRead(peerId) }
     }
 

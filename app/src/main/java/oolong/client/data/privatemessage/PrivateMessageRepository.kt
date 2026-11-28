@@ -73,6 +73,10 @@ class PrivateMessageRepository @Inject constructor(
     private val owner: StateFlow<Long?> = account.uid
     private val pulling = Mutex()
 
+    /** Whether [sync] is being collected, so the connection is open and in use. */
+    @Volatile
+    private var following = false
+
     /** The private message group of the account connected last, for telling the server what was read. */
     @Volatile
     private var group: Long? = null
@@ -90,6 +94,9 @@ class PrivateMessageRepository @Inject constructor(
             }
         }
     }
+
+    /** The account in use's uid, null when signed out. */
+    val accountUid: Long? get() = owner.value
 
     val sync: StateFlow<PrivateMessageSync> = owner
         .flatMapLatest { uid -> if (uid == null) flowOf(PrivateMessageSync.Idle) else follow(uid) }
@@ -181,6 +188,39 @@ class PrivateMessageRepository @Inject constructor(
         }
     }
 
+    /**
+     * Brings the account in use's messages up to date once, as when the app is in the background:
+     * connects, pulls and closes again, unless [sync] keeps them up to date already. False when
+     * it could not.
+     */
+    suspend fun pullOnce(): Boolean {
+        val uid = owner.value ?: return false
+        if (following) return true
+        return try {
+            val session = server.connect()
+            if (session.userId != uid) return false
+            session.groups.firstOrNull { it.type == ImGroup.PrivateMessages }?.let { catchUp(uid, it.id) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        } finally {
+            // Unless someone started looking meanwhile and uses the connection now
+            if (!following) withContext(NonCancellable) { server.close() }
+        }
+    }
+
+    /** The account in use's uid and the messages from other sides it has not read, by conversation, oldest first. */
+    suspend fun unread(): Pair<Long, List<Pair<User, List<PrivateMessage>>>>? {
+        val uid = owner.value ?: return null
+        val chats = dao.unread(uid, CountedTypes).groupBy { it.peerId }.mapNotNull { (peerId, list) ->
+            val chat = dao.chat(uid, peerId) ?: return@mapNotNull null
+            chat.toUser() to list.map { it.toMessage() }
+        }
+        return uid to chats
+    }
+
     /** The other side of the conversation with [peerId], once a message with them is kept. */
     fun peer(peerId: Long): Flow<User?> = owner.flatMapLatest { uid ->
         if (uid == null) flowOf(null) else dao.chatFlow(uid, peerId).map { it?.toUser() }
@@ -251,6 +291,7 @@ class PrivateMessageRepository @Inject constructor(
     }
 
     private fun follow(uid: Long): Flow<PrivateMessageSync> = flow {
+        following = true
         var failures = 0
         while (true) {
             try {
@@ -281,6 +322,7 @@ class PrivateMessageRepository @Inject constructor(
             }
         }
     }.onCompletion {
+        following = false
         withContext(NonCancellable) { server.close() }
     }
 

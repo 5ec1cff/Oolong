@@ -125,6 +125,17 @@ interface PrivateMessageDao {
     )
     fun chats(owner: Long, counted: List<Int>): Flow<List<PrivateChatRow>>
 
+    /** The messages from the other sides not read yet, every conversation's, oldest first. */
+    @Query(
+        """
+        SELECT u.* FROM private_messages u
+        JOIN private_chats c ON c.owner = u.owner AND c.peer_id = u.peer_id
+        WHERE u.owner = :owner AND u.from_me = 0 AND u.type IN (:counted) AND u.id > c.read_up_to
+        ORDER BY u.id
+        """
+    )
+    suspend fun unread(owner: Long, counted: List<Int>): List<PrivateMessageEntity>
+
     @Query("SELECT * FROM private_chats WHERE owner = :owner AND peer_id = :peerId")
     fun chatFlow(owner: Long, peerId: Long): Flow<PrivateChatEntity?>
 

@@ -100,6 +100,7 @@
     <string name="private_message_send_failed">Not sent</string>
     <string name="private_message_notice_risk">Sending messages from this app may get your account restricted</string>
     <string name="private_message_picture">[Picture]</string>
+    <string name="private_message_me">Me</string>
     <string name="private_chat_delete">Delete chat</string>
     <string name="private_chat_delete_confirm">Delete the chat with %1$s?</string>
     <string name="private_chat_delete_note">Its messages and pictures are removed from this device and cannot be recovered.</string>

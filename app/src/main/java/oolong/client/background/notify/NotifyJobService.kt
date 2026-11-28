@@ -36,6 +36,9 @@ class NotifyJobService : JobService() {
     @Inject
     lateinit var accounts: AccountRepository
 
+    @Inject
+    lateinit var privateMessages: PrivateMessageNotifier
+
     private val scope = MainScope()
     private var activeJob: Job? = null
     var notificationManager: NotificationManager? = null
@@ -60,6 +63,7 @@ class NotifyJobService : JobService() {
             notificationManager!!.createNotificationChannelGroup(channelGroup)
             createChannel(CHANNEL_REPLY, getString(R.string.title_reply_me))
             createChannel(CHANNEL_AT, getString(R.string.title_at_me))
+            PrivateMessageNotifier.createChannel(this)
         }
     }
 
@@ -128,6 +132,16 @@ class NotifyJobService : JobService() {
                         getString(R.string.title_at_me),
                         Intent(ACTION_VIEW, "oolong://notifications/1".toUri()).setPackage(packageName)
                     )
+                }
+                // The count only says some came; what they say comes from the private message server
+                if ((message.pletter?.toIntOrNull() ?: 0) > 0) {
+                    try {
+                        privateMessages.pullAndNotify()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Private messages not pulled", e)
+                    }
                 }
                 sendBroadcast(
                     Intent()
