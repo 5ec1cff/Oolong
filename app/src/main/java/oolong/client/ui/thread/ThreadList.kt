@@ -509,6 +509,16 @@ internal fun ThreadFilterSwitches(
         // Their glass answers presses on them as one piece
         CompositionLocalProvider(LocalPressedByGlass provides true) {
             BarSwitch(
+                checked = newestFirst,
+                enabled = visible,
+                label = stringResource(R.string.title_sort),
+                notice = stringResource(if (newestFirst) R.string.toast_oldest_first else R.string.toast_newest_first),
+                onToggle = { onEvent(ThreadEvent.ToggleSort) },
+            ) { on ->
+                val sortTint by animateColorAsState(if (on) pill else colors.textSecondary, Motion.snap(), label = "sortTint")
+                SortIcon(flipped = on, tint = sortTint)
+            }
+            BarSwitch(
                 checked = seeLz,
                 enabled = visible,
                 label = stringResource(R.string.title_see_lz),
@@ -522,16 +532,6 @@ internal fun ThreadFilterSwitches(
                     ToggleIcon(checked = on, on = LzIcon.BoxFill, off = LzIcon.Box, contentDescription = null, tint = boxTint)
                     Icon(LzIcon.Letters, contentDescription = null, tint = lettersTint)
                 }
-            }
-            BarSwitch(
-                checked = newestFirst,
-                enabled = visible,
-                label = stringResource(R.string.title_sort),
-                notice = stringResource(if (newestFirst) R.string.toast_oldest_first else R.string.toast_newest_first),
-                onToggle = { onEvent(ThreadEvent.ToggleSort) },
-            ) { on ->
-                val sortTint by animateColorAsState(if (on) pill else colors.textSecondary, Motion.snap(), label = "sortTint")
-                SortIcon(flipped = on, tint = sortTint)
             }
         }
     }
