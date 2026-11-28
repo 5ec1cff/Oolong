@@ -9,8 +9,10 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -19,11 +21,16 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import oolong.client.arch.ApplicationScope
 import oolong.client.database.PrivateChatEntity
 import oolong.client.database.PrivateMessageCursorEntity
@@ -32,6 +39,7 @@ import oolong.client.database.PrivateMessageEntity
 import oolong.client.database.PrivateOutboxEntity
 import oolong.client.model.PrivateChat
 import oolong.client.model.PrivateMessage
+import oolong.client.model.UnreadCounts
 import oolong.client.model.User
 import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
@@ -95,10 +103,19 @@ class PrivateMessageRepository @Inject constructor(
         }
     }
 
+    private val counts = MutableStateFlow<UnreadCounts?>(null)
+
+    /**
+     * The account's notification counts as the server tells them while connected, at once when a
+     * count changes; null until it has.
+     */
+    val liveCounts: StateFlow<UnreadCounts?> = counts.asStateFlow()
+
     /** The account in use's uid, null when signed out. */
     val accountUid: Long? get() = owner.value
 
     val sync: StateFlow<PrivateMessageSync> = owner
+        .onEach { counts.value = null }
         .flatMapLatest { uid -> if (uid == null) flowOf(PrivateMessageSync.Idle) else follow(uid) }
         .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000), PrivateMessageSync.Idle)
 
@@ -299,7 +316,14 @@ class PrivateMessageRepository @Inject constructor(
                 val session = server.connect()
                 if (session.userId != uid) throw IOException("Connected as another account")
                 val group = session.groups.firstOrNull { it.type == ImGroup.PrivateMessages }
+                val counters = session.groups.firstOrNull { it.type == ImGroup.Counters }
                 coroutineScope {
+                    if (counters != null) {
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            server.pushes.filter { it.groupId == counters.id }.collect { readCounts(counters.id) }
+                        }
+                        launch { readCounts(counters.id) }
+                    }
                     if (group != null) {
                         // Listening before catching up, so nothing that comes in between is missed
                         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -324,6 +348,18 @@ class PrivateMessageRepository @Inject constructor(
     }.onCompletion {
         following = false
         withContext(NonCancellable) { server.close() }
+    }
+
+    /** Reads the newest counts in the counters group [groupId]; a failure leaves the last ones. */
+    private suspend fun readCounts(groupId: Long) {
+        try {
+            val newest = server.messages(groupId, after = 0).lastOrNull { it.type == ImMessage.Counters } ?: return
+            counts.value = parseCounts(newest.content) ?: return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The counts the app asks for itself still show
+        }
     }
 
     /** Pulls group [groupId] from where the last pull stopped, or from its start the first time. */
@@ -377,6 +413,15 @@ class PrivateMessageRepository @Inject constructor(
         private const val FreshSeconds = 7 * 24 * 3600L
         private val RetryDelaysMillis = longArrayOf(3_000, 10_000, 30_000, 60_000)
     }
+}
+
+/** The counts in a counters message, `{"replyme":0,"atme":0,"zan":0,"fans":0,…}`, or null when they can't be read. */
+internal fun parseCounts(json: String): UnreadCounts? = try {
+    val counts = Json.parseToJsonElement(json).jsonObject
+    fun count(key: String) = counts[key]?.jsonPrimitive?.intOrNull ?: 0
+    UnreadCounts(replies = count("replyme"), mentions = count("atme"), likes = count("zan"), fans = count("fans"))
+} catch (e: Exception) {
+    null
 }
 
 /** The signed-in account's uid, null when signed out, and every account kept on the device. */

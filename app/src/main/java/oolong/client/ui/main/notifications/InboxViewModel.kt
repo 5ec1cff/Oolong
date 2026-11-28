@@ -9,10 +9,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import oolong.client.data.account.AccountRepository
 import oolong.client.data.notification.NotificationRepository
+import oolong.client.data.privatemessage.PrivateMessageRepository
 import oolong.client.model.UnreadCounts
 import javax.inject.Inject
 
@@ -48,11 +50,12 @@ class SeenCounts {
     }
 }
 
-/** The inbox's unread counts, loaded when it shows and when pulled. */
+/** The inbox's unread counts, loaded when it shows and when pulled, and as the server pushes them. */
 @HiltViewModel
 class InboxViewModel @Inject constructor(
     private val repository: NotificationRepository,
     private val accounts: AccountRepository,
+    privateMessages: PrivateMessageRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(InboxState())
     val state: StateFlow<InboxState> = _state.asStateFlow()
@@ -60,6 +63,16 @@ class InboxViewModel @Inject constructor(
     private val seen = SeenCounts()
     private var server = UnreadCounts()
     private var loading: Job? = null
+
+    init {
+        // While the private message server is connected, it says at once when a count changes
+        viewModelScope.launch {
+            privateMessages.liveCounts.filterNotNull().collect { counts ->
+                server = counts
+                _state.update { it.copy(counts = shownCounts()) }
+            }
+        }
+    }
 
     /** The signed-in user, whose followers the fans entry lists; null when signed out. */
     val account get() = accounts.current.value
