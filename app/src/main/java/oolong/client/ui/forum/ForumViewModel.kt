@@ -243,6 +243,10 @@ class ForumViewModel @AssistedInject constructor(
                 goodClassId = selection.goodClassId,
                 // Until a page has told what the forum is, the page is still opening
                 opening = forum.value == null,
+                // Shown while its threads are still on the way
+                onForum = { loaded ->
+                    if (forum.compareAndSet(null, loaded)) history.save(loaded)
+                },
             )
             page.forum?.let { loaded ->
                 val current = forum.value

@@ -134,13 +134,14 @@ class ForumRepository @Inject constructor(
         sortType: Int = ForumSort.REPLY_TIME,
         goodClassId: Int = 0,
         opening: Boolean = false,
+        onForum: (ForumDetail) -> Unit = {},
     ): ForumThreadsPage = withContext(io) {
         val frsTab = tab.frsTab()
         val sort = if (tab == ForumTab.Latest) sortType else -1
         when (cursor) {
             is ForumCursor.FrsPage -> {
                 if (cursor.page == 1 && opening) {
-                    val opened = open(forumName)
+                    val opened = open(forumName, onForum)
                     // Its own tab in its own order, as this one asks
                     if (opened.tabId == frsTab?.id && (tab != ForumTab.Latest || opened.sortType == sortType)) {
                         return@withContext opened.page
@@ -197,11 +198,17 @@ class ForumRepository @Inject constructor(
         }
     }
 
-    /** The forum's page as it opens, on the tab and in the order the forum picks. */
-    private suspend fun open(forumName: String): Opened = coroutineScope {
+    /**
+     * The forum's page as it opens, on the tab and in the order the forum picks. The forum itself
+     * goes to [onForum] as soon as the quick answer has it, ahead of the threads.
+     */
+    private suspend fun open(forumName: String, onForum: (ForumDetail) -> Unit): Opened = coroutineScope {
         // As the official client opens a forum: quickly with the pinned threads, and in full,
         // which leaves them out; neither names a tab, so the forum opens on its own
-        val quick = async { runCatching { remote.page(forumName, 0, null, 1, 1, -1, firstGet = FirstGet.Less) }.getOrNull() }
+        val quick = async {
+            runCatching { remote.page(forumName, 0, null, 1, 1, -1, firstGet = FirstGet.Less) }.getOrNull()
+                ?.also { less -> less.toForumDetail()?.let(onForum) }
+        }
         val full = async { remote.page(forumName, 0, null, 1, 1, -1, firstGet = FirstGet.Normal) }
         val data = full.await()
         val less = quick.await()
