@@ -15,8 +15,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import oolong.client.background.notify.PrivateMessageNotifier
 import oolong.core.network.CommonParams
 import oolong.core.network.identity.DeviceIdentity
+import oolong.core.network.im.ImGroup
+import oolong.core.network.im.ImMessage
 import oolong.core.network.im.ImRemoteDataSource
 import java.io.File
 
@@ -26,6 +29,8 @@ internal interface ImProbeEntryPoint {
     fun commonParams(): CommonParams
 
     fun device(): DeviceIdentity
+
+    fun notifier(): PrivateMessageNotifier
 }
 
 /**
@@ -33,13 +38,21 @@ internal interface ImProbeEntryPoint {
  * the tag `ImProbe`: the handshake's groups, each group's messages from the start, the contacts
  * the web page lists, and whether the connection stays up. Only reads.
  *
- * `adb shell am broadcast -n oolong.client/.debug.ImProbe [--ei minutes 5] [--ei ping 60]`; raw
+ * `adb shell am broadcast -n oolong.client/.debug.ImProbe [--ei minutes 5] [--ei ping 60]`, or
+ * `--ez notify true` to pull and notify as the background check does; raw
  * messages land in the app's cache, `improbe/`.
  */
 class ImProbe : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val entry = EntryPointAccessors.fromApplication(app, ImProbeEntryPoint::class.java)
+        if (intent.getBooleanExtra("notify", false)) {
+            // Only what the background check does when the server counts unread private messages
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                Log.i(Tag, "Notify: pulled ${entry.notifier().pullAndNotify()}")
+            }
+            return
+        }
         val minutes = intent.getIntExtra("minutes", 0)
         val ping = intent.getIntExtra("ping", ImRemoteDataSource.PingIntervalSeconds.toInt()).toLong()
         // Not held with goAsync: a run of several minutes would count as a stuck broadcast
@@ -63,7 +76,9 @@ class ImProbe : BroadcastReceiver() {
         Log.i(Tag, "Handshake in ${System.currentTimeMillis() - started} ms: groups ${session.groups}")
         for (group in session.groups) {
             for (getType in listOf(1, 0, 2)) {
-                val result = runCatching { im.messages(group.id, afterId = 0, getType = getType) }
+                // The private message group starts at 1: 0 answers nothing there
+                val from = if (group.type == ImGroup.PrivateMessages) ImGroup.FromStart else 0L
+                val result = runCatching { im.messages(group.id, afterId = from, getType = getType) }
                 result.onFailure { Log.w(Tag, "Group ${group.id} type ${group.type} gettype $getType: $it") }
                 val messages = result.getOrNull() ?: continue
                 Log.i(
@@ -77,6 +92,12 @@ class ImProbe : BroadcastReceiver() {
                 if (getType == 1 && messages.size > 10) {
                     val rest = runCatching { im.messages(group.id, afterId = messages[9].id) }.getOrNull()
                     Log.i(Tag, "Group ${group.id} after its 10th message: ${rest?.size} of ${messages.size - 10}")
+                }
+                if (getType == 1 && group.type == ImGroup.PrivateMessages) {
+                    // Kinds the app doesn't keep, read receipts among them, shown whole
+                    messages.filter { it.type !in KeptTypes }.forEach {
+                        Log.i(Tag, "Message ${it.id} type ${it.type} from ${it.senderId} to ${it.receiverId} at ${it.time}: ${it.content}")
+                    }
                 }
                 messages.forEachIndexed { index, message ->
                     File(out, "g${group.id}-t$getType-$index.bin").writeBytes(message.raw.toByteArray())
@@ -122,5 +143,6 @@ class ImProbe : BroadcastReceiver() {
 
     private companion object {
         const val Tag = "ImProbe"
+        val KeptTypes = setOf(ImMessage.Text, ImMessage.Picture, ImMessage.Tip)
     }
 }
