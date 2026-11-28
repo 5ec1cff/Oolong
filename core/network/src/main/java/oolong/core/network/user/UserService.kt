@@ -47,7 +47,16 @@ interface UserFormService {
 
     @POST("c/u/fans/page")
     suspend fun fans(@Body body: RequestBody): FansResponse
+
+    @POST("c/u/follow/atSearchUserList")
+    suspend fun mentionable(@Body body: RequestBody): MentionableResponse
 }
+
+/** Users the account can mention: those it follows, or those whose names match a word. */
+@Serializable
+data class MentionableResponse(
+    @SerialName("user_list") val users: List<ListedUser> = emptyList(),
+)
 
 /** A page of the users someone follows. */
 @Serializable

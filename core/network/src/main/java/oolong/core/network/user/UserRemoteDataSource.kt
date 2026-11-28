@@ -107,6 +107,15 @@ class UserRemoteDataSource(
         return formService.fans(signedFormBody(params, withSig = false))
     }
 
+    /** The users the account can mention whose names match [word], or those it follows when [word] is empty. */
+    suspend fun mentionable(word: String): MentionableResponse {
+        val params = commonParams.form(formProfile) + listOfNotNull(
+            word.takeIf { it.isNotEmpty() }?.let { "word" to it },
+            "rn" to "100",
+        )
+        return formService.mentionable(signedFormBody(params, withSig = false))
+    }
+
     /** Follows the user of [portrait]; unlike unfollowing, this is sent with `sig`. */
     suspend fun follow(portrait: String, tbs: String? = null) {
         val params = commonParams.form(formProfile, includeTbs = tbs == null) + listOfNotNull(

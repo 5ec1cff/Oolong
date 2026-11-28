@@ -95,6 +95,11 @@ class UserRepository @Inject constructor(
         Page(response.users.mapNotNull { it.toListedUser() }, next = (page + 1).takeIf { response.page?.hasMore == "1" })
     }
 
+    /** The users the account can mention whose names match [word], or those it follows when [word] is empty. */
+    suspend fun mentionable(word: String): List<oolong.client.model.User> = withContext(io) {
+        remote.mentionable(word).users.mapNotNull { it.toListedUser()?.user }
+    }
+
     suspend fun follow(user: UserProfile) = withContext(io) { remote.follow(user.portrait) }
 
     suspend fun blackSettings(uid: Long): BlackSettings = withContext(io) {
