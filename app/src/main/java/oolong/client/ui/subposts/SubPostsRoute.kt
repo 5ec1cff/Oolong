@@ -10,10 +10,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import oolong.client.R
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
@@ -26,6 +28,7 @@ import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.LocalAccount
 import oolong.client.ui.components.LocalCopySheets
 import oolong.client.ui.reply.ReplyTo
+import oolong.client.ui.reply.participants
 import oolong.client.ui.reply.rememberReplyChromeState
 import oolong.client.ui.reply.rememberReplyComposer
 import oolong.client.ui.thread.LandedFloor
@@ -76,6 +79,18 @@ fun SubPostsRoute(
 
     val chrome = rememberReplyChromeState()
     val reply = rememberReplyComposer(chrome)
+    val lzRole = stringResource(R.string.tip_lz)
+    reply.participants = {
+        val current = viewModel.state.value
+        val people = sequence {
+            current.post?.let { post ->
+                val role = if (post.author.id == current.threadAuthorId) lzRole else ""
+                yield(post.author to role)
+            }
+            current.subPosts.items.forEach { yield(it.subPost.author to "") }
+        }
+        participants(people, current.viewerId)
+    }
 
     val onEvent: (SubPostsEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, reply, copySheets) {
         { event ->

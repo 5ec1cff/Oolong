@@ -113,6 +113,7 @@ import oolong.client.ui.editor.EditorPlace
 import oolong.client.ui.editor.LocalImageEditor
 import oolong.client.ui.reply.ComposerIconButton
 import oolong.client.ui.reply.EmoticonPanel
+import oolong.client.ui.reply.MentionList
 import oolong.client.ui.reply.NoticeRow
 import oolong.client.ui.reply.PanelButton
 import oolong.client.ui.reply.RowButton
@@ -324,6 +325,14 @@ fun NewThreadPage(
                 // The tools ride the keyboard frame by frame, or the panel in its place, as one piece;
                 // the space under them is the keyboard's or the panel's, so the page above follows too
                 Column(modifier = Modifier.fillMaxWidth().onGloballyPositioned { toolsTop = it.boundsInWindow().top }) {
+                    editors.current(body)?.let { editor ->
+                        MentionList(
+                            editor = editor,
+                            participants = { emptyList() },
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            listModifier = Modifier.floatingGlass(Corners.lg, barButton = false).padding(vertical = 6.dp),
+                        )
+                    }
                     ToolBar(
                         panel = panel,
                         enabled = !state.busy,
@@ -339,6 +348,10 @@ fun NewThreadPage(
                             }
                         },
                         onPick = { picker.launch(MaxImages - body.pictureCount) },
+                        onMention = {
+                            if (panel) showPanel(false, keyboard = true)
+                            editors.current(body)?.startMention()
+                        },
                         onOriginal = viewModel::setOriginalImages,
                     )
                     Box(
@@ -778,7 +791,7 @@ private fun PictureGrid(
 /** The add tile's key among the pictures'. */
 private const val AddTile = "add"
 
-/** The tools on glass over the keyboard or the emoticons: emoticons, pictures, and with pictures the original-size choice. */
+/** The tools on glass over the keyboard or the emoticons: emoticons, pictures, mentions, and with pictures the original-size choice. */
 @Composable
 private fun ToolBar(
     panel: Boolean,
@@ -787,6 +800,7 @@ private fun ToolBar(
     original: Boolean,
     onPanel: () -> Unit,
     onPick: () -> Unit,
+    onMention: () -> Unit,
     onOriginal: (Boolean) -> Unit,
 ) {
     Row(
@@ -805,6 +819,12 @@ private fun ToolBar(
             contentDescription = stringResource(R.string.insert_photo),
             enabled = enabled && images < MaxImages,
             onClick = onPick,
+        )
+        ComposerIconButton(
+            icon = Symbols.AlternateEmail,
+            contentDescription = stringResource(R.string.insert_mention),
+            enabled = enabled,
+            onClick = onMention,
         )
         Spacer(modifier = Modifier.weight(1f))
         if (images > 0) {

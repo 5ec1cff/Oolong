@@ -65,6 +65,9 @@ class ReplyComposer internal constructor(
     /** Opens the captcha a reply waits on. */
     internal var openCaptcha: (CaptchaKey) -> Unit = {}
 
+    /** The people of the page, whom an `@` lists first. */
+    var participants: () -> List<MentionCandidate> = { emptyList() }
+
     /** Picks up to this many pictures to attach. */
     internal var pickImages: (Int) -> Unit = {}
 
@@ -270,6 +273,7 @@ fun ReplyComposer.Content(handle: @Composable () -> Unit, fill: Boolean) {
         canAttachImages = canAttachImages,
         onEvent = ::onEvent,
         handle = handle,
+        mentions = { MentionList(editor = editor, participants = participants) },
         onThumbnailPlaced = { index, bounds -> thumbnails[index] = bounds },
     )
 }

@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import oolong.client.data.emoticon.EmoticonSpanV2
+import oolong.client.model.User
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.util.StringUtil
 import oolong.client.util.hideKeyboard
@@ -130,9 +131,45 @@ class ReplyEditorState {
         return (location[1] + view.totalPaddingTop + layout.getLineTop(layout.getLineForOffset(offset.coerceIn(0, view.length())))).toFloat()
     }
 
-    /** What is written, emoticons as their codes. */
+    /** What is written, emoticons and mentions as their codes. */
     var text by mutableStateOf("")
         internal set
+
+    /** The `@` being typed at the cursor, while one is. */
+    var mention by mutableStateOf<MentionQuery?>(null)
+        private set
+
+    internal fun updateMention() {
+        val view = view ?: return
+        mention = if (view.selectionStart == view.selectionEnd) mentionQuery(view.text ?: "", view.selectionStart) else null
+    }
+
+    /**
+     * Puts [user] in place of the `@` being typed, as a mention followed by a space, or, when
+     * nothing is being typed, where the cursor is.
+     */
+    fun mention(user: User) {
+        val code = (MentionCode.of(user) ?: "@${user.displayName}") + " "
+        val view = view ?: return setText(text + code)
+        val editable = view.text ?: return
+        val query = mention
+        val end = view.selectionStart.coerceAtLeast(0)
+        val start = query?.start?.takeIf { it <= end } ?: end
+        editable.replace(start, end, code)
+        view.setSelection((start + code.length).coerceAtMost(view.length()))
+        mention = null
+    }
+
+    /** Types an `@` at the cursor, which starts a mention. */
+    fun startMention() {
+        val view = view ?: return
+        val start = view.selectionStart.coerceAtLeast(0)
+        val before = view.text?.getOrNull(start - 1)
+        // Typed after a letter or digit, it would read as part of an address
+        insert(if (before != null && before.isLetterOrDigit()) " @" else "@")
+        view.requestFocus()
+        updateMention()
+    }
 
     fun setText(value: String) {
         text = value
@@ -190,7 +227,11 @@ fun ReplyEditor(
     AndroidView(
         factory = { context ->
             ReplyEditText(context).also { view ->
-                view.onChange = { state.text = it }
+                view.onChange = {
+                    state.text = it
+                    state.updateMention()
+                }
+                view.onSelection = { state.updateMention() }
                 view.onFocused = onFocus
                 view.onImages = { uris -> state.onImages?.invoke(uris) }
                 view.takesImages = { state.onImages != null }
@@ -206,6 +247,7 @@ fun ReplyEditor(
             view.setTextColor(colors.text.toArgb())
             view.setHintTextColor(colors.textSecondary.toArgb())
             view.setCursorColor(colors.accent.toArgb())
+            view.mentionColor = colors.accent.toArgb()
         },
         onRelease = { if (state.view === it) state.view = null },
         modifier = modifier,
@@ -218,6 +260,10 @@ fun ReplyEditor(
  */
 internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
     var onChange: (String) -> Unit = {}
+    var onSelection: () -> Unit = {}
+
+    /** The colour mentions show in. */
+    var mentionColor: Int = 0
     var onFocused: () -> Unit = {}
     var onImages: (List<Uri>) -> Unit = {}
     var takesImages: () -> Boolean = { false }
@@ -271,6 +317,8 @@ internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
                 if (fixing) return
                 fixing = true
                 removeBrokenEmoticons(s)
+                removeBrokenMentions(s)
+                spanMentions(s, mentionColor)
                 fixing = false
                 onChange(s.toString())
             }
@@ -308,6 +356,13 @@ internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
     }
 
     private fun atStart() = selectionStart == 0 && selectionEnd == 0
+
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        // Called from the constructor, before the fields are set
+        @Suppress("SENSELESS_COMPARISON")
+        if (onSelection != null) onSelection()
+    }
 
     // Keyboards delete through the connection, which at the very start has nothing to delete and
     // so tells nobody; a delete asked there is the backspace at the start
@@ -355,6 +410,16 @@ internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
                 text.removeSpan(span)
                 text.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
+        }
+    }
+
+    /** Removes what is left of a mention whose code lost a character. */
+    private fun removeBrokenMentions(text: Editable) {
+        text.getSpans(0, text.length, MentionSpan::class.java).forEach { span ->
+            val start = text.getSpanStart(span)
+            val end = text.getSpanEnd(span)
+            text.removeSpan(span)
+            if (start >= 0 && end > start && !MentionCode.Pattern.matches(text.subSequence(start, end))) text.delete(start, end)
         }
     }
 

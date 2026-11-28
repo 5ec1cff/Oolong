@@ -131,6 +131,7 @@ private val ChipShape = Corners.full
  *   dragged, so the text takes the room left
  * @param handle the drag handle at the top, which the host wires to resize the composer
  * @param hasTail whether a little tail is set in settings, which shows the chip that turns it off
+ * @param mentions whom an `@` being typed may mean, under the text
  */
 @Composable
 fun ReplyComposerContent(
@@ -145,6 +146,7 @@ fun ReplyComposerContent(
     onEvent: (ReplyComposerEvent) -> Unit,
     handle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    mentions: @Composable () -> Unit = {},
     onThumbnailPlaced: (index: Int, bounds: Rect) -> Unit = { _, _ -> },
 ) {
     val colors = ExtendedTheme.colors
@@ -214,6 +216,7 @@ fun ReplyComposerContent(
                     }
                 ),
         )
+        mentions()
         Reveal(state.images.takeIf { it.isNotEmpty() }) { images ->
             PictureStrip(
                 images = images,
@@ -268,6 +271,15 @@ fun ReplyComposerContent(
                 enabled = canAttachImages && state.images.size < MaxImages,
                 badge = state.images.size.takeIf { it > 0 },
                 onClick = { onEvent(ReplyComposerEvent.PickImages) },
+            )
+            ComposerIconButton(
+                icon = Symbols.AlternateEmail,
+                contentDescription = stringResource(id = R.string.insert_mention),
+                enabled = !state.busy,
+                onClick = {
+                    if (state.panel != ReplyPanelType.NONE) onEvent(ReplyComposerEvent.ShowPanel(ReplyPanelType.NONE))
+                    editor.startMention()
+                },
             )
             Spacer(modifier = Modifier.weight(1f))
             // Only once there is something to keep, coming and going by fading

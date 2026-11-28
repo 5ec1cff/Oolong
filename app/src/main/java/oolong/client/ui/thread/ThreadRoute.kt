@@ -50,6 +50,7 @@ import oolong.client.ui.photoview.PhotoFloors
 import oolong.client.ui.reply.ChromeSurface
 import oolong.client.ui.reply.ReplyTo
 import oolong.client.ui.reply.openInOfficialClient
+import oolong.client.ui.reply.participants
 import oolong.client.ui.reply.rememberReplyChromeState
 import oolong.client.ui.reply.rememberReplyComposer
 import oolong.client.util.TiebaUtil
@@ -75,6 +76,19 @@ fun ThreadRoute(
     val scaffoldState = rememberScaffoldState()
     val chrome = rememberReplyChromeState()
     val reply = rememberReplyComposer(chrome)
+    val lzRole = stringResource(R.string.tip_lz)
+    val floorRole = stringResource(R.string.mention_role_floor)
+    reply.participants = {
+        val current = viewModel.state.value
+        val people = sequence {
+            current.thread?.author?.let { yield(it to lzRole) }
+            current.posts.items.forEach { item ->
+                yield(item.post.author to String.format(floorRole, item.post.floor))
+                item.post.subPosts.forEach { yield(it.author to "") }
+            }
+        }
+        participants(people, current.viewer.user?.id)
+    }
     val hideReply by settingAsState(SettingKeys.HideReply)
     val hideBlocked by settingAsState(SettingKeys.HideBlockedContent)
 

@@ -538,6 +538,8 @@
     <string name="insert_emotions">Insert emoticon</string>
     <string name="send_reply">Send reply</string>
     <string name="insert_photo">Insert image</string>
+    <string name="insert_mention">Mention someone</string>
+    <string name="mention_role_floor">#%d</string>
     <string name="emoticon">Emoticon %s</string>
     <string name="title_dialog_oksign_battery_optimization">Ignore battery optimization</string>
     <string name="message_dialog_oksign_battery_optimization">Android 12 and later restrict starting services in the background. Turn off battery optimization for this app so that “Check in to all” can start on time.</string>
