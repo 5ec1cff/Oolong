@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -489,6 +490,9 @@ internal fun ThreadFilterSwitches(
             .graphicsLayer {
                 val fraction = shown()
                 alpha = fraction
+                // Faded part-way, an offscreen layer would cut the glass's shadow off square at
+                // the capsule's bounds
+                compositingStrategy = CompositingStrategy.ModulateAlpha
                 val scale = 0.8f + 0.2f * fraction
                 scaleX = scale
                 scaleY = scale
