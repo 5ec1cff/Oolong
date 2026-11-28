@@ -229,6 +229,8 @@ class PrivateMessageRepositoryTest {
         val shown = repository.messages(Peer).first()
         assertEquals(listOf(10L, 30L), shown.map { it.id })
         assertEquals(PrivateMessage.Delivery.Sent, shown.last().delivery)
+        // Listed under the key it had while being sent, so it settles in place
+        assertEquals(-(10L * 100 + 1), shown.last().key)
         server.pages[10L] = listOf(message(30, Me, Peer, content = "测试"))
         repository.catchUp(Me, Group)
         assertEquals(listOf(10L, 30L), repository.messages(Peer).first().map { it.id })

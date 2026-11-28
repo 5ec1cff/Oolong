@@ -46,6 +46,7 @@ import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
 import oolong.core.network.im.ImMessageRefusedException
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -81,6 +82,9 @@ class PrivateMessageRepository @Inject constructor(
 ) {
     private val owner: StateFlow<Long?> = account.uid
     private val pulling = Mutex()
+
+    /** The texts sent since the app started, by the server's id: their ids while being sent. */
+    private val sentKeys = ConcurrentHashMap<Long, Long>()
 
     /** Whether [sync] is being collected, so the connection is open and in use. */
     @Volatile
@@ -140,7 +144,8 @@ class PrivateMessageRepository @Inject constructor(
             flowOf(emptyList())
         } else {
             combine(dao.latest(uid, peerId, limit), dao.outbox(uid, peerId)) { kept, waiting ->
-                kept.asReversed().map { it.toMessage() } + waiting.map { it.toMessage() }
+                kept.asReversed().map { entity -> entity.toMessage().let { m -> sentKeys[m.id]?.let { m.copy(key = it) } ?: m } } +
+                    waiting.map { it.toMessage() }
             }
         }
     }
@@ -179,6 +184,8 @@ class PrivateMessageRepository @Inject constructor(
     private suspend fun deliver(item: PrivateOutboxEntity) {
         try {
             val sent = server.send(item.peerId, item.text, item.recordId)
+            // Shown on under the same key, so the list sees one message settle rather than one go and another come
+            sentKeys[sent.messageId] = -item.recordId
             pulling.withLock {
                 dao.sent(
                     item,

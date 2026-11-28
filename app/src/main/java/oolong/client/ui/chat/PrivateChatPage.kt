@@ -2,14 +2,17 @@ package oolong.client.ui.chat
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,23 +23,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.imeAnimationTarget
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -46,7 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -54,6 +61,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -96,6 +104,7 @@ import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.MyLazyColumn
+import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.floatingGlass
 import oolong.client.ui.designsystem.longPressMenu
 import oolong.client.ui.designsystem.plus
@@ -105,13 +114,17 @@ import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.main.notifications.chats.FollowPrivateMessages
+import oolong.client.ui.reply.ComposerIconButton
 import oolong.client.ui.reply.EmoticonPanel
 import oolong.client.ui.reply.PanelButton
 import oolong.client.ui.reply.ReplyEditor
-import oolong.client.ui.reply.rememberImeHeight
+import oolong.client.ui.reply.ReplyEditorState
+import oolong.client.ui.reply.rememberPanelDock
 import oolong.client.ui.reply.rememberReplyEditorState
+import oolong.client.ui.reply.springHeight
 import oolong.client.util.TiebaUtil
 import oolong.core.designsystem.theme.Corners
+import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.pressScale
 import java.io.File
@@ -176,7 +189,7 @@ private sealed interface ChatItem {
     val key: Any
 
     data class Message(val message: PrivateMessage) : ChatItem {
-        override val key: Any get() = message.id
+        override val key: Any get() = message.key
     }
 
     data class Time(val time: Long) : ChatItem {
@@ -210,6 +223,10 @@ fun PrivateChatPage(
     // Whatever is on screen counts as seen, also what comes in while it is open
     LaunchedEffect(messages?.lastOrNull()?.id) { if (messages != null) viewModel.markRead() }
     val name = peer?.displayName ?: key.name
+    val editor = rememberReplyEditorState()
+    var panel by rememberSaveable { mutableStateOf(false) }
+    // Each text sent brings the list back to the newest message
+    var sent by remember { mutableIntStateOf(0) }
     val openProfile = { navigator.navigate(UserProfileKey(key.peerId)) }
     GlassScaffold(
         topBar = {
@@ -218,7 +235,17 @@ fun PrivateChatPage(
                 navigationIcon = { BackNavigationIcon { navigator.navigateUp() } },
             )
         },
-        bottomBar = { ChatComposer(onSend = viewModel::send) },
+        bottomBar = {
+            ChatComposer(
+                editor = editor,
+                panel = panel,
+                onPanel = { show, _ -> panel = show },
+                onSend = { text ->
+                    viewModel.send(text)
+                    sent++
+                },
+            )
+        },
         modifier = Modifier.fillMaxSize(),
     ) { padding ->
         val list = messages.orEmpty()
@@ -232,7 +259,20 @@ fun PrivateChatPage(
             loadingScreen = { Box(modifier = Modifier.padding(padding)) { DefaultLoadingScreen() } },
             emptyScreen = { Box(modifier = Modifier.padding(padding)) { DefaultEmptyScreen() } },
         ) {
-            ChatList(list, peerRead, padding, viewModel::loadOlder, viewModel::picture, viewModel::resend)
+            ChatList(
+                list = list,
+                peerRead = peerRead,
+                padding = padding,
+                sent = sent,
+                onTapAway = {
+                    // A tap on the conversation puts the keyboard or the emoticons away, as in other chats
+                    editor.hideKeyboard()
+                    panel = false
+                },
+                onLoadOlder = viewModel::loadOlder,
+                picture = viewModel::picture,
+                onResend = viewModel::resend,
+            )
         }
     }
 }
@@ -242,6 +282,8 @@ private fun ChatList(
     list: List<PrivateMessage>,
     peerRead: Long,
     padding: PaddingValues,
+    sent: Int,
+    onTapAway: () -> Unit,
     onLoadOlder: () -> Unit,
     picture: suspend (String) -> File?,
     onResend: (PrivateMessage) -> Unit,
@@ -262,9 +304,13 @@ private fun ChatList(
     // Near the top, which is the list's end, older messages come in
     val nearTop by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= state.layoutInfo.totalItemsCount - 10 } == true } }
     LaunchedEffect(nearTop, list.size) { if (nearTop) onLoadOlder() }
+    // Once the text sent is in the list, from wherever the list was scrolled to
+    LaunchedEffect(sent) { if (sent > 0) state.animateScrollToItem(0) }
     // Newest at the bottom, where the list starts
     MyLazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .onTap(onTapAway),
         state = state,
         reverseLayout = true,
         contentPadding = padding.plus(PaddingValues(horizontal = 12.dp, vertical = 8.dp)),
@@ -272,9 +318,11 @@ private fun ChatList(
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom),
     ) {
         items(items, key = { it.key }) { item ->
+            // New messages fade in as the others make room
+            val motion = Modifier.animateItem(fadeInSpec = Motion.fadeIn(), placementSpec = Motion.settle(IntOffset.VisibilityThreshold), fadeOutSpec = null)
             when (item) {
-                is ChatItem.Time -> TimeLabel(item.time)
-                is ChatItem.Message -> Column(horizontalAlignment = Alignment.End) {
+                is ChatItem.Time -> Box(modifier = motion) { TimeLabel(item.time) }
+                is ChatItem.Message -> Column(modifier = motion, horizontalAlignment = Alignment.End) {
                     MessageRow(item.message, pictureView, onResend)
                     if (item.message.id == read) {
                         Text(
@@ -383,33 +431,37 @@ private fun RowScope.DeliveryMark(message: PrivateMessage, onResend: (PrivateMes
 /**
  * A text field with the emoticons button and a send button, floating over the bottom of the page,
  * the first-time notice over them, and the emoticons in place of the keyboard while they show.
+ * The field rides the keyboard frame by frame, or the emoticons in its place, without a jump
+ * between them; see [rememberPanelDock].
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChatComposer(onSend: (String) -> Unit) {
+private fun ChatComposer(editor: ReplyEditorState, panel: Boolean, onPanel: (show: Boolean, keyboard: Boolean) -> Unit, onSend: (String) -> Unit) {
     val colors = ExtendedTheme.colors
     val density = LocalDensity.current
     val settings = rememberSettings()
     var showNotice by remember { mutableStateOf(settings[SettingKeys.PrivateMessageWarning]) }
-    val editor = rememberReplyEditorState()
-    var panel by rememberSaveable { mutableStateOf(false) }
+    var keyboardAsked by remember { mutableStateOf(false) }
     val imeBottom = WindowInsets.ime.getBottom(density)
-    val imeHeight = rememberImeHeight(imeBottom, WindowInsets.imeAnimationTarget.getBottom(density))
     // The keyboard coming up, as when the field is tapped, takes the panel's place
-    LaunchedEffect(imeBottom > 0) { if (imeBottom > 0) panel = false }
-    BackHandler(enabled = panel) { panel = false }
+    LaunchedEffect(imeBottom > 0) {
+        if (imeBottom > 0 && panel) {
+            keyboardAsked = true
+            onPanel(false, true)
+        }
+    }
+    val dock = rememberPanelDock(panelShown = panel, keyboardAsked = keyboardAsked)
+    fun showPanel(show: Boolean, keyboard: Boolean) {
+        keyboardAsked = keyboard
+        onPanel(show, keyboard)
+    }
+    BackHandler(enabled = panel) { showPanel(false, keyboard = false) }
     val blank = editor.text.isBlank()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (panel) Modifier else Modifier.navigationBarsPadding().imePadding())
-            .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (showNotice) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp)) {
+            Reveal(Unit.takeIf { showNotice }) {
                 Row(
                     modifier = Modifier
+                        .padding(bottom = 8.dp)
                         .fillMaxWidth()
                         .floatingGlass(Corners.lg, barButton = false)
                         .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -424,87 +476,113 @@ private fun ChatComposer(onSend: (String) -> Unit) {
                         color = colors.text,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(
+                    ComposerIconButton(
+                        icon = Symbols.Close,
+                        contentDescription = stringResource(R.string.reply_notice_dismiss),
                         onClick = {
                             showNotice = false
                             settings[SettingKeys.PrivateMessageWarning] = false
                         },
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = Symbols.Close,
-                            contentDescription = stringResource(R.string.reply_notice_dismiss),
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                        size = 32.dp,
+                        iconSize = 16.dp,
+                    )
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.padding(bottom = 8.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
-                        .floatingGlass(Corners.full, barButton = false)
+                        .heightIn(min = FieldHeight)
+                        // A capsule on one line; taller, a rounded box with the same ends, as a
+                        // capsule's ends would grow with it and cut into the text
+                        .floatingGlass(RoundedCornerShape(FieldHeight / 2), barButton = false)
                         .padding(start = 16.dp, end = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
                     ReplyEditor(
                         state = editor,
                         hint = stringResource(R.string.private_message_hint),
                         enabled = true,
-                        onFocus = { panel = false },
+                        onFocus = { if (panel) showPanel(false, keyboard = true) },
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(max = 140.dp)
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 10.dp)
+                            // A new line opens on a spring, which the glass follows
+                            .springHeight()
+                            .heightIn(max = 132.dp),
                     )
-                    PanelButton(shown = panel) {
-                        if (panel) {
-                            panel = false
-                            editor.showKeyboard()
-                        } else {
-                            editor.hideKeyboard()
-                            panel = true
+                    Box(modifier = Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                        PanelButton(shown = panel) {
+                            if (panel) {
+                                showPanel(false, keyboard = true)
+                                editor.showKeyboard()
+                            } else {
+                                editor.hideKeyboard()
+                                showPanel(true, keyboard = false)
+                            }
                         }
                     }
                 }
-                val press = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .pressScale(press)
-                        .size(44.dp)
-                        .floatingGlass(CircleShape, barButton = false)
-                        .clickable(
-                            interactionSource = press,
-                            indication = PressFeedback.overlay(CircleShape),
-                            enabled = !blank,
-                            role = Role.Button,
-                        ) {
-                            onSend(editor.text.trim())
-                            editor.setText("")
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Symbols.Send,
-                        contentDescription = stringResource(R.string.private_message_send),
-                        tint = if (blank) colors.textDisabled else colors.accent,
-                        modifier = Modifier.size(22.dp),
-                    )
+                SendButton(enabled = !blank) {
+                    onSend(editor.text.trim())
+                    editor.setText("")
                 }
             }
         }
-        if (panel) {
-            EmoticonPanel(
-                onEmoticonClick = { editor.insert("#(${it.name})") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(with(density) { imeHeight.toDp() })
-                    .background(colors.background)
-                    .navigationBarsPadding(),
-            )
+        // The keyboard's place, or the emoticons' in it
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(with(density) { dock.top.toDp() })
+                .clipToBounds(),
+        ) {
+            if (dock.panelUp) {
+                EmoticonPanel(
+                    onEmoticonClick = { editor.insert("#(${it.name})") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Laid at its whole height from the top, so going down it slides rather than shrinks
+                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                        .height(with(density) { dock.panelHeight.toDp() })
+                        .graphicsLayer { alpha = dock.panelAlpha }
+                        .background(colors.background)
+                        .navigationBarsPadding(),
+                )
+            }
         }
+    }
+}
+
+/** The send button: grey and still while there is nothing to send, the accent's once there is. */
+@Composable
+private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
+    val colors = ExtendedTheme.colors
+    val press = remember { MutableInteractionSource() }
+    val tint by animateColorAsState(if (enabled) colors.accent else colors.textDisabled, Motion.fadeIn(), label = "sendTint")
+    Box(
+        modifier = Modifier
+            .pressScale(press)
+            .size(44.dp)
+            .floatingGlass(CircleShape, barButton = false)
+            .clickable(
+                interactionSource = press,
+                indication = PressFeedback.overlay(CircleShape),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Symbols.Send,
+            contentDescription = stringResource(R.string.private_message_send),
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -576,3 +654,25 @@ private fun PictureBubble(
         shape = Corners.lg,
     )
 }
+
+/**
+ * Calls [onTap] for any tap inside, on a message or a picture as well, which still get theirs;
+ * a drag, as when scrolling, is no tap.
+ */
+private fun Modifier.onTap(onTap: () -> Unit): Modifier = pointerInput(onTap) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+            if (!change.pressed) {
+                onTap()
+                break
+            }
+        }
+    }
+}
+
+/** The field's height on one line, which the send button's matches. */
+private val FieldHeight = 44.dp

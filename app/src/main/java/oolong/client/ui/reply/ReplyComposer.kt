@@ -505,7 +505,7 @@ internal fun ToggleChip(
  * `animateContentSize` aims for the height measured ahead, which stays at the first line.
  */
 @Composable
-private fun Modifier.springHeight(): Modifier {
+internal fun Modifier.springHeight(): Modifier {
     val height = remember { Animatable(Unmeasured) }
     var target by remember { mutableIntStateOf(-1) }
     LaunchedEffect(height) {

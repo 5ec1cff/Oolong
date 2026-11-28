@@ -15,6 +15,8 @@ data class PrivateMessage(
     val delivery: Delivery = Delivery.Sent,
     /** Why the server turned it down, when it did and said why. */
     val failure: String? = null,
+    /** What a list knows it by: [id], but a text sent here keeps the one it had while being sent. */
+    val key: Long = id,
 ) {
     enum class Delivery { Sent, Sending, Failed }
 
