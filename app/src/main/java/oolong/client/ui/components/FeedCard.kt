@@ -104,6 +104,7 @@ import oolong.client.ui.designsystem.placeholder.placeholder
 import oolong.client.ui.designsystem.theme.CapTextScale
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
+import oolong.client.ui.photoview.LocalPhotoFloors
 import oolong.client.ui.photoview.LocalPhotoViewer
 import oolong.client.ui.photoview.getPhotoViewData
 import oolong.client.ui.videoview.VideoCover
@@ -505,6 +506,7 @@ private fun ThreadMedia(
             } else if (hasPhoto) {
                 if (hideMedia) {
                     val photoViewer = LocalPhotoViewer.current
+                    val photoFloors = LocalPhotoFloors.current
                     val photoViewData = remember(
                         medias, forumId, forumName, threadId
                     ) {
@@ -527,7 +529,7 @@ private fun ThreadMedia(
                             Text(text = pluralStringResource(id = R.plurals.btn_open_photos, count = mediaCount, mediaCount))
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = { photoViewer?.open(photoViewData) }
+                        onClick = { photoViewer?.open(photoViewData, floors = photoFloors) }
                     )
                 } else {
                     val photoViewData = { index: Int ->

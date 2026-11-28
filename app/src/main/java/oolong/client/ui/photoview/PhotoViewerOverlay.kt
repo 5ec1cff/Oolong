@@ -430,20 +430,27 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
         )
         val editor = LocalImageEditor.current
         if (current != null && chrome > 0f && phase != Phase.Closing) ProvideMediaGlass(glass) {
-            val floors = opening.floors
-            val postId = current.postId
+            val postId = current.postId?.takeIf { it != 0L }
+            val threadId = opening.data.data?.threadId?.takeIf { it != 0L }
+            // Outside a thread, only pictures that tell which thread they are in have a floor to go to
+            val floors = opening.floors?.takeIf { !it.opensPage || threadId != null }
             PhotoChrome(
                 picture = current,
                 total = state.totalAmount,
                 floor = postId?.let { floors?.floorOf(it) },
                 hasFloor = floors != null && postId != null,
-                // The thread scrolls to the floor under the viewer, which then closes back into it
+                // The thread scrolls to the floor under the viewer, which then closes back into it;
+                // a thread opened at it is a page of its own, which the viewer leaves at once
                 onFloor = {
                     if (floors != null && postId != null) {
-                        floors.show(postId)
-                        scope.launch {
-                            delay(FloorCloseDelayMillis)
+                        floors.show(threadId ?: 0L, postId)
+                        if (floors.opensPage) {
                             close()
+                        } else {
+                            scope.launch {
+                                delay(FloorCloseDelayMillis)
+                                close()
+                            }
                         }
                     }
                 },
