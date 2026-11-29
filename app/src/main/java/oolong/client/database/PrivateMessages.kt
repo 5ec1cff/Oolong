@@ -85,6 +85,15 @@ data class PrivateOutboxEntity(
     val reason: String?,
 )
 
+/** What account [owner] has written to [peerId] and not sent: the conversation's draft. */
+@Entity(tableName = "private_drafts", primaryKeys = ["owner", "peer_id"])
+data class PrivateDraftEntity(
+    val owner: Long,
+    @ColumnInfo(name = "peer_id") val peerId: Long,
+    val text: String,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
 /** Where account [owner]'s next pull of group [groupId] starts: after message [after]. */
 @Entity(tableName = "private_message_cursors", primaryKeys = ["owner", "group_id"])
 data class PrivateMessageCursorEntity(
@@ -252,6 +261,21 @@ interface PrivateMessageDao {
         deleteCursors(owner)
     }
 
+    @Query("SELECT * FROM private_drafts WHERE owner = :owner")
+    fun drafts(owner: Long): Flow<List<PrivateDraftEntity>>
+
+    @Query("SELECT text FROM private_drafts WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun draft(owner: Long, peerId: Long): String?
+
+    @Upsert
+    suspend fun upsertDraft(draft: PrivateDraftEntity)
+
+    @Query("DELETE FROM private_drafts WHERE owner = :owner AND peer_id = :peerId")
+    suspend fun deleteDraft(owner: Long, peerId: Long)
+
+    @Query("DELETE FROM private_drafts WHERE owner = :owner")
+    suspend fun deleteAllDrafts(owner: Long)
+
     /** Deletes everything of account [owner]'s: for an account removed from the device. */
     @Transaction
     suspend fun deleteOwner(owner: Long) {
@@ -259,5 +283,6 @@ interface PrivateMessageDao {
         deleteAllChats(owner)
         deleteCursors(owner)
         deleteAllOutbox(owner)
+        deleteAllDrafts(owner)
     }
 }

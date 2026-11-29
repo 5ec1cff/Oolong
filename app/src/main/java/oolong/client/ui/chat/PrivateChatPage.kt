@@ -36,6 +36,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,6 +47,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,9 +76,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -176,7 +181,18 @@ class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
     /** Sends [text]; it shows at once, and as failed if the server doesn't take it. */
     fun send(text: String) {
         // Not tied to the page: a text on its way finishes even if the page is left
-        applicationScope.launch { repository.send(peerId, text) }
+        applicationScope.launch {
+            repository.saveDraft(peerId, "")
+            repository.send(peerId, text)
+        }
+    }
+
+    /** What was written to them and not sent, last time. */
+    suspend fun draft(): String = repository.draft(peerId)
+
+    /** Keeps what is written as the conversation's draft; nothing in it drops the draft. */
+    fun saveDraft(text: String) {
+        applicationScope.launch { repository.saveDraft(peerId, text) }
     }
 
     fun resend(message: PrivateMessage) {
@@ -209,6 +225,7 @@ private fun chatItems(messages: List<PrivateMessage>): List<ChatItem> = buildLis
 
 private const val TimeGapSeconds = 5 * 60L
 
+@OptIn(FlowPreview::class)
 @Composable
 fun PrivateChatPage(
     key: PrivateChatKey,
@@ -224,6 +241,19 @@ fun PrivateChatPage(
     LaunchedEffect(messages?.lastOrNull()?.id) { if (messages != null) viewModel.markRead() }
     val name = peer?.displayName ?: key.name
     val editor = rememberReplyEditorState()
+    // The draft fills the field once read, and what is written is kept as it is written
+    var draftRead by remember { mutableStateOf(false) }
+    LaunchedEffect(viewModel) {
+        val draft = viewModel.draft()
+        if (editor.text.isEmpty()) editor.setText(draft)
+        draftRead = true
+    }
+    LaunchedEffect(viewModel) {
+        snapshotFlow { editor.text }.drop(1).debounce(500).collect { if (draftRead) viewModel.saveDraft(it) }
+    }
+    DisposableEffect(viewModel) {
+        onDispose { if (draftRead) viewModel.saveDraft(editor.text) }
+    }
     var panel by rememberSaveable { mutableStateOf(false) }
     // Each text sent brings the list back to the newest message
     var sent by remember { mutableIntStateOf(0) }

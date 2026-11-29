@@ -34,6 +34,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import oolong.client.arch.ApplicationScope
 import oolong.client.database.PrivateChatEntity
+import oolong.client.database.PrivateDraftEntity
 import oolong.client.database.PrivateMessageCursorEntity
 import oolong.client.database.PrivateMessageDao
 import oolong.client.database.PrivateMessageEntity
@@ -128,8 +129,24 @@ class PrivateMessageRepository @Inject constructor(
         if (uid == null) {
             flowOf(emptyList())
         } else {
-            dao.chats(uid, CountedTypes).map { rows -> rows.map { PrivateChat(it.chat.toUser(), it.last.toMessage(), it.unread) } }
+            combine(dao.chats(uid, CountedTypes), dao.drafts(uid)) { rows, drafts ->
+                val written = drafts.associate { it.peerId to it.text }
+                rows.map { PrivateChat(it.chat.toUser(), it.last.toMessage(), it.unread, written[it.chat.peerId].orEmpty()) }
+            }
         }
+    }
+
+    /** What the user has written to [peerId] and not sent, empty for nothing. */
+    suspend fun draft(peerId: Long): String {
+        val uid = owner.value ?: return ""
+        return dao.draft(uid, peerId).orEmpty()
+    }
+
+    /** Keeps [text] as the conversation's draft, or drops the draft when it is blank. */
+    suspend fun saveDraft(peerId: Long, text: String) {
+        val uid = owner.value ?: return
+        if (text.isBlank()) dao.deleteDraft(uid, peerId)
+        else dao.upsertDraft(PrivateDraftEntity(uid, peerId, text, System.currentTimeMillis()))
     }
 
     /** Whether any conversation has messages from the other side not seen yet. */

@@ -38,4 +38,6 @@ data class PrivateChat(
     val peer: User,
     val last: PrivateMessage,
     val unread: Int,
+    /** What the user has written to them and not sent, empty for nothing. */
+    val draft: String = "",
 )

@@ -150,8 +150,18 @@ private fun PrivateChatRow(chat: PrivateChat, menu: () -> List<ContextMenuItem>,
                 Text(text = relativeTime(chat.last.time), fontSize = 12.sp, color = colors.textSecondary, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // An unsent text shows in place of the last message, as the reply capsule shows one
+                if (chat.draft.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.reply_draft),
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.text,
+                        maxLines = 1,
+                    )
+                }
                 EmoticonText(
-                    text = preview(chat.last),
+                    text = if (chat.draft.isNotBlank()) chat.draft.replace('\n', ' ') else preview(chat.last),
                     modifier = Modifier.weight(1f),
                     fontSize = 13.5.sp,
                     color = colors.textSecondary,
