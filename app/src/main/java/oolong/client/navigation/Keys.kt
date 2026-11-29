@@ -23,6 +23,8 @@ data class ThreadKey(
     val scrollToReply: Boolean = false,
     /** Read from the copy saved to read offline. */
     val offline: Boolean = false,
+    /** A reply's draft to take up once the thread is open, by its key. */
+    val replyDraft: String? = null,
 ) : Key
 
 /** 沉浸阅读 of a thread: its author's floors as one text. */
@@ -114,6 +116,9 @@ data object LikesKey : Key
 /** The threads saved to read offline. */
 @Serializable
 data object OfflineThreadsKey : Key
+
+@Serializable
+data object DraftsKey : Key
 
 @Serializable
 data object HotTopicListKey : Key

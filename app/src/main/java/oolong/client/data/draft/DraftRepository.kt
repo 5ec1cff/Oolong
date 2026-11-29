@@ -39,6 +39,11 @@ data class DraftReplyTo(val name: String, val portrait: String, val floor: Int, 
 @Serializable
 data class DraftPicture(val id: Long, val uri: String)
 
+/** A tab of the forum a thread draft may be filed under. */
+@Immutable
+@Serializable
+data class DraftTab(val id: Int, val name: String)
+
 /** A piece of a thread draft's body, as the editor has them: text, or a picture placed in it. */
 @Immutable
 @Serializable
@@ -84,6 +89,8 @@ sealed interface DraftContent {
         val hidden: Boolean = false,
         val statement: String? = null,
         val originalImages: Boolean = false,
+        /** The forum's tabs, to choose from again. */
+        val tabs: List<DraftTab> = emptyList(),
     ) : DraftContent {
         override val text: String
             get() = blocks.filterIsInstance<DraftBlock.Text>().joinToString("\n") { it.text }.trim()

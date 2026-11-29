@@ -811,6 +811,13 @@
     <string name="button_save_draft">Save draft</string>
     <string name="button_dont_save">Don\'t save</string>
     <string name="toast_draft_saved">Saved to Drafts</string>
+    <string name="title_drafts">Drafts</string>
+    <string name="drafts_empty">No drafts</string>
+    <string name="drafts_delete_title">Delete this draft?</string>
+    <string name="drafts_new_thread">New thread</string>
+    <string name="drafts_reply_to">Reply to %1$s</string>
+    <string name="drafts_reply_to_floor">Reply to #%1$d</string>
+    <string name="drafts_reply_to_thread">Reply to thread</string>
     <string name="new_thread_content_hint">Content</string>
     <string name="new_thread_tab">Section</string>
     <string name="new_thread_notice_risk">Posting from this app may get the account restricted</string>

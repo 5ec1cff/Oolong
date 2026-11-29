@@ -48,6 +48,7 @@ import oolong.client.ui.designsystem.adaptive.LocalWindowSizeClass
 import oolong.client.ui.designsystem.adaptive.WindowHeightSizeClass
 import oolong.client.ui.designsystem.adaptive.WindowWidthSizeClass
 import oolong.client.ui.designsystem.theme.CapTextScale
+import oolong.client.ui.drafts.DraftsPage
 import oolong.client.ui.editor.ImageEditorHost
 import oolong.client.ui.forum.ForumPage
 import oolong.client.ui.forum.detail.ForumDetailPage
@@ -135,6 +136,7 @@ private fun KeyContent(key: Key) {
         ThreadStoreKey -> ThreadStorePage()
         LikesKey -> LikesPage()
         OfflineThreadsKey -> OfflineThreadsPage()
+        DraftsKey -> DraftsPage()
         HotTopicListKey -> HotTopicListPage()
         is TopicKey -> TopicPage(key)
         is WebViewKey -> WebViewPage(key.initialUrl)
@@ -174,7 +176,7 @@ private fun KeyContent(key: Key) {
 /** Where [this] goes when two panes fit; null for pages that show over others. */
 internal val Key.paneRole: PaneRole?
     get() = when (this) {
-        MainKey, is ForumKey, is SearchKey, HistoryKey, ThreadStoreKey, LikesKey, OfflineThreadsKey, HotTopicListKey, is TopicKey,
+        MainKey, is ForumKey, is SearchKey, HistoryKey, ThreadStoreKey, LikesKey, OfflineThreadsKey, DraftsKey, HotTopicListKey, is TopicKey,
         is ForumSearchPostKey, SettingsKey, is NotificationsKey -> PaneRole.List
 
         // The reader takes the whole window, laying out its own contents beside the text when wide

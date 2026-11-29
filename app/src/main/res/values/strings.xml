@@ -800,6 +800,13 @@
     <string name="button_save_draft">保存草稿</string>
     <string name="button_dont_save">不保存</string>
     <string name="toast_draft_saved">已保存到草稿箱</string>
+    <string name="title_drafts">草稿箱</string>
+    <string name="drafts_empty">暂无草稿</string>
+    <string name="drafts_delete_title">删除这条草稿？</string>
+    <string name="drafts_new_thread">发帖</string>
+    <string name="drafts_reply_to">回复 %1$s</string>
+    <string name="drafts_reply_to_floor">回复第 %1$d 楼</string>
+    <string name="drafts_reply_to_thread">回复帖子</string>
     <string name="new_thread_content_hint">正文</string>
     <string name="new_thread_tab">分区</string>
     <string name="new_thread_notice_risk">在本应用发帖，账号可能受到限制</string>

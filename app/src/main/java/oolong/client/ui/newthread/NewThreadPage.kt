@@ -83,6 +83,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import oolong.client.R
 import oolong.client.data.draft.DraftContent
+import oolong.client.data.draft.DraftTab
 import oolong.client.data.post.NewThread
 import oolong.client.data.post.ThreadStatement
 import oolong.client.data.settings.SettingKeys
@@ -181,6 +182,9 @@ fun NewThreadPage(
     val draftKey = remember(viewModel) { viewModel.draftKey(key.draft) }
     // A draft taken up fills the page once
     var restored by rememberSaveable { mutableStateOf(key.draft == null) }
+    // What the draft held when taken up: left unchanged, the page goes without asking
+    var asRestored by remember { mutableStateOf<List<Any?>?>(null) }
+    fun fields(): List<Any?> = listOf(title, tabId, hidden, statement, viewModel.state.value.body.copy(selected = null))
     LaunchedEffect(draftKey) {
         if (restored) return@LaunchedEffect
         viewModel.restore(draftKey)?.let { draft ->
@@ -190,6 +194,7 @@ fun NewThreadPage(
             statement = draft.statement?.let { name -> ThreadStatement.entries.firstOrNull { it.name == name } }
         }
         editors.follow(viewModel.state.value.body, null)
+        asRestored = fields()
         restored = true
     }
     val picker = rememberLauncherForActivityResult(PickMediasContract) { uris -> viewModel.addImages(uris.map(Uri::toString)) }
@@ -207,12 +212,13 @@ fun NewThreadPage(
     val written = title.isNotBlank() || body.hasContent
     val canSend = !state.busy && body.hasContent
     fun leave() {
-        if (written) saveDialog.show() else navigator.navigateUp()
+        if (written && fields() != asRestored) saveDialog.show() else navigator.navigateUp()
     }
     fun saveAndLeave() {
         val fields = DraftContent.Thread(
             title = title, blocks = emptyList(), grid = emptyList(), nextId = 0,
             tabId = tabId, hidden = hidden, statement = statement?.name,
+            tabs = key.tabs.map { DraftTab(it.id, it.name) },
         )
         scope.launch {
             viewModel.saveDraft(draftKey, key.forumId, key.forumName, fields)

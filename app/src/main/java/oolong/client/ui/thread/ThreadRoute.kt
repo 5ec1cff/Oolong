@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import oolong.client.R
+import oolong.client.data.draft.DraftContent
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
@@ -67,6 +68,7 @@ fun ThreadRoute(
     navigator: Navigator,
     from: String,
     extra: ThreadPageExtra?,
+    replyDraft: String? = null,
     viewModel: ThreadViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -168,6 +170,27 @@ fun ThreadRoute(
 
     // The reply's draft is listed by the thread's title
     SideEffect { reply.threadTitle = state.thread?.title.orEmpty() }
+    // A draft taken up from the drafts opens the composer as it was left, once the thread is in
+    var draftOpened by rememberSaveable { mutableStateOf(replyDraft == null) }
+    val threadLoaded = state.thread != null
+    LaunchedEffect(threadLoaded) {
+        if (draftOpened || !threadLoaded || replyDraft == null) return@LaunchedEffect
+        draftOpened = true
+        val draft = reply.viewModel.draft(replyDraft) ?: return@LaunchedEffect
+        val content = draft.content as? DraftContent.Reply ?: return@LaunchedEffect
+        reply.open(
+            target = ReplyTarget(
+                forumId = draft.forumId,
+                forumName = draft.forumName,
+                threadId = draft.threadId,
+                postId = draft.postId.takeIf { it != 0L },
+                subPostId = draft.subPostId.takeIf { it != 0L },
+                replyUserId = content.replyUserId,
+            ),
+            replyTo = content.replyTo?.let { ReplyTo(it.name, it.portrait, it.floor, it.quote) },
+            subPostAuthor = content.subPostAuthor?.takeIf { it.size == 2 }?.let { it[0] to it[1] },
+        )
+    }
     val onEvent: (ThreadEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, listState, reply, copySheets) {
         { event ->
             val current = viewModel.state.value
