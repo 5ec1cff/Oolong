@@ -62,7 +62,7 @@ class App : Application(), SingletonImageLoader.Factory {
 
     override fun attachBaseContext(base: Context) {
         // First, so that a crash anywhere after it is kept, from content providers on
-        CrashLogs.install(base)
+        CrashLogs.install(base) { LegacyImport.crashed(base) }
         // Before content providers, Hilt and anything else opens a database or preferences file
         LegacyImport.applyStaged(base)
         super.attachBaseContext(base)
@@ -71,6 +71,7 @@ class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         INSTANCE = this
         super.onCreate()
+        LegacyImport.settle(this)
         if (BuildConfig.DEBUG) RequestRecorder.attach(this)
         Incognito.follow(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
