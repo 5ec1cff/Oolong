@@ -8,6 +8,7 @@ import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -165,6 +166,8 @@ fun ThreadRoute(
         Text(text = stringResource(R.string.message_update_collect_mark, storeMarkFloor))
     }
 
+    // The reply's draft is listed by the thread's title
+    SideEffect { reply.threadTitle = state.thread?.title.orEmpty() }
     val onEvent: (ThreadEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, listState, reply, copySheets) {
         { event ->
             val current = viewModel.state.value
