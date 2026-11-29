@@ -82,6 +82,7 @@ import coil3.compose.AsyncImage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import oolong.client.R
+import oolong.client.data.draft.DraftContent
 import oolong.client.data.post.NewThread
 import oolong.client.data.post.ThreadStatement
 import oolong.client.data.settings.SettingKeys
@@ -119,6 +120,7 @@ import oolong.client.ui.reply.PanelButton
 import oolong.client.ui.reply.RowButton
 import oolong.client.ui.reply.ToggleChip
 import oolong.client.ui.reply.rememberPanelDock
+import oolong.client.util.toastShort
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.LocalReduceMotion
 import oolong.core.designsystem.theme.Motion
@@ -174,7 +176,22 @@ fun NewThreadPage(
         panel = show
     }
     var showNotice by remember { mutableStateOf(settings[SettingKeys.PostOrReplyWarning]) }
-    val discardDialog = rememberDialogState()
+    val saveDialog = rememberDialogState()
+    val scope = rememberCoroutineScope()
+    val draftKey = remember(viewModel) { viewModel.draftKey(key.draft) }
+    // A draft taken up fills the page once
+    var restored by rememberSaveable { mutableStateOf(key.draft == null) }
+    LaunchedEffect(draftKey) {
+        if (restored) return@LaunchedEffect
+        viewModel.restore(draftKey)?.let { draft ->
+            title = draft.title
+            tabId = draft.tabId?.takeIf { id -> key.tabs.any { it.id == id } }
+            hidden = draft.hidden
+            statement = draft.statement?.let { name -> ThreadStatement.entries.firstOrNull { it.name == name } }
+        }
+        editors.follow(viewModel.state.value.body, null)
+        restored = true
+    }
     val picker = rememberLauncherForActivityResult(PickMediasContract) { uris -> viewModel.addImages(uris.map(Uri::toString)) }
     val imeBottom = WindowInsets.ime.getBottom(density)
     // The keyboard coming up, as when a field is tapped, takes the panel's place
@@ -190,7 +207,18 @@ fun NewThreadPage(
     val written = title.isNotBlank() || body.hasContent
     val canSend = !state.busy && body.hasContent
     fun leave() {
-        if (written) discardDialog.show() else navigator.navigateUp()
+        if (written) saveDialog.show() else navigator.navigateUp()
+    }
+    fun saveAndLeave() {
+        val fields = DraftContent.Thread(
+            title = title, blocks = emptyList(), grid = emptyList(), nextId = 0,
+            tabId = tabId, hidden = hidden, statement = statement?.name,
+        )
+        scope.launch {
+            viewModel.saveDraft(draftKey, key.forumId, key.forumName, fields)
+            context.toastShort(R.string.toast_draft_saved)
+            navigator.navigateUp()
+        }
     }
     BackHandler(enabled = panel) { showPanel(false, keyboard = false) }
     BackHandler(enabled = !panel && written) { leave() }
@@ -204,7 +232,6 @@ fun NewThreadPage(
 
     // The fields show what a change did to the text, and the cursor goes where it says, scrolled
     // into view a frame later, once the change is laid out
-    val scope = rememberCoroutineScope()
     fun follow(cursor: BodyCursor?) {
         editors.follow(viewModel.state.value.body, cursor)
         cursor ?: return
@@ -298,13 +325,15 @@ fun NewThreadPage(
         },
     )
 
+    // Left alone, the dialog goes and the page stays; a draft taken up and not saved stays as it was
     ConfirmDialog(
-        dialogState = discardDialog,
-        onConfirm = { navigator.navigateUp() },
-        confirmText = stringResource(R.string.editor_discard),
-        cancelText = stringResource(R.string.editor_keep_editing),
+        dialogState = saveDialog,
+        onConfirm = ::saveAndLeave,
+        onCancel = { navigator.navigateUp() },
+        confirmText = stringResource(R.string.button_save_draft),
+        cancelText = stringResource(R.string.button_dont_save),
     ) {
-        Text(text = stringResource(R.string.new_thread_discard_title))
+        Text(text = stringResource(R.string.new_thread_save_draft_title))
     }
     Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
         GlassScaffold(

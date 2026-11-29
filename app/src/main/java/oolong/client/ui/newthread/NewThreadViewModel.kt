@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +15,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import oolong.client.arch.Actions
+import oolong.client.data.draft.DraftBlock
+import oolong.client.data.draft.DraftContent
+import oolong.client.data.draft.DraftPicture
+import oolong.client.data.draft.DraftRepository
 import oolong.client.data.error.getErrorCode
 import oolong.client.data.post.CaptchaAnswer
 import oolong.client.data.post.NewThread
@@ -64,7 +69,34 @@ data class NewThreadState(
 @HiltViewModel
 class NewThreadViewModel @Inject constructor(
     private val repository: PostRepository,
+    private val drafts: DraftRepository,
 ) : ViewModel() {
+    /** The key the thread's draft is saved under: the draft's taken up, or a new one. */
+    private var draftKey: String? = null
+
+    fun draftKey(draft: String?): String = draftKey ?: (draft ?: drafts.newThreadKey()).also { draftKey = it }
+
+    /** Takes up the draft under [key]: its body here, the rest returned for the page's fields. */
+    suspend fun restore(key: String): DraftContent.Thread? {
+        val draft = drafts.get(key)?.content as? DraftContent.Thread ?: return null
+        _state.update { it.copy(body = draft.toBody(), originalImages = draft.originalImages) }
+        return draft
+    }
+
+    /** Saves what is written as a draft, with the page's [fields]. */
+    suspend fun saveDraft(key: String, forumId: Long, forumName: String, fields: DraftContent.Thread) {
+        val body = _state.value.body
+        drafts.saveThread(
+            key, forumId, forumName,
+            fields.copy(
+                blocks = body.blocks.map { it.toDraft() },
+                grid = body.grid.map { DraftPicture(it.id, it.uri) },
+                nextId = body.nextId,
+                originalImages = _state.value.originalImages,
+            ),
+        )
+    }
+
     private val actions = Actions(viewModelScope)
     private val _state = MutableStateFlow(NewThreadState())
     val state: StateFlow<NewThreadState> = _state.asStateFlow()
@@ -163,6 +195,7 @@ class NewThreadViewModel @Inject constructor(
         try {
             val posted = repository.startThread(thread, tbs, captcha)
             _state.update { it.copy(sending = false) }
+            draftKey?.let(drafts::deleteLater)
             _posted.send(posted)
         } catch (e: CancellationException) {
             throw e
@@ -174,9 +207,28 @@ class NewThreadViewModel @Inject constructor(
             _state.update { it.copy(sending = false, checking = true) }
             val found = runCatching { repository.findPosted(thread, since) }.getOrNull()
             _state.update { it.copy(checking = false, error = if (found == null) NewThreadError.Unknown else null) }
-            if (found != null) _posted.send(found)
+            if (found != null) {
+                draftKey?.let(drafts::deleteLater)
+                _posted.send(found)
+            }
         } catch (e: Throwable) {
             _state.update { it.copy(sending = false, error = NewThreadError.Send(e.getErrorCode(), e.message.orEmpty())) }
         }
     }
 }
+
+private fun BodyBlock.toDraft(): DraftBlock = when (this) {
+    is BodyBlock.Text -> DraftBlock.Text(id, text)
+    is BodyBlock.Picture -> DraftBlock.Picture(id, DraftPicture(picture.id, picture.uri))
+}
+
+private fun DraftContent.Thread.toBody(): ThreadBody = ThreadBody(
+    blocks = blocks.map { block ->
+        when (block) {
+            is DraftBlock.Text -> BodyBlock.Text(block.id, block.text)
+            is DraftBlock.Picture -> BodyBlock.Picture(block.id, BodyPicture(block.picture.id, block.picture.uri))
+        }
+    }.ifEmpty { listOf(BodyBlock.Text(0, "")) }.toImmutableList(),
+    grid = grid.map { BodyPicture(it.id, it.uri) }.toImmutableList(),
+    nextId = nextId,
+)

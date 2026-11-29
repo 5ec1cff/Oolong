@@ -807,7 +807,10 @@
     <string name="new_thread_sending">Posting</string>
     <string name="new_thread_title_hint">Title</string>
     <string name="new_thread_no_tab">No section</string>
-    <string name="new_thread_discard_title">Discard this thread?</string>
+    <string name="new_thread_save_draft_title">Save as a draft?</string>
+    <string name="button_save_draft">Save draft</string>
+    <string name="button_dont_save">Don\'t save</string>
+    <string name="toast_draft_saved">Saved to Drafts</string>
     <string name="new_thread_content_hint">Content</string>
     <string name="new_thread_tab">Section</string>
     <string name="new_thread_notice_risk">Posting from this app may get the account restricted</string>

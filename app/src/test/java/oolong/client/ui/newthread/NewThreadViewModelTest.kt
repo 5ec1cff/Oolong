@@ -4,9 +4,11 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import oolong.client.data.draft.DraftRepository
 import oolong.client.data.post.NewThread
 import oolong.client.data.post.PostRepository
 import oolong.client.data.post.PostResultUnknownException
@@ -23,13 +25,14 @@ class NewThreadViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val repository = mockk<PostRepository>()
+    private val drafts = mockk<DraftRepository>(relaxed = true)
     private val thread = NewThread(52, "测试", "标题", "正文")
 
     @Test
     fun `a thread that got no answer but went through is opened, not sent again`() = runTest {
         coEvery { repository.startThread(thread, null, null) } throws PostResultUnknownException(IOException())
         coEvery { repository.findPosted(thread, any()) } returns PostedThread(300, 0)
-        val viewModel = NewThreadViewModel(repository).apply { setText(0, "正文") }
+        val viewModel = NewThreadViewModel(repository, drafts).apply { setText(0, "正文") }
 
         viewModel.send(thread.copy(content = ""), tbs = null)
         runCurrent()
@@ -43,7 +46,7 @@ class NewThreadViewModelTest {
     fun `a thread that got no answer and is not found may be sent again`() = runTest {
         coEvery { repository.startThread(thread, null, null) } throws PostResultUnknownException(IOException())
         coEvery { repository.findPosted(thread, any()) } returns null
-        val viewModel = NewThreadViewModel(repository).apply { setText(0, "正文") }
+        val viewModel = NewThreadViewModel(repository, drafts).apply { setText(0, "正文") }
 
         viewModel.send(thread.copy(content = ""), tbs = null)
         runCurrent()
@@ -57,7 +60,7 @@ class NewThreadViewModelTest {
     fun `pictures go up at their original size when that is chosen`() = runTest {
         coEvery { repository.uploadPictures(any(), any(), any()) } returns listOf("#(pic,1,2,3)")
         coEvery { repository.startThread(any(), null, null) } returns PostedThread(301, 0)
-        val viewModel = NewThreadViewModel(repository)
+        val viewModel = NewThreadViewModel(repository, drafts)
         viewModel.addImages(listOf("content://picture"))
         viewModel.setOriginalImages(true)
 
@@ -72,7 +75,7 @@ class NewThreadViewModelTest {
         coEvery { repository.uploadPictures(any(), any(), any()) } returns listOf("#(pic,2,1,1)", "#(pic,1,1,1)")
         val sent = slot<NewThread>()
         coEvery { repository.startThread(capture(sent), null, null) } returns PostedThread(302, 0)
-        val viewModel = NewThreadViewModel(repository)
+        val viewModel = NewThreadViewModel(repository, drafts)
         viewModel.setText(0, "上下")
         viewModel.addImages(listOf("content://a", "content://b"))
         viewModel.placeImage(pictureId = 2, blockId = 0, offset = 1)
@@ -88,11 +91,24 @@ class NewThreadViewModelTest {
     fun `the chosen content declaration goes with the thread`() = runTest {
         val sent = slot<NewThread>()
         coEvery { repository.startThread(capture(sent), null, null) } returns PostedThread(303, 0)
-        val viewModel = NewThreadViewModel(repository).apply { setText(0, "正文") }
+        val viewModel = NewThreadViewModel(repository, drafts).apply { setText(0, "正文") }
 
         viewModel.send(thread.copy(content = "", statement = ThreadStatement.AiGenerated), tbs = null)
         runCurrent()
 
         assertEquals(ThreadStatement.AiGenerated, sent.captured.statement)
+    }
+
+    @Test
+    fun `a thread that went through takes its draft with it`() = runTest {
+        coEvery { repository.startThread(thread, null, null) } returns PostedThread(300, 0)
+        val viewModel = NewThreadViewModel(repository, drafts).apply { setText(0, "正文") }
+        viewModel.draftKey("42/thread/草稿")
+
+        viewModel.send(thread.copy(content = ""), tbs = null)
+        runCurrent()
+
+        assertEquals(PostedThread(300, 0), viewModel.posted.first())
+        verify(exactly = 1) { drafts.deleteLater("42/thread/草稿") }
     }
 }

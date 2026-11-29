@@ -796,7 +796,10 @@
     <string name="new_thread_sending">发布中</string>
     <string name="new_thread_title_hint">标题</string>
     <string name="new_thread_no_tab">不选分区</string>
-    <string name="new_thread_discard_title">放弃这次编辑？</string>
+    <string name="new_thread_save_draft_title">保存为草稿？</string>
+    <string name="button_save_draft">保存草稿</string>
+    <string name="button_dont_save">不保存</string>
+    <string name="toast_draft_saved">已保存到草稿箱</string>
     <string name="new_thread_content_hint">正文</string>
     <string name="new_thread_tab">分区</string>
     <string name="new_thread_notice_risk">在本应用发帖，账号可能受到限制</string>

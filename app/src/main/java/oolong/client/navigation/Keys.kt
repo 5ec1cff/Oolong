@@ -136,6 +136,8 @@ data class NewThreadKey(
     val forumName: String,
     val tabs: List<Tab> = emptyList(),
     val tbs: String? = null,
+    /** The draft to take up again, by its key; null for a new thread. */
+    val draft: String? = null,
 ) : Key {
     @Serializable
     data class Tab(val id: Int, val name: String)
