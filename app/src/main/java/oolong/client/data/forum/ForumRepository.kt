@@ -133,6 +133,7 @@ class ForumRepository @Inject constructor(
         when (cursor) {
             is ForumCursor.FrsPage -> {
                 val first = cursor.page == 1
+                // Ask for the selected tab and order at once, including when the forum id is not known yet
                 val data = remote.page(
                     forumName, forumId, frsTab, cursor.page, if (first) 1 else 2, sort, goodClassId,
                     commonInfo = commonInfo[forumName].orEmpty(), shownThreads = cursor.shown,

@@ -129,7 +129,8 @@ class ForumViewModelTest {
         )
         assertTrue(state.loggedIn)
         assertEquals(listOf("吧名"), saved.map { it.name })
-        coVerify { remote.page("吧名", any(), FrsTab(503, 14, "最新"), 1, 1, 1, 0, any(), any()) }
+        coVerify(exactly = 1) { remote.page("吧名", 0, FrsTab(503, 14, "最新"), 1, 1, 1, 0, any(), any()) }
+        coVerify(exactly = 1) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

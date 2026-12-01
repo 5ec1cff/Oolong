@@ -33,6 +33,14 @@ import oolong.core.network.protos.RecommendForumInfo
 import oolong.core.network.protos.ThreadInfo
 import oolong.core.network.protos.User
 import oolong.core.network.protos.VideoInfo
+import oolong.core.network.protos.feed.ComponentFactory
+import oolong.core.network.protos.feed.FeedAuthorSocial
+import oolong.core.network.protos.feed.FeedKV
+import oolong.core.network.protos.feed.FeedLayout
+import oolong.core.network.protos.feed.FrsTopThreadCardLayout
+import oolong.core.network.protos.feed.FrsTopThreadComponent
+import oolong.core.network.protos.feed.LayoutFactory
+import oolong.core.network.protos.feed.PageData
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailResponseData
 import oolong.core.network.protos.forumRuleDetail.ForumRuleParagraph
 import oolong.core.network.protos.forumRuleDetail.ForumRuleSection
@@ -181,15 +189,58 @@ class ForumRepositoryTest {
     }
 
     @Test
-    fun `a forum opens with one request, for the tab and order shown`() = runTest {
+    fun `a forum opens with one request for the latest threads in reply order`() = runTest {
         coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
-            frsPage(threads = listOf(thread(9)), hasMore = false)
+            frsPage(hasMore = false).copy(page_data_tab_id = 503)
 
-        val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), sortType = ForumSort.POST_TIME)
+        val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1))
 
-        assertEquals(listOf(9L), page.threads.items.map { it.id })
         assertEquals(FORUM_ID, page.forum?.id)
+        assertEquals(listOf(1L), page.threads.items.map { it.id })
+        coVerify(exactly = 1) { remote.page("吧名", 0, FrsTab(503, 14, "最新"), 1, 1, ForumSort.REPLY_TIME, 0, any(), any()) }
+        coVerify(exactly = 1) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a forum opens in the order picked for it without asking again`() = runTest {
+        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            frsPage(hasMore = false).copy(page_data_tab_id = 503, sort_type = ForumSort.POST_TIME)
+
+        repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), sortType = ForumSort.POST_TIME)
+
         coVerify(exactly = 1) { remote.page("吧名", 0, FrsTab(503, 14, "最新"), 1, 1, ForumSort.POST_TIME, 0, any(), any()) }
+        coVerify(exactly = 1) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `the first page keeps pinned threads and pagination from the same response`() = runTest {
+        val pinned = LayoutFactory(
+            layout = "frs_top_thread_card",
+            frs_top_thread_card = FrsTopThreadCardLayout(
+                components = listOf(
+                    ComponentFactory(
+                        component = "frs_top_thread",
+                        frs_top_thread = FrsTopThreadComponent(author_social = FeedAuthorSocial(tid = 7)),
+                    ),
+                ),
+            ),
+        )
+        val ordinary = LayoutFactory(
+            layout = "feed",
+            feed = FeedLayout(
+                business_info = listOf(FeedKV(key = "thread_id", value_ = "9"), FeedKV(key = "title", value_ = "帖子 9")),
+            ),
+        )
+        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            frsPage(threads = emptyList(), ids = listOf(7, 9, 11, 12)).copy(page_data = PageData(feed_list = listOf(pinned, ordinary)))
+
+        val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1))
+
+        assertEquals(listOf(7L, 9L), page.threads.items.map { it.id })
+        assertEquals(listOf(true, false), page.threads.items.map { it.isTop })
+        assertEquals(ForumCursor.FrsThreads(1, listOf(11, 12), pageHasMore = true, shown = 2), page.threads.next)
+        assertEquals(FORUM_ID, page.forum?.id)
+        assertEquals("page-tbs", page.tbs)
         coVerify(exactly = 1) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
