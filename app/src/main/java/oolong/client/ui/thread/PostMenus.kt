@@ -74,8 +74,7 @@ internal fun postMenuItems(
 ): List<ContextMenuItem> = buildList {
     if (!hideReply) add(ContextMenuItem(Symbols.Reply, labels.reply) { onEvent(ThreadEvent.Reply(post)) })
     add(ContextMenuItem(Symbols.ContentCopy, labels.copy) { onEvent(ThreadEvent.Copy(post.content)) })
-    // The first floor's is the thread's, in the thread's own menu
-    if (post.floor > 1) add(ContextMenuItem(Symbols.Link, labels.copyLink) { onEvent(ThreadEvent.CopyPostLink(post.id)) })
+    add(ContextMenuItem(Symbols.Link, labels.copyLink) { onEvent(ThreadEvent.CopyPostLink(post.id)) })
     savePicturesItem(context, labels.savePictures, post.content)?.let { add(it) }
     if (canStore) {
         add(

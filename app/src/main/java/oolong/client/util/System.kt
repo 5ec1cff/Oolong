@@ -74,8 +74,9 @@ fun launchUrl(
             )
             return
         }
-        if (host == "tieba.baidu.com" && path.startsWith("/p/")) {
-            uri.toTiebaKey()?.let { navigator.navigate(it) }
+        val key = uri.toTiebaKey()
+        if (key != null) {
+            navigator.navigate(key)
             return
         }
         if (isInternalHost(host) || AppSettings.of(context)[SettingKeys.UseWebView]) {

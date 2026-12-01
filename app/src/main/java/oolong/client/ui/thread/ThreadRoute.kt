@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import oolong.client.R
 import oolong.client.data.draft.DraftContent
-import oolong.client.data.link.postUrl
+import oolong.client.data.link.postLink
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
@@ -318,6 +318,7 @@ fun ThreadRoute(
                     navigator.navigate(ThreadKey(threadId = event.threadId, forumId = event.forumId))
 
                 is ThreadEvent.Copy -> copySheets?.show(event.content)
+                is ThreadEvent.CopyPostLink -> TiebaUtil.copyText(context, postLink(current.query.threadId, event.postId, event.subPostId))
                 is ThreadEvent.Report -> coroutineScope.launch {
                     TiebaUtil.reportPost(context, navigator, event.postId.toString())
                 }
@@ -337,9 +338,6 @@ fun ThreadRoute(
                     context,
                     "https://tieba.baidu.com/p/${current.query.threadId}?see_lz=${if (current.query.seeLz) 1 else 0}"
                 )
-
-                is ThreadEvent.CopyPostLink ->
-                    TiebaUtil.copyText(context, postUrl(current.query.threadId, event.postId, event.subPostId))
 
                 is ThreadEvent.StoreAt -> viewModel.addStore(event.post)
                 ThreadEvent.StoreAtLastRead -> viewModel.addStore()
@@ -392,14 +390,19 @@ private fun LazyListState.isWhereRepliesComeIn(state: ThreadState, except: Long)
  * a list too short yet to bring it to the top. Gives up after a while, as when the page never
  * shows.
  */
-private suspend fun LazyListState.scrollOnceShown(
-    state: Flow<ThreadState>,
+internal suspend fun <S> LazyListState.scrollOnceShown(
+    state: Flow<S>,
     itemsAfter: Int = 0,
-    indexIn: (ThreadState) -> Int?,
+    keepVisible: Boolean = false,
+    indexIn: (S) -> Int?,
 ): Boolean = withTimeoutOrNull(SCROLL_WAIT_MILLIS) {
     val index = state.mapNotNull(indexIn).first()
-    snapshotFlow { layoutInfo.totalItemsCount }.first { it > index + itemsAfter }
-    scrollToItem(index)
+    val layout = snapshotFlow { layoutInfo }.first { it.totalItemsCount > index + itemsAfter }
+    // Keep the post above a reply that already shows in full.
+    val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+    val fits = item != null && item.offset >= 0 &&
+        item.offset + item.size <= layout.viewportEndOffset - layout.afterContentPadding
+    if (!keepVisible || !fits) scrollToItem(index)
     true
 } ?: false
 

@@ -12,14 +12,14 @@ import kotlin.test.assertEquals
 class PostUrlTest {
     @Test
     fun `a floor's address opens the thread at it`() {
-        assertEquals("https://tieba.baidu.com/p/1?pid=2&cid=0#2", postUrl(1, 2))
-        assertEquals(ThreadKey(1, postId = 2, scrollToReply = true), postUrl(1, 2).toUri().toTiebaKey())
+        assertEquals("https://tieba.baidu.com/p/1?pid=2#2", postLink(1, 2))
+        assertEquals(ThreadKey(1, postId = 2), postLink(1, 2).toUri().toTiebaKey())
     }
 
     @Test
     fun `a reply's address opens its floor at it`() {
-        assertEquals("https://tieba.baidu.com/p/1?pid=2&cid=3#3", postUrl(1, 2, 3))
-        assertEquals(SubPostsKey(threadId = 1, postId = 2, subPostId = 3, loadFromSubPost = true), postUrl(1, 2, 3).toUri().toTiebaKey())
+        assertEquals("https://tieba.baidu.com/p/1?pid=2&cid=3#3", postLink(1, 2, 3))
+        assertEquals(SubPostsKey(threadId = 1, postId = 2, subPostId = 3, loadFromSubPost = true), postLink(1, 2, 3).toUri().toTiebaKey())
     }
 
     @Test

@@ -48,7 +48,6 @@ sealed interface ThreadEvent {
     data object ReportThread : ThreadEvent
     data object Share : ThreadEvent
     data object CopyLink : ThreadEvent
-
     /** Copy the address of a floor, or of the reply [subPostId] in it. */
     data class CopyPostLink(val postId: Long, val subPostId: Long = 0) : ThreadEvent
 

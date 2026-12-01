@@ -8,15 +8,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import oolong.client.R
-import oolong.client.data.link.postUrl
+import oolong.client.data.link.postLink
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
@@ -36,6 +35,7 @@ import oolong.client.ui.reply.rememberReplyComposer
 import oolong.client.ui.thread.LandedFloor
 import oolong.client.ui.thread.LocalLandedFloor
 import oolong.client.ui.thread.ThreadPreferences
+import oolong.client.ui.thread.scrollOnceShown
 import oolong.client.util.TiebaUtil
 
 /**
@@ -59,22 +59,27 @@ fun SubPostsRoute(
     val hideBlocked by settingAsState(SettingKeys.HideBlockedContent)
 
     LaunchedEffect(viewModel) {
+        var scrolling: Job? = null
         viewModel.effect.collect { effect ->
             when (effect) {
                 SubPostsEffect.NavigateUp -> navigator.navigateUp()
-                is SubPostsEffect.ScrollToSubPost -> viewModel.state.value.indexOfSubPost(effect.subPostId)
-                    ?.let { index ->
-                        // Once the list has laid the reply out: left where it is when it shows in
-                        // full, with the post above it, and brought to the top otherwise
-                        val layout = snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount > index }
-                        val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
-                        val fits = item != null && item.offset >= 0 &&
-                            item.offset + item.size <= layout.viewportEndOffset - layout.afterContentPadding
-                        if (!fits) listState.scrollToItem(index)
-                        launch { landed.land(effect.subPostId) }
+                is SubPostsEffect.ScrollToSubPost -> {
+                    scrolling?.cancel()
+                    scrolling = launch {
+                        if (listState.scrollOnceShown(viewModel.state, keepVisible = true) { it.indexOfSubPost(effect.subPostId) }) {
+                            landed.land(effect.subPostId)
+                        }
                     }
+                }
                 // The reply count header, under the post
-                SubPostsEffect.ScrollToReplies -> listState.scrollToItem(1)
+                SubPostsEffect.ScrollToReplies -> {
+                    scrolling?.cancel()
+                    scrolling = launch {
+                        listState.scrollOnceShown(viewModel.state, itemsAfter = 1) { state ->
+                            1.takeIf { state.post != null && state.subPosts.items.isNotEmpty() }
+                        }
+                    }
+                }
             }
         }
     }
@@ -155,9 +160,7 @@ fun SubPostsRoute(
                 is SubPostsEvent.Reply -> openReply(event.subPost)
                 SubPostsEvent.ReplyToPost -> openReply()
                 is SubPostsEvent.Copy -> copySheets?.show(event.content)
-                is SubPostsEvent.CopyLink ->
-                    TiebaUtil.copyText(context, postUrl(current.threadId, event.postId, event.subPostId))
-
+                is SubPostsEvent.CopyLink -> TiebaUtil.copyText(context, postLink(current.threadId, event.postId, event.subPostId))
                 is SubPostsEvent.Report -> coroutineScope.launch {
                     TiebaUtil.reportPost(context, navigator, event.postId.toString())
                 }

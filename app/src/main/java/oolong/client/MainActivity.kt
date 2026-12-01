@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -124,7 +125,6 @@ import oolong.client.navigation.NewWindow
 import oolong.client.navigation.Page
 import oolong.client.navigation.SearchKey
 import oolong.client.navigation.StorageKey
-import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.WebViewKey
 import oolong.client.navigation.rememberAppBackStack
 import oolong.client.navigation.toDeepLinkKey

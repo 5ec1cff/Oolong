@@ -33,14 +33,23 @@ fun Uri.toTiebaKey(): Key? {
         ?.takeIf { it.isNotEmpty() }
         ?.let { ForumKey(it) }
 
-    fun thread(key: String) = uri.getQueryParameter(key)?.toLongOrNull()
-        ?.let { ThreadKey(it) }
+    fun threadPage(threadId: Long): Key {
+        val postId = uri.getQueryParameter("pid")?.toLongOrNull()?.takeIf { it > 0 }
+        val subPostId = uri.getQueryParameter("cid")?.toLongOrNull()?.takeIf { it > 0 }
+        return if (postId != null && subPostId != null) {
+            SubPostsKey(threadId = threadId, postId = postId, subPostId = subPostId, loadFromSubPost = true)
+        } else {
+            ThreadKey(threadId, postId = postId ?: uri.fragment?.toLongOrNull()?.takeIf { it > 0 } ?: 0)
+        }
+    }
+
+    fun thread(key: String) = uri.getQueryParameter(key)?.toLongOrNull()?.let { threadPage(it) }
 
     return when (scheme) {
         "http", "https" -> when {
             !isTiebaHost(host) -> null
             path == "/f" || path == "/mo/q/m" -> thread("kz") ?: forum("kw", "word")
-            path.startsWith("/p/") -> path.substring(3).toLongOrNull()?.let { uri.keyInThread(it) }
+            path.startsWith("/p/") -> path.substring(3).toLongOrNull()?.let { threadPage(it) }
             else -> null
         }
 
@@ -57,14 +66,7 @@ fun Uri.toTiebaKey(): Key? {
     }
 }
 
-/** The floor (`pid`) or the reply in it (`cid`) this address of the thread [threadId] names, or the thread. */
-private fun Uri.keyInThread(threadId: Long): Key {
-    fun id(name: String) = getQueryParameter(name)?.toLongOrNull()?.takeIf { it > 0 }
-    val postId = id("pid") ?: return ThreadKey(threadId)
-    val subPostId = id("cid") ?: return ThreadKey(threadId, postId = postId, scrollToReply = true)
-    return SubPostsKey(threadId = threadId, postId = postId, subPostId = subPostId, loadFromSubPost = true)
-}
-
-/** The web address of a floor of a thread, or of the reply [subPostId] in it, which [toTiebaKey] reads back. */
-fun postUrl(threadId: Long, postId: Long, subPostId: Long = 0): String =
-    "https://tieba.baidu.com/p/$threadId?pid=$postId&cid=$subPostId#${if (subPostId != 0L) subPostId else postId}"
+/** A web link to a floor, or to a reply inside it when [subPostId] is given. */
+fun postLink(threadId: Long, postId: Long, subPostId: Long = 0): String =
+    "https://tieba.baidu.com/p/$threadId?pid=$postId" +
+        if (subPostId != 0L) "&cid=$subPostId#$subPostId" else "#$postId"
