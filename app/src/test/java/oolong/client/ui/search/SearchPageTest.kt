@@ -1,0 +1,254 @@
+package oolong.client.ui.search
+
+import android.view.KeyEvent
+import android.view.View
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.spyk
+import kotlinx.coroutines.flow.MutableStateFlow
+import oolong.client.R
+import oolong.client.navigation.Key
+import oolong.client.navigation.Navigator
+import oolong.client.testing.LegacyAppRule
+import oolong.client.testing.ScreenshotFrame
+import oolong.client.ui.designsystem.BaseTextField
+import oolong.client.ui.forum.searchpost.ForumSearchPostScreen
+import oolong.client.ui.forum.searchpost.ForumSearchPostState
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "+w393dp-h851dp-xxhdpi")
+class SearchPageTest {
+    @get:Rule
+    val legacyApp = LegacyAppRule()
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private var exits = 0
+    private var shown = 0
+    private var hidden = 0
+    private lateinit var view: View
+    private val state = MutableStateFlow(SearchState(forums = SearchPreviewData.forums))
+    private val viewModel = mockk<SearchViewModel>(relaxed = true).also { model ->
+        every { model.state } returns state
+        every { model.search(any()) } answers {
+            state.value = state.value.copy(keyword = firstArg<String>().trim())
+        }
+    }
+    private val navigator = object : Navigator {
+        override fun navigate(key: Key) = Unit
+        override fun navigateUp() {
+            exits++
+        }
+    }
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() {
+            shown++
+        }
+
+        override fun hide() {
+            hidden++
+        }
+    }
+
+    private fun open(keyword: String = "") {
+        composeRule.setContent {
+            view = LocalView.current
+            ScreenshotFrame {
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                    SearchPage(keyword = keyword, navigator = navigator, viewModel = viewModel)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a page opened for a keyword goes back without opening the keyboard`() {
+        open(keyword = "test")
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        assertEquals(0, shown)
+
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.button_back)).performClick()
+
+        assertEquals(1, exits)
+    }
+
+    @Test
+    fun `returning from forum results opens the keyboard and empty input can exit`() {
+        var forum by mutableStateOf(ForumSearchPostState("测试", list = SearchPreviewData.threads.copy(hasMore = false)))
+        composeRule.setContent {
+            view = LocalView.current
+            ScreenshotFrame {
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                    ForumSearchPostScreen(
+                        state = forum,
+                        onBack = { exits++ },
+                        onSearch = { forum = forum.copy(keyword = it) },
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onSetOrder = {},
+                        onSetOnlyThreads = {},
+                        onForget = {},
+                        onClearHistory = {},
+                        onOpen = {},
+                        onOpenUser = {},
+                        onOpenQuoted = {},
+                        onOpenThread = {},
+                    )
+                }
+            }
+        }
+        val field = composeRule.onNode(hasSetTextAction())
+        field.assertIsFocused().performTextInput("test")
+        field.performImeAction()
+        field.assertIsNotFocused()
+        val before = shown
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        field.assertIsFocused()
+        assertTrue(shown > before)
+        assertEquals(0, exits)
+        composeRule.runOnIdle {
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+        assertEquals(1, exits)
+    }
+
+    @Test
+    fun `returning from results focuses the field and shows the keyboard again`() {
+        open()
+        val field = composeRule.onNode(hasSetTextAction())
+        field.assertIsFocused().performTextInput("test")
+        field.performImeAction()
+        field.assertIsNotFocused()
+        val before = shown
+
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.button_back)).performClick()
+
+        field.assertIsFocused()
+        assertTrue(shown > before)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    @Config(sdk = [28, 35])
+    fun `an empty field exits before back reaches the keyboard`() {
+        open()
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+
+        composeRule.runOnIdle {
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+
+        assertEquals(1, exits)
+        assertEquals(1, hidden)
+    }
+
+    @Test
+    fun `typed text leaves the first keyboard back alone`() {
+        open()
+        composeRule.onNode(hasSetTextAction()).performTextInput("test")
+
+        composeRule.runOnIdle {
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+
+        assertEquals(0, exits)
+        assertEquals(0, hidden)
+    }
+
+    @Test
+    @Config(sdk = [33, 35])
+    fun `an empty search receives gesture back ahead of the IME and releases it after typing`() {
+        val callbacks = linkedMapOf<OnBackInvokedCallback, Int>()
+        val ime = OnBackInvokedCallback { error("The IME must not take this back gesture") }
+        callbacks[ime] = OnBackInvokedDispatcher.PRIORITY_DEFAULT
+        val dispatcher = object : OnBackInvokedDispatcher {
+            override fun registerOnBackInvokedCallback(priority: Int, callback: OnBackInvokedCallback) {
+                callbacks[callback] = priority
+            }
+
+            override fun unregisterOnBackInvokedCallback(callback: OnBackInvokedCallback) {
+                callbacks.remove(callback)
+            }
+        }
+        val imeView = spyk(View(composeRule.activity))
+        every { imeView.findOnBackInvokedDispatcher() } returns dispatcher
+        var input by mutableStateOf("")
+        composeRule.setContent {
+            val realView = LocalView.current
+            val focus = remember { FocusRequester() }
+            ScreenshotFrame {
+                CompositionLocalProvider(LocalView provides imeView, LocalSoftwareKeyboardController provides keyboard) {
+                    Box(modifier = Modifier.exitSearchOnImeBack(input.isEmpty()) { exits++ }) {
+                        CompositionLocalProvider(LocalView provides realView) {
+                            BaseTextField(value = input, onValueChange = { input = it }, modifier = Modifier.focusRequester(focus))
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        }
+        composeRule.runOnIdle {
+            ViewCompat.dispatchApplyWindowInsets(
+                imeView,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 300))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build(),
+            )
+        }
+        composeRule.waitForIdle()
+        val callback = callbacks.maxBy { it.value }.key
+        assertNotSame(ime, callback)
+        assertEquals(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callbacks[callback])
+        composeRule.runOnIdle { callback.onBackInvoked() }
+        assertEquals(1, exits)
+
+        composeRule.runOnIdle { input = "test" }
+        composeRule.waitForIdle()
+        assertSame(ime, callbacks.keys.single())
+    }
+}

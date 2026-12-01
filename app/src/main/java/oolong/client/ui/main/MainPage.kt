@@ -98,6 +98,9 @@ fun MainPage(
     LaunchedEffect(searchUiState.keyword) {
         if (searchUiState.keyword.isNotEmpty()) searchInput = searchUiState.keyword
     }
+    LaunchedEffect(search.open, searchUiState.keyword) {
+        if (search.open && searchUiState.keyword.isEmpty()) search.wantsFocus = true
+    }
     val focusManager = LocalFocusManager.current
     val openSearch: () -> Unit = {
         coroutineScope.launch { search.open() }
@@ -110,6 +113,9 @@ fun MainPage(
             searchInput = ""
             searchViewModel.search("")
         }
+    }
+    val backFromSearch: () -> Unit = {
+        if (searchUiState.keyword.isNotEmpty()) searchViewModel.search("") else closeSearch()
     }
     // Another tab picked, from the rail too, leaves search for that tab. Only a change: the page
     // composed again on coming back from what search opened finds search still open, and keeps it
@@ -174,7 +180,8 @@ fun MainPage(
                         searchViewModel.search(it)
                     },
                     onOpen = openSearch,
-                    onClose = closeSearch,
+                    onClose = if (searchAtTop) backFromSearch else closeSearch,
+                    interceptImeBack = searchUiState.keyword.isEmpty() && searchInput.isEmpty(),
                 )
             },
             snackbarHost = { host ->
@@ -262,9 +269,7 @@ fun MainPage(
         tabs.selected = MainTabs.HOME
     }
     // After the tabs' handler, so it is asked first: back from results goes to the history
-    MyBackHandler(enabled = search.open) {
-        if (searchUiState.keyword.isNotEmpty()) searchViewModel.search("") else closeSearch()
-    }
+    MyBackHandler(enabled = search.open, onBack = backFromSearch)
 }
 
 /** The tabs that, on a phone with search kept at the top, have a search button in their bar. */

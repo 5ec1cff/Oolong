@@ -38,6 +38,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,6 +59,7 @@ import oolong.client.model.SearchHistoryItem
 import oolong.client.model.SearchOrder
 import oolong.client.model.SearchedPost
 import oolong.client.navigation.ForumKey
+import oolong.client.navigation.LocalIsTopEntry
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
@@ -104,6 +108,8 @@ fun SearchPage(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
+    var focusInput by rememberSaveable { mutableStateOf(keyword.isBlank()) }
+    val focus = LocalFocusManager.current
 
     // Opened for a keyword, it searches for it once, as if typed
     var searched by rememberSaveable { mutableStateOf(false) }
@@ -117,11 +123,19 @@ fun SearchPage(
     }
     // Back from what it was opened for goes back to where that came from, not to the history
     val backToHistory = state.keyword.isNotEmpty() && state.keyword != keyword.trim()
+    val back: () -> Unit = {
+        if (backToHistory) {
+            focusInput = true
+            viewModel.search("")
+        } else {
+            focus.clearFocus()
+            navigator.navigateUp()
+        }
+    }
     MyBackHandler(
         enabled = backToHistory,
-    ) {
-        viewModel.search("")
-    }
+        onBack = back,
+    )
 
     ProvideNavigator(navigator = navigator) {
         SearchScreen(
@@ -133,11 +147,10 @@ fun SearchPage(
             },
             onSearch = {
                 input = it
+                if (it.isNotBlank()) focus.clearFocus()
                 viewModel.search(it)
             },
-            onBack = {
-                if (backToHistory) viewModel.search("") else navigator.navigateUp()
-            },
+            onBack = back,
             onOpenTab = viewModel::open,
             onRefreshTab = viewModel::refresh,
             onLoadMoreThreads = viewModel::loadMoreThreads,
@@ -147,6 +160,8 @@ fun SearchPage(
             onOpenForum = { navigator.navigate(ForumKey(it)) },
             onOpenUser = { navigator.navigate(UserProfileKey(it)) },
             onOpenThread = { navigator.navigate(ThreadKey(threadId = it.threadId)) },
+            focusInput = focusInput && state.keyword.isEmpty(),
+            modifier = Modifier.exitSearchOnImeBack(state.keyword.isEmpty() && input.isEmpty(), back),
         )
     }
 }
@@ -185,6 +200,8 @@ fun SearchScreen(
     onOpenUser: (uid: Long) -> Unit,
     onOpenThread: (SearchedPost) -> Unit,
     fieldPlace: SearchFieldPlace = SearchFieldPlace.Own,
+    focusInput: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val searching = state.keyword.isNotEmpty()
 
@@ -245,6 +262,7 @@ fun SearchScreen(
     )
     val pagerState = rememberPagerState { pages.size }
     GlassScaffold(
+        modifier = modifier,
         topBar = {
             when {
                 fieldPlace == SearchFieldPlace.Own -> GlassTopBar(
@@ -262,6 +280,7 @@ fun SearchScreen(
                                     onKeywordChange = onInputChange,
                                     onKeywordSubmit = onSearch,
                                     onBack = onBack,
+                                    requestFocus = focusInput,
                                 )
                             }
                         }
@@ -440,7 +459,17 @@ private fun SearchTopBar(
     onKeywordChange: (String) -> Unit,
     onKeywordSubmit: (String) -> Unit = {},
     onBack: () -> Unit = {},
+    requestFocus: Boolean = false,
 ) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val isTop = LocalIsTopEntry.current
+    LaunchedEffect(requestFocus, isTop) {
+        if (requestFocus && isTop) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
     SearchBox(
         keyword = keyword,
         onKeywordChange = onKeywordChange,
@@ -469,7 +498,8 @@ private fun SearchTopBar(
                 )
             }
         },
-        shape = SmoothCornerShape(6.dp)
+        shape = SmoothCornerShape(6.dp),
+        focusRequester = focusRequester,
     )
 }
 
