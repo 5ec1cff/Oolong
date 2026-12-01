@@ -109,6 +109,9 @@ fun MainPage(
     LaunchedEffect(searchKeyword) {
         if (searchKeyword.isNotEmpty()) searchInput = searchKeyword
     }
+    LaunchedEffect(search.open, searchKeyword) {
+        if (search.open && searchKeyword.isEmpty()) search.wantsFocus = true
+    }
     val focusManager = LocalFocusManager.current
     val openSearch: () -> Unit = {
         searchActivated = true
@@ -122,6 +125,9 @@ fun MainPage(
             searchInput = ""
             searchViewModel?.search("")
         }
+    }
+    val backFromSearch: () -> Unit = {
+        if (searchKeyword.isNotEmpty()) searchViewModel?.search("") else closeSearch()
     }
     // Another tab picked, from the rail too, leaves search for that tab. Only a change: the page
     // composed again on coming back from what search opened finds search still open, and keeps it
@@ -187,7 +193,8 @@ fun MainPage(
                         searchViewModel?.search(it)
                     },
                     onOpen = openSearch,
-                    onClose = closeSearch,
+                    onClose = if (searchAtTop) backFromSearch else closeSearch,
+                    interceptImeBack = searchKeyword.isEmpty() && searchInput.isEmpty(),
                 )
             },
             snackbarHost = { host ->
@@ -284,9 +291,7 @@ fun MainPage(
         tabs.selected = MainTabs.HOME
     }
     // After the tabs' handler, so it is asked first: back from results goes to the history
-    MyBackHandler(enabled = search.open) {
-        if (searchKeyword.isNotEmpty()) searchViewModel?.search("") else closeSearch()
-    }
+    MyBackHandler(enabled = search.open, onBack = backFromSearch)
 }
 
 /** The tabs that, on a phone with search kept at the top, have a search button in their bar. */
