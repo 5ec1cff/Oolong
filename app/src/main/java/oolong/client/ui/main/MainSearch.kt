@@ -66,6 +66,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +79,7 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.util.lerp
 import oolong.client.R
 import oolong.client.navigation.ForumKey
+import oolong.client.navigation.LocalIsTopEntry
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
@@ -95,6 +97,7 @@ import oolong.client.ui.search.SearchFieldPlace
 import oolong.client.ui.search.SearchScreen
 import oolong.client.ui.search.SearchState
 import oolong.client.ui.search.SearchViewModel
+import oolong.client.ui.search.exitSearchOnImeBack
 import oolong.core.designsystem.theme.LocalReduceMotion
 import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.PressFeedback
@@ -275,7 +278,10 @@ fun MainSearchField(
     onOpen: () -> Unit,
     onClose: () -> Unit,
     placeholder: String = stringResource(id = R.string.hint_search),
+    interceptImeBack: Boolean = false,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val isTop = LocalIsTopEntry.current
     // Read once it changes rather than each frame of the motion, which would compose all this again
     val shown by remember(state) { derivedStateOf { state.progress.value > 0f } }
     if (state.buttonBounds.isEmpty) return
@@ -292,6 +298,7 @@ fun MainSearchField(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .exitSearchOnImeBack(state.open && interceptImeBack, onClose)
             .onGloballyPositioned { origin = it.positionInRoot() }
     ) {
         // The field's and the close button's places, worked out where they are laid out so the
@@ -364,9 +371,10 @@ fun MainSearchField(
                     modifier = Modifier.size(IconSize),
                 )
                 if (shown) {
-                    LaunchedEffect(state.wantsFocus) {
-                        if (state.wantsFocus) {
+                    LaunchedEffect(state.wantsFocus, isTop) {
+                        if (state.wantsFocus && state.open && isTop) {
                             state.focusRequester.requestFocus()
+                            keyboard?.show()
                             state.wantsFocus = false
                         }
                     }
