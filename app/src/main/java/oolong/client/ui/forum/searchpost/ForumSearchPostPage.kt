@@ -143,6 +143,9 @@ fun ForumSearchPostScreen(
     MyBackHandler(enabled = searching, onBack = backToHistory)
     // Opened afresh, the user is here to type; coming back to what was found, to read it
     val fieldState = rememberOpenSearchState(focus = !searching)
+    LaunchedEffect(searching) {
+        if (!searching) fieldState.wantsFocus = true
+    }
 
     CompositionLocalProvider(LocalChromePadding provides mainSearchPadding(atTop)) {
         GlassScaffold(
@@ -170,6 +173,7 @@ fun ForumSearchPostScreen(
                     // At the top it is a back button, which goes back as the system's does
                     onClose = if (atTop && searching) backToHistory else onBack,
                     placeholder = stringResource(id = R.string.hint_search_in_ba, state.forumName),
+                    interceptImeBack = !searching && input.isEmpty(),
                 )
             },
         ) { paddingValues ->
