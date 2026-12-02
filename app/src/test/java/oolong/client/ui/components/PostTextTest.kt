@@ -2,7 +2,6 @@ package oolong.client.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import oolong.client.data.emoticon.EmoticonUtil
@@ -26,7 +25,7 @@ class PostTextTest {
     /** The links in [text] as (covered text, styles), opening each in turn. */
     private fun linksOf(text: AnnotatedString): List<Pair<String, TextLinkStyles?>> =
         text.getLinkAnnotations(0, text.length).map { range ->
-            val link = range.item as LinkAnnotation.Clickable
+            val link = range.item
             link.linkInteractionListener?.onClick(link)
             text.text.substring(range.start, range.end) to link.styles
         }

@@ -13,6 +13,7 @@
     <string name="forum_list_title">关注</string>
     <string name="title_refresh">刷新</string>
     <string name="title_copy_link">复制链接</string>
+    <string name="title_open_link">打开链接</string>
     <string name="toast_copy_success">已复制到剪贴板</string>
     <string name="title_share">分享</string>
     <string name="title_history">浏览记录</string>
