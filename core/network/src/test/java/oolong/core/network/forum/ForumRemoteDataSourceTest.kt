@@ -3,6 +3,7 @@ package oolong.core.network.forum
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okio.Buffer
 import oolong.core.network.CommonParams
 import oolong.core.network.FakeDevice
@@ -12,6 +13,9 @@ import oolong.core.network.TiebaProfile
 import oolong.core.network.TiebaServerException
 import oolong.core.network.fakeSession
 import oolong.core.network.protos.AppTransmitData
+import oolong.core.network.protos.BawuRoleDes
+import oolong.core.network.protos.BawuRoleInfoPub
+import oolong.core.network.protos.BawuTeam
 import oolong.core.network.protos.Error
 import oolong.core.network.protos.RecommendForumInfo
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailRequest
@@ -25,6 +29,9 @@ import oolong.core.network.protos.generalTabList.GeneralTabListRequest
 import oolong.core.network.protos.generalTabList.GeneralTabListRequestData
 import oolong.core.network.protos.generalTabList.GeneralTabListResponse
 import oolong.core.network.protos.generalTabList.GeneralTabListResponseData
+import oolong.core.network.protos.getBawuInfo.GetBawuInfoRequest
+import oolong.core.network.protos.getBawuInfo.GetBawuInfoResponse
+import oolong.core.network.protos.getBawuInfo.GetBawuInfoResponseData
 import oolong.core.network.protos.getForumDetail.GetForumDetailRequest
 import oolong.core.network.protos.getForumDetail.GetForumDetailResponse
 import oolong.core.network.protos.getForumDetail.GetForumDetailResponseData
@@ -86,6 +93,89 @@ class ForumRemoteDataSourceTest {
     }
 
     private var lastHeaders: okhttp3.Headers? = null
+
+    @Test
+    fun `loads the PC sidebar with its own signature`() = runTest {
+        server.enqueue(
+            MockResponse.Builder().body(
+                """{
+                    "error_code":0,
+                    "data":{
+                        "forum_brief":{"create_day":"2010.01.16"},
+                        "member_group_info":{"member_group_list":[
+                            {"role_id":1,"role_name":"manager","name_show":"吧主","portrait":"tb.1.owner?t=123"}
+                        ]},
+                        "friend_forum":[{"forum_id":123,"forum_name":"友情吧名","avatar":"https://example.com/avatar"}]
+                    }
+                }""".trimIndent()
+            ).build()
+        )
+
+        assertEquals(
+            ForumSidebar(
+                brief = ForumSidebar.Brief("2010.01.16"),
+                friends = listOf(ForumSidebar.Friend("友情吧名", "https://example.com/avatar")),
+            ),
+            dataSource.sidebar(52),
+        )
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        val url = ("https://tieba.baidu.com" + request.target).toHttpUrl()
+        assertEquals("/c/f/pc/frsSidebarRight", url.encodedPath)
+        assertEquals(setOf("forum_id", "subapp_type", "_client_type", "sign"), url.queryParameterNames)
+        assertEquals("52", url.queryParameter("forum_id"))
+        assertEquals("pc", url.queryParameter("subapp_type"))
+        assertEquals("20", url.queryParameter("_client_type"))
+        assertEquals("a9096b31b43ea374bbcbcef4e3d42f31", url.queryParameter("sign"))
+    }
+
+    @Test
+    fun `empty sidebar objects and lists can be arrays or absent`() = runTest {
+        for (data in listOf("{}", """{"forum_brief":[],"member_group_info":[],"friend_forum":[]}""")) {
+            server.enqueue(MockResponse.Builder().body("""{"error_code":0,"data":$data}""").build())
+            assertEquals(ForumSidebar(), dataSource.sidebar(52))
+        }
+    }
+
+    @Test
+    fun `sidebar server errors are not treated as an empty forum`() = runTest {
+        server.enqueue(MockResponse.Builder().body("""{"error_code":110001,"error_msg":"sign error"}""").build())
+        assertFailsWith<TiebaServerException> { dataSource.sidebar(52) }
+    }
+
+    @Test
+    fun `loads the full App team including broadcast editors with their user ids`() = runTest {
+        val team = BawuTeam(
+            total_num = 1,
+            bawu_team_list = listOf(
+                BawuRoleDes(
+                    role_name = "广播小编",
+                    role_info = listOf(
+                        BawuRoleInfoPub(user_id = 777, role_id = 26, role_name = "broadcast_admin", name_show = "吧务", portrait = "p")
+                    ),
+                )
+            ),
+        )
+        enqueue(GetBawuInfoResponse(data_ = GetBawuInfoResponseData(bawu_team_info = team)).encode())
+
+        assertEquals(team, dataSource.bawuInfo(52))
+
+        val sent = GetBawuInfoRequest.ADAPTER.decode(sentData("/c/f/forum/getBawuInfo?cmd=301007&format=protobuf")).data_!!
+        assertEquals(52L, sent.forum_id)
+        assertEquals(commonParams.protobuf(TiebaProfile.PROTO), sent.common)
+    }
+
+    @Test
+    fun `a forum without an App team has an empty team`() = runTest {
+        enqueue(GetBawuInfoResponse(data_ = GetBawuInfoResponseData()).encode())
+        assertEquals(BawuTeam(), dataSource.bawuInfo(52))
+    }
+
+    @Test
+    fun `App team server errors are not treated as an empty team`() = runTest {
+        enqueue(GetBawuInfoResponse(error = Error(error_code = 1, error_msg = "failed")).encode())
+        assertFailsWith<TiebaServerException> { dataSource.bawuInfo(52) }
+    }
 
     @Test
     fun `requests a forum page's tab as the new forum page does, the name encoded`() = runTest {

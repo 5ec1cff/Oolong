@@ -31,13 +31,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.persistentListOf
 import oolong.client.R
 import oolong.client.arch.LoadStatus
 import oolong.client.model.ForumIntro
+import oolong.client.model.ForumTeamGroup
+import oolong.client.model.ForumTeamMember
+import oolong.client.model.FriendForum
 import oolong.client.navigation.ForumDetailKey
+import oolong.client.navigation.ForumKey
 import oolong.client.navigation.ForumRuleDetailKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
+import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.BackNavigationIcon
@@ -53,6 +59,7 @@ import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.designsystem.theme.TiebaLiteTheme
 import oolong.client.ui.designsystem.verticalScrollUnderBar
+import oolong.client.util.StringUtil.getAvatarUrl
 import oolong.client.util.StringUtil.getShortNumeralString
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.PressFeedback
@@ -70,10 +77,12 @@ fun ForumDetailPage(
         onReload = viewModel::refresh,
         ruleTitle = key.ruleTitle,
         onOpenRule = { navigator.navigate(ForumRuleDetailKey(key.forumId)) },
+        onOpenMember = { navigator.navigate(UserProfileKey(it.id)) },
+        onOpenForum = { navigator.navigate(ForumKey(it.name)) },
     )
 }
 
-/** A forum's avatar, counts, slogan and introduction, then its rules when it has them. */
+/** A forum's introduction and rules, followed by its date, team and friends. */
 @Composable
 fun ForumDetailScreen(
     state: ForumDetailState,
@@ -81,6 +90,8 @@ fun ForumDetailScreen(
     onReload: () -> Unit,
     ruleTitle: String? = null,
     onOpenRule: () -> Unit = {},
+    onOpenMember: (ForumTeamMember) -> Unit = {},
+    onOpenForum: (FriendForum) -> Unit = {},
 ) {
     val error = (state.load as? LoadStatus.Error)?.error
     // The bar stays while the page loads or fails; only what is under it changes
@@ -110,6 +121,8 @@ fun ForumDetailScreen(
                         forumInfo = it,
                         ruleTitle = ruleTitle,
                         onOpenRule = onOpenRule,
+                        onOpenMember = onOpenMember,
+                        onOpenForum = onOpenForum,
                         contentPadding = paddingValues,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -124,6 +137,8 @@ private fun ForumDetailContent(
     forumInfo: ForumIntro,
     ruleTitle: String?,
     onOpenRule: () -> Unit,
+    onOpenMember: (ForumTeamMember) -> Unit,
+    onOpenForum: (FriendForum) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
@@ -199,6 +214,74 @@ private fun ForumDetailContent(
                 }
             }
         }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(text = stringResource(R.string.forum_create_day))
+            Text(text = forumInfo.createDay.ifEmpty { stringResource(R.string.tip_empty) })
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(text = stringResource(R.string.forum_team))
+            if (forumInfo.team.isEmpty()) {
+                Text(text = stringResource(R.string.tip_empty), color = ExtendedTheme.colors.textSecondary)
+            }
+            forumInfo.team.forEach { group ->
+                Text(
+                    text = when (group.role) {
+                        "manager" -> stringResource(R.string.bawu_manager)
+                        "assist" -> stringResource(R.string.bawu_assist)
+                        "voiceadmin" -> stringResource(R.string.bawu_voiceadmin)
+                        "picadmin" -> stringResource(R.string.bawu_picadmin)
+                        "videoadmin" -> stringResource(R.string.bawu_videoadmin)
+                        "publication_editor" -> stringResource(R.string.bawu_publication_editor)
+                        "broadcast_admin" -> stringResource(R.string.bawu_broadcast_admin)
+                        "forum_helper" -> stringResource(R.string.bawu_forum_helper)
+                        else -> group.title
+                    },
+                    style = MaterialTheme.typography.subtitle2,
+                    color = ExtendedTheme.colors.textSecondary,
+                )
+                group.members.chunked(2).forEach { members ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        members.forEach { member ->
+                            ForumInfoItem(
+                                name = member.name,
+                                avatar = getAvatarUrl(member.portrait),
+                                onClick = { onOpenMember(member) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (members.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(text = stringResource(R.string.forum_friends))
+            if (forumInfo.friends.isEmpty()) {
+                Text(text = stringResource(R.string.tip_empty), color = ExtendedTheme.colors.textSecondary)
+            }
+            forumInfo.friends.forEach { forum ->
+                ForumInfoItem(
+                    name = stringResource(R.string.title_forum, forum.name),
+                    avatar = forum.avatar,
+                    onClick = { onOpenForum(forum) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForumInfoItem(name: String, avatar: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .clickable(interactionSource = null, indication = PressFeedback.overlay(Corners.sm), onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(data = avatar, size = Sizes.Small, contentDescription = null)
+        Text(text = name, style = MaterialTheme.typography.body1, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -238,6 +321,8 @@ fun PreviewForumDetailPage() {
             forumInfo = ForumDetailPreviewData.intro,
             ruleTitle = "测试吧吧规",
             onOpenRule = {},
+            onOpenMember = {},
+            onOpenForum = {},
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -252,5 +337,11 @@ internal object ForumDetailPreviewData {
         threadCount = 31531580,
         slogan = "位于百度贴吧的像素点之家",
         intro = "minecraft……",
+        createDay = "2009.09.27",
+        team = persistentListOf(
+            ForumTeamGroup("manager", "吧主", persistentListOf(ForumTeamMember(1, "方块世界", ""), ForumTeamMember(2, "像素之家", ""))),
+            ForumTeamGroup("assist", "小吧主", persistentListOf(ForumTeamMember(3, "一位冒险家", ""), ForumTeamMember(4, "喜欢建造的玩家", ""))),
+        ),
+        friends = persistentListOf(FriendForum("泰拉瑞亚", ""), FriendForum("我的世界", "")),
     )
 }

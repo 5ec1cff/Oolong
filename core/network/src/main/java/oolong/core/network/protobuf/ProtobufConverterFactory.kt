@@ -15,7 +15,7 @@ import java.lang.reflect.Type
 
 /**
  * Decodes protobuf responses and throws [TiebaServerException] when their `error` field
- * (field 1 in every response) carries a non-zero code.
+ * carries a non-zero code. The field's tag is 1 unless [ProtobufErrorField] sets another.
  */
 object ProtobufConverterFactory : Converter.Factory() {
     override fun responseBodyConverter(
@@ -26,10 +26,11 @@ object ProtobufConverterFactory : Converter.Factory() {
         if (type !is Class<*> || !Message::class.java.isAssignableFrom(type)) return null
         @Suppress("UNCHECKED_CAST")
         val adapter = ProtoAdapter.get(type as Class<Message<*, *>>)
+        val errorTag = annotations.filterIsInstance<ProtobufErrorField>().firstOrNull()?.tag ?: DEFAULT_ERROR_TAG
         return Converter<ResponseBody, Any> { body ->
             val bytes = body.use { it.byteString() }
             val response = adapter.decode(bytes)
-            val error = readError(bytes)
+            val error = readError(bytes, errorTag)
             if (error != null && error.error_code != 0) {
                 throw TiebaServerException(error.error_code, error.error_msg, response)
             }
@@ -37,14 +38,14 @@ object ProtobufConverterFactory : Converter.Factory() {
         }
     }
 
-    private fun readError(bytes: ByteString): Error? {
+    private fun readError(bytes: ByteString, errorTag: Int): Error? {
         val reader = ProtoReader(Buffer().write(bytes))
         val token = reader.beginMessage()
         var error: Error? = null
         while (true) {
             val tag = reader.nextTag()
             if (tag == -1) break
-            if (tag == ERROR_TAG && reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
+            if (tag == errorTag && reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
                 error = Error.ADAPTER.decode(reader)
             } else {
                 reader.skip()
@@ -54,5 +55,5 @@ object ProtobufConverterFactory : Converter.Factory() {
         return error
     }
 
-    private const val ERROR_TAG = 1
+    private const val DEFAULT_ERROR_TAG = 1
 }

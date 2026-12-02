@@ -952,8 +952,17 @@
     <string name="app_icon_old">旧图标</string>
     <string name="channel_group_messages">消息通知</string>
     <string name="channel_group_messages_description">贴吧的各种消息通知</string>
+    <string name="forum_create_day">建吧日期</string>
+    <string name="forum_team">吧务团队</string>
+    <string name="forum_friends">友情吧</string>
     <string name="bawu_manager">吧主</string>
     <string name="bawu_assist">小吧主</string>
+    <string name="bawu_voiceadmin">语音小编</string>
+    <string name="bawu_picadmin">图片小编</string>
+    <string name="bawu_videoadmin">视频小编</string>
+    <string name="bawu_publication_editor">吧刊主编</string>
+    <string name="bawu_broadcast_admin">广播小编</string>
+    <string name="bawu_forum_helper">吧主助手</string>
     <string name="share_suffix">（分享自 Oolong）</string>
     <string name="title_language">语言</string>
     <string name="language_system">跟随系统</string>

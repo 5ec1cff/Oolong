@@ -965,8 +965,17 @@
     <string name="app_icon_old">Classic icon</string>
     <string name="channel_group_messages">Message notifications</string>
     <string name="channel_group_messages_description">Notifications for Tieba messages</string>
+    <string name="forum_create_day">Created on</string>
+    <string name="forum_team">Moderation team</string>
+    <string name="forum_friends">Friend forums</string>
     <string name="bawu_manager">Moderator</string>
     <string name="bawu_assist">Assistant moderator</string>
+    <string name="bawu_voiceadmin">Voice editor</string>
+    <string name="bawu_picadmin">Image editor</string>
+    <string name="bawu_videoadmin">Video editor</string>
+    <string name="bawu_publication_editor">Journal chief editor</string>
+    <string name="bawu_broadcast_admin">Broadcast editor</string>
+    <string name="bawu_forum_helper">Moderator helper</string>
     <string name="share_suffix">" (shared from Oolong)"</string>
     <string name="title_language">Language</string>
     <string name="language_system">System</string>
