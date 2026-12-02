@@ -125,6 +125,7 @@ import oolong.client.navigation.NewWindow
 import oolong.client.navigation.Page
 import oolong.client.navigation.SearchKey
 import oolong.client.navigation.StorageKey
+import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.WebViewKey
 import oolong.client.navigation.rememberAppBackStack
 import oolong.client.navigation.toDeepLinkKey

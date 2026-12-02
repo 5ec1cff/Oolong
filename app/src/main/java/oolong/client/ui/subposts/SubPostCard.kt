@@ -13,6 +13,10 @@ import oolong.client.model.SubPost
 import oolong.client.model.User
 import oolong.client.model.wordText
 import oolong.client.ui.components.BlockableContent
+import oolong.client.ui.components.PostCopyAction
+import oolong.client.ui.components.PostCopyMenuLabels
+import oolong.client.ui.components.postCopyMenuItem
+import oolong.client.ui.components.postCopyMenuLabels
 import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.settings.block.BlockMenuLabels
@@ -50,7 +54,7 @@ sealed interface SubPostsEvent {
 
     /** Reply in the post without replying to anyone in particular. */
     data object ReplyToPost : SubPostsEvent
-    data class Copy(val content: List<PostContent>) : SubPostsEvent
+    data class Copy(val post: Post, val subPost: SubPost? = null, val action: PostCopyAction = PostCopyAction.Select) : SubPostsEvent
 
     /** Copy the address of the post, or of the reply [subPostId] in it. */
     data class CopyLink(val postId: Long, val subPostId: Long = 0) : SubPostsEvent
@@ -78,12 +82,13 @@ internal fun SubPostReply(
     val context = LocalContext.current
     val shortcuts = LocalBlockShortcuts.current
     val blockLabels = blockMenuLabels()
+    val copyLabels = postCopyMenuLabels()
     BlockableContent(
         block = item.block,
         modifier = Modifier.fillMaxWidth().floorIndent(),
     ) {
         val onClick = { onEvent(SubPostsEvent.Reply(post, subPost)) }.takeUnless { hideReply }
-        val menuItems = { replyMenuItems(context, blockLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) }
+        val menuItems = { replyMenuItems(context, blockLabels, copyLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) }
         val onAgree = { onEvent(SubPostsEvent.AgreeSubPost(subPost.id)) }
         val photos = { image: PostContent.Image -> replyPhotoViewData(context, post, subPost, image) }
         if (rememberSubPostStyle() == SubPostStyle.Classic) {
@@ -116,6 +121,7 @@ internal fun SubPostReply(
 private fun replyMenuItems(
     context: Context,
     blockLabels: BlockMenuLabels,
+    copyLabels: PostCopyMenuLabels,
     post: Post,
     subPost: SubPost,
     hideReply: Boolean,
@@ -126,7 +132,7 @@ private fun replyMenuItems(
     if (!hideReply) {
         add(ContextMenuItem(Symbols.Reply, context.getString(R.string.btn_reply)) { onEvent(SubPostsEvent.Reply(post, subPost)) })
     }
-    add(ContextMenuItem(Symbols.ContentCopy, context.getString(R.string.menu_copy)) { onEvent(SubPostsEvent.Copy(subPost.content)) })
+    add(postCopyMenuItem(copyLabels) { onEvent(SubPostsEvent.Copy(post, subPost, it)) })
     add(ContextMenuItem(Symbols.Link, context.getString(R.string.title_copy_link)) { onEvent(SubPostsEvent.CopyLink(post.id, subPost.id)) })
     savePicturesItem(context, context.getString(R.string.menu_save_all_pictures), subPost.content)?.let { add(it) }
     add(ContextMenuItem(Symbols.Flag, context.getString(R.string.title_report), startsGroup = true) { onEvent(SubPostsEvent.Report(subPost.id)) })

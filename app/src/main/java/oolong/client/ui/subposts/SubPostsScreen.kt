@@ -261,7 +261,7 @@ private fun SubPostsContent(
                 is ThreadEvent.AgreePost -> onEvent(SubPostsEvent.AgreePost)
                 is ThreadEvent.OpenUser -> onEvent(SubPostsEvent.OpenUser(event.userId))
                 is ThreadEvent.OpenForumMember -> onEvent(SubPostsEvent.OpenForumMember(event.user))
-                is ThreadEvent.Copy -> onEvent(SubPostsEvent.Copy(event.content))
+                is ThreadEvent.Copy -> onEvent(SubPostsEvent.Copy(event.post, event.subPost, event.action))
                 is ThreadEvent.CopyPostLink -> onEvent(SubPostsEvent.CopyLink(event.postId, event.subPostId))
                 is ThreadEvent.Report -> onEvent(SubPostsEvent.Report(event.postId))
                 is ThreadEvent.DeletePost -> onEvent(SubPostsEvent.Delete(null))

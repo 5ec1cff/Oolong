@@ -28,6 +28,7 @@ import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.LocalAccount
 import oolong.client.ui.components.LocalCopySheets
+import oolong.client.ui.components.copyPost
 import oolong.client.ui.reply.ReplyTo
 import oolong.client.ui.reply.participants
 import oolong.client.ui.reply.rememberReplyChromeState
@@ -159,7 +160,7 @@ fun SubPostsRoute(
                 is SubPostsEvent.SetSort -> viewModel.setSort(event.sort)
                 is SubPostsEvent.Reply -> openReply(event.subPost)
                 SubPostsEvent.ReplyToPost -> openReply()
-                is SubPostsEvent.Copy -> copySheets?.show(event.content)
+                is SubPostsEvent.Copy -> copyPost(context, copySheets, event.action, current.threadId, event.post, event.subPost)
                 is SubPostsEvent.CopyLink -> TiebaUtil.copyText(context, postLink(current.threadId, event.postId, event.subPostId))
                 is SubPostsEvent.Report -> coroutineScope.launch {
                     TiebaUtil.reportPost(context, navigator, event.postId.toString())

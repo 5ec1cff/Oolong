@@ -2,9 +2,9 @@ package oolong.client.ui.thread
 
 import oolong.client.data.thread.ThreadSort
 import oolong.client.model.Post
-import oolong.client.model.PostContent
 import oolong.client.model.SubPost
 import oolong.client.model.User
+import oolong.client.ui.components.PostCopyAction
 
 /** Everything the user can do on the thread page. */
 sealed interface ThreadEvent {
@@ -42,8 +42,8 @@ sealed interface ThreadEvent {
     data class ShowFewerSubPosts(val postId: Long) : ThreadEvent
     data class OpenOriginThread(val threadId: Long, val forumId: Long) : ThreadEvent
 
-    /** Copy [content] or a part of it. */
-    data class Copy(val content: List<PostContent>) : ThreadEvent
+    /** Copy a post or a comment with the chosen action. */
+    data class Copy(val post: Post, val subPost: SubPost? = null, val action: PostCopyAction = PostCopyAction.Select) : ThreadEvent
     data class Report(val postId: Long) : ThreadEvent
     data object ReportThread : ThreadEvent
     data object Share : ThreadEvent

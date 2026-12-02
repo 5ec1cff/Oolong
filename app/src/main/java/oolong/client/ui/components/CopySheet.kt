@@ -99,18 +99,12 @@ fun copyPieces(content: List<PostContent>): List<WordPiece> = buildList {
             when (span) {
                 is TextSpan.Plain -> addAll(splitWords(span.text, punctuation = true))
                 is TextSpan.Emoticon -> add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Emoticon))
-                is TextSpan.Link -> add(linkCopyPiece(span.text, span.url))
-                is TextSpan.VideoLink -> add(linkCopyPiece(span.text, span.url))
-                is TextSpan.Mention, is TextSpan.Topic ->
-                    add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Link))
+                is TextSpan.Link, is TextSpan.VideoLink, is TextSpan.Mention, is TextSpan.Topic ->
+                    add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Link, copies = span.copyText))
             }
         }
     }
 }
-
-/** Keeps the address with its label, both when picked and when copying all. */
-private fun linkCopyPiece(text: String, url: String): WordPiece =
-    WordPiece(text, isWord = true, look = WordPiece.Look.Link, copies = markdownLink(text, url))
 
 /** Escape the label and address so their brackets stay inside the Markdown link. */
 private fun markdownLink(text: String, url: String): String {
@@ -120,6 +114,20 @@ private fun markdownLink(text: String, url: String): String {
         .replace(" ", "%20").replace("\t", "%09").replace("\n", "%0A").replace("\r", "%0D")
     return "[$label]($address)"
 }
+
+/** The same text as copying all from the picker, without cutting it into words. */
+internal fun postContentCopyText(content: List<PostContent>): String =
+    content.filterIsInstance<PostContent.Text>().joinToString("\n") { block -> block.spans.joinToString("") { it.copyText } }
+
+private val TextSpan.copyText: String
+    get() {
+        val url = when (this) {
+            is TextSpan.Link -> url
+            is TextSpan.VideoLink -> url
+            else -> return text
+        }
+        return markdownLink(text, url)
+    }
 
 /**
  * Copying [content] or part of it: nothing is picked at first, which copies it all; picked words
