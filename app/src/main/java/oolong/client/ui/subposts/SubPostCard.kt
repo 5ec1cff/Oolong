@@ -8,10 +8,13 @@ import androidx.compose.ui.platform.LocalContext
 import oolong.client.R
 import oolong.client.data.thread.SubPostSort
 import oolong.client.model.Post
-import oolong.client.model.PostContent
 import oolong.client.model.SubPost
 import oolong.client.model.wordText
 import oolong.client.ui.components.BlockableContent
+import oolong.client.ui.components.PostCopyAction
+import oolong.client.ui.components.PostCopyMenuLabels
+import oolong.client.ui.components.postCopyMenuItem
+import oolong.client.ui.components.postCopyMenuLabels
 import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.settings.block.BlockMenuLabels
@@ -44,7 +47,7 @@ sealed interface SubPostsEvent {
 
     /** Reply in the post without replying to anyone in particular. */
     data object ReplyToPost : SubPostsEvent
-    data class Copy(val content: List<PostContent>) : SubPostsEvent
+    data class Copy(val post: Post, val subPost: SubPost? = null, val action: PostCopyAction = PostCopyAction.Select) : SubPostsEvent
     data class CopyLink(val postId: Long, val subPostId: Long = 0) : SubPostsEvent
     data class Report(val postId: Long) : SubPostsEvent
 
@@ -70,6 +73,7 @@ internal fun SubPostReply(
     val context = LocalContext.current
     val shortcuts = LocalBlockShortcuts.current
     val blockLabels = blockMenuLabels()
+    val copyLabels = postCopyMenuLabels()
     BlockableContent(
         block = item.block,
         modifier = Modifier.fillMaxWidth().floorIndent(),
@@ -81,7 +85,7 @@ internal fun SubPostReply(
                 subPost = subPost,
                 isLz = subPost.author.id == threadAuthorId,
                 onClick = { onEvent(SubPostsEvent.Reply(post, subPost)) }.takeUnless { hideReply },
-                menuItems = { replyMenuItems(context, blockLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) },
+                menuItems = { replyMenuItems(context, blockLabels, copyLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) },
                 onAgree = { onEvent(SubPostsEvent.AgreeSubPost(subPost.id)) },
                 photoViewData = { image -> replyPhotoViewData(context, post, image) },
             )
@@ -93,6 +97,7 @@ internal fun SubPostReply(
 private fun replyMenuItems(
     context: Context,
     blockLabels: BlockMenuLabels,
+    copyLabels: PostCopyMenuLabels,
     post: Post,
     subPost: SubPost,
     hideReply: Boolean,
@@ -103,7 +108,7 @@ private fun replyMenuItems(
     if (!hideReply) {
         add(ContextMenuItem(Symbols.Reply, context.getString(R.string.btn_reply)) { onEvent(SubPostsEvent.Reply(post, subPost)) })
     }
-    add(ContextMenuItem(Symbols.ContentCopy, context.getString(R.string.menu_copy)) { onEvent(SubPostsEvent.Copy(subPost.content)) })
+    add(postCopyMenuItem(copyLabels) { onEvent(SubPostsEvent.Copy(post, subPost, it)) })
     add(ContextMenuItem(Symbols.Link, context.getString(R.string.title_copy_link)) { onEvent(SubPostsEvent.CopyLink(post.id, subPost.id)) })
     add(ContextMenuItem(Symbols.Flag, context.getString(R.string.title_report), startsGroup = true) { onEvent(SubPostsEvent.Report(subPost.id)) })
     if (canDelete) add(ContextMenuItem(Symbols.Delete, context.getString(R.string.title_delete)) { onEvent(SubPostsEvent.Delete(subPost)) })
