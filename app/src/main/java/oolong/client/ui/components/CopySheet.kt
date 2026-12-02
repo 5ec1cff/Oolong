@@ -40,7 +40,6 @@ import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import oolong.client.R
-import oolong.client.data.thread.isAddressLike
 import oolong.client.model.PostContent
 import oolong.client.model.TextSpan
 import oolong.client.navigation.LocalNavigator
@@ -100,22 +99,27 @@ fun copyPieces(content: List<PostContent>): List<WordPiece> = buildList {
             when (span) {
                 is TextSpan.Plain -> addAll(splitWords(span.text, punctuation = true))
                 is TextSpan.Emoticon -> add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Emoticon))
-                is TextSpan.Link -> add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Link, copies = span.copied))
-                is TextSpan.Mention, is TextSpan.VideoLink, is TextSpan.Topic ->
+                is TextSpan.Link -> add(linkCopyPiece(span.text, span.url))
+                is TextSpan.VideoLink -> add(linkCopyPiece(span.text, span.url))
+                is TextSpan.Mention, is TextSpan.Topic ->
                     add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Link))
             }
         }
     }
 }
 
-/** A link as copied: its address whole, after its name when it has one rather than showing the address. */
-private val TextSpan.Link.copied: String
-    get() = when {
-        !url.startsWith("http://") && !url.startsWith("https://") -> text
-        actualHost == null && isAddressLike(text) -> url
-        // Set off by spaces, so what follows doesn't read as part of the address
-        else -> "$text $url "
-    }
+/** Keeps the address with its label, both when picked and when copying all. */
+private fun linkCopyPiece(text: String, url: String): WordPiece =
+    WordPiece(text, isWord = true, look = WordPiece.Look.Link, copies = markdownLink(text, url))
+
+/** Escape the label and address so their brackets stay inside the Markdown link. */
+private fun markdownLink(text: String, url: String): String {
+    if (text == url) return url
+    val label = text.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    val address = url.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        .replace(" ", "%20").replace("\t", "%09").replace("\n", "%0A").replace("\r", "%0D")
+    return "[$label]($address)"
+}
 
 /**
  * Copying [content] or part of it: nothing is picked at first, which copies it all; picked words

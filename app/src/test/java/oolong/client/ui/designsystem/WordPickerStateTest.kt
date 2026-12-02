@@ -79,6 +79,45 @@ class WordPickerStateTest {
     }
 
     @Test
+    fun `copying all keeps link labels and addresses without repeating matching ones`() {
+        val url = "https://example.com/path?pid=123&cid=456#reply"
+        val content = listOf(
+            PostContent.Text(persistentListOf(TextSpan.Plain("下载 "), TextSpan.Link("点击这里", url))),
+            PostContent.Text(persistentListOf(TextSpan.Link(url, url))),
+        )
+        val state = WordPickerState(copyPieces(content))
+        val expected = "下载 [点击这里]($url)\n$url"
+
+        assertEquals(expected, state.copied)
+        state.pickAll(true)
+        assertEquals(expected, state.copied)
+    }
+
+    @Test
+    fun `a picked link keeps its address with its label as one piece`() {
+        val url = "https://example.com/a?q=%E4%B8%AD%E6%96%87"
+        val content = listOf(
+            PostContent.Text(persistentListOf(TextSpan.Plain("前面 "), TextSpan.Link("链接", url), TextSpan.Plain(" 后面"))),
+        )
+        val state = WordPickerState(copyPieces(content))
+        val link = state.pieces.indexOfFirst { it.look == WordPiece.Look.Link }
+
+        state.toggle(link)
+        assertFalse(state.split(link))
+        assertEquals("[链接]($url)", state.copied)
+    }
+
+    @Test
+    fun `video links also copy their addresses without repeating matching ones`() {
+        val url = "https://example.com/video"
+        val content = listOf(
+            PostContent.Text(persistentListOf(TextSpan.VideoLink("视频", url), TextSpan.Plain(" "), TextSpan.VideoLink(url, url))),
+        )
+
+        assertEquals("[视频]($url) $url", WordPickerState(copyPieces(content)).copied)
+    }
+
+    @Test
     fun `copying keeps what stood between picked pieces and parts further apart by a space`() {
         val state = state("提取码", " ", "8f3k", "，", "记得", "换")
         state.toggle(0)
@@ -136,10 +175,22 @@ class WordPickerStateTest {
             ),
         )
         val state = WordPickerState(copyPieces(content))
-        assertEquals("看安装包 https://example.com/a.apk 和https://example.com/very/long", state.copied)
+        assertEquals("看[安装包](https://example.com/a.apk)和[example.com/very...](https://example.com/very/long)", state.copied)
         assertEquals("看安装包和example.com/very...", state.read)
 
         state.toggle(state.pieces.single { it.text == "安装包" }.id)
-        assertEquals("安装包 https://example.com/a.apk", state.copied)
+        assertEquals("[安装包](https://example.com/a.apk)", state.copied)
     }
+    @Test
+    fun `Markdown keeps brackets in labels and parentheses and spaces in addresses`() {
+        val text = "下载[镜像]"
+        val url = "https://example.com/a(b) c"
+        val state = WordPickerState(copyPieces(listOf(PostContent.Text(persistentListOf(TextSpan.Link(text, url))))))
+
+        assertEquals(text, state.read)
+        assertEquals("""[下载\[镜像\]](https://example.com/a\(b\)%20c)""", state.copied)
+        state.pickAll(true)
+        assertEquals("""[下载\[镜像\]](https://example.com/a\(b\)%20c)""", state.copied)
+    }
+
 }
