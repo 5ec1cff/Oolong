@@ -3,7 +3,10 @@ package oolong.client.ui.components
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -89,9 +92,10 @@ fun PbContentText(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     EmoticonText(
         text = text,
-        modifier = modifier,
+        modifier = modifier.postLinkMenu(text) { layout },
         color = color,
         fontSize = fontSize,
         fontStyle = fontStyle,
@@ -108,7 +112,10 @@ fun PbContentText(
         minLines = minLines,
         emoticonSize = emoticonSize,
         inlineContent = inlineContent,
-        onTextLayout = onTextLayout,
+        onTextLayout = {
+            layout = it
+            onTextLayout(it)
+        },
         style = style
     )
 }

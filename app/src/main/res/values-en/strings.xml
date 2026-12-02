@@ -14,6 +14,7 @@
     <string name="forum_list_title">Following</string>
     <string name="title_refresh">Refresh</string>
     <string name="title_copy_link">Copy link</string>
+    <string name="title_open_link">Open link</string>
     <string name="toast_copy_success">Copied to clipboard</string>
     <string name="title_share">Share</string>
     <string name="title_history">History</string>
