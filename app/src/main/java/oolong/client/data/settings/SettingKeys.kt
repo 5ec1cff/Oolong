@@ -72,6 +72,9 @@ object SettingKeys {
 
     val HideReply = Setting.boolean("hideReply", false)
 
+    /** The name of a [oolong.client.ui.components.PostCopyAction]. */
+    val DefaultPostCopyAction = Setting.string("defaultPostCopyAction", "Select")
+
     val HomePageShowHistoryForum = Setting.boolean("homePageShowHistoryForum", true)
 
     val ImageDarkenWhenNightMode = Setting.boolean("imageDarkenWhenNightMode", true)

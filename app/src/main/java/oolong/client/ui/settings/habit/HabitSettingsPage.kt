@@ -9,6 +9,7 @@ import oolong.client.navigation.HabitSettingsKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
+import oolong.client.ui.components.PostCopyAction
 import oolong.client.ui.settings.components.SettingsScreen
 import oolong.client.ui.settings.components.settingsPage
 
@@ -32,6 +33,9 @@ val HabitSettings = settingsPage(R.string.title_settings_read_habit, HabitSettin
         )
     }
     group(R.string.settings_group_thread) {
+        choice(SettingKeys.DefaultPostCopyAction, R.string.settings_default_post_copy,
+            *PostCopyAction.entries.map { it.name to it.title }.toTypedArray(),
+        )
         switch(SettingKeys.ShowBothUsernameAndNickname, R.string.title_show_both_username_and_nickname)
         choice(SettingKeys.SubPostSort, R.string.title_sub_post_sort,
             SubPostSort.Hot.value to R.string.sub_post_sort_hot,

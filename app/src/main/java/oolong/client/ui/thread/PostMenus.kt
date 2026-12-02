@@ -8,6 +8,9 @@ import oolong.client.R
 import oolong.client.model.Post
 import oolong.client.model.SubPost
 import oolong.client.model.wordText
+import oolong.client.ui.components.PostCopyMenuLabels
+import oolong.client.ui.components.postCopyMenuItem
+import oolong.client.ui.components.postCopyMenuLabels
 import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.settings.block.BlockMenuLabels
@@ -27,7 +30,7 @@ data class PostCardOptions(
 internal class PostMenuLabels(
     val reply: String,
     val replyInside: String,
-    val copy: String,
+    val copy: PostCopyMenuLabels,
     val copyLink: String,
     val store: String,
     val unstore: String,
@@ -40,7 +43,7 @@ internal class PostMenuLabels(
 internal fun postMenuLabels() = PostMenuLabels(
     reply = stringResource(id = R.string.btn_reply),
     replyInside = stringResource(id = R.string.title_reply),
-    copy = stringResource(id = R.string.menu_copy),
+    copy = postCopyMenuLabels(),
     copyLink = stringResource(id = R.string.title_copy_link),
     store = stringResource(id = R.string.title_collect_floor),
     unstore = stringResource(id = R.string.title_collect_on),
@@ -62,7 +65,7 @@ internal fun postMenuItems(
     onEvent: (ThreadEvent) -> Unit,
 ): List<ContextMenuItem> = buildList {
     if (!hideReply) add(ContextMenuItem(Symbols.Reply, labels.reply) { onEvent(ThreadEvent.Reply(post)) })
-    add(ContextMenuItem(Symbols.ContentCopy, labels.copy) { onEvent(ThreadEvent.Copy(post.content)) })
+    add(postCopyMenuItem(labels.copy) { onEvent(ThreadEvent.Copy(post, action = it)) })
     add(ContextMenuItem(Symbols.Link, labels.copyLink) { onEvent(ThreadEvent.CopyPostLink(post.id)) })
     if (canStore) {
         add(
@@ -90,7 +93,7 @@ internal fun subPostMenuItems(
     onEvent: (ThreadEvent) -> Unit,
 ): List<ContextMenuItem> = buildList {
     if (!hideReply) add(ContextMenuItem(Symbols.Reply, labels.replyInside) { onEvent(ThreadEvent.Reply(post, subPost)) })
-    add(ContextMenuItem(Symbols.ContentCopy, labels.copy) { onEvent(ThreadEvent.Copy(subPost.content)) })
+    add(postCopyMenuItem(labels.copy) { onEvent(ThreadEvent.Copy(post, subPost, it)) })
     add(ContextMenuItem(Symbols.Link, labels.copyLink) { onEvent(ThreadEvent.CopyPostLink(post.id, subPost.id)) })
     add(ContextMenuItem(Symbols.Flag, labels.report, startsGroup = true) { onEvent(ThreadEvent.Report(subPost.id)) })
     if (shortcuts != null) addAll(blockMenuItems(labels.block, shortcuts, subPost.author, forum = null, text = subPost.content.wordText))
