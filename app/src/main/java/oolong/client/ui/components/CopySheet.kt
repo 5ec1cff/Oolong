@@ -99,12 +99,18 @@ fun copyPieces(content: List<PostContent>): List<WordPiece> = buildList {
             when (span) {
                 is TextSpan.Plain -> addAll(splitWords(span.text, punctuation = true))
                 is TextSpan.Emoticon -> add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Emoticon))
-                is TextSpan.Link, is TextSpan.Mention, is TextSpan.VideoLink, is TextSpan.Topic ->
+                is TextSpan.Link -> add(linkCopyPiece(span.text, span.url))
+                is TextSpan.VideoLink -> add(linkCopyPiece(span.text, span.url))
+                is TextSpan.Mention, is TextSpan.Topic ->
                     add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Link))
             }
         }
     }
 }
+
+/** Keeps the address with its label, both when picked and when copying all. */
+private fun linkCopyPiece(text: String, url: String): WordPiece =
+    WordPiece(if (text == url) text else "$text ($url)", isWord = true, look = WordPiece.Look.Link)
 
 /**
  * Copying [content] or part of it: nothing is picked at first, which copies it all; picked words
