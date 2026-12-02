@@ -99,18 +99,26 @@ fun copyPieces(content: List<PostContent>): List<WordPiece> = buildList {
             when (span) {
                 is TextSpan.Plain -> addAll(splitWords(span.text, punctuation = true))
                 is TextSpan.Emoticon -> add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Emoticon))
-                is TextSpan.Link -> add(linkCopyPiece(span.text, span.url))
-                is TextSpan.VideoLink -> add(linkCopyPiece(span.text, span.url))
-                is TextSpan.Mention, is TextSpan.Topic ->
-                    add(WordPiece(span.text, isWord = true, look = WordPiece.Look.Link))
+                is TextSpan.Link, is TextSpan.VideoLink, is TextSpan.Mention, is TextSpan.Topic ->
+                    add(WordPiece(span.copyText, isWord = true, look = WordPiece.Look.Link))
             }
         }
     }
 }
 
-/** Keeps the address with its label, both when picked and when copying all. */
-private fun linkCopyPiece(text: String, url: String): WordPiece =
-    WordPiece(if (text == url) text else "$text ($url)", isWord = true, look = WordPiece.Look.Link)
+/** The same text as copying all from the picker, without cutting it into words. */
+internal fun postContentCopyText(content: List<PostContent>): String =
+    content.filterIsInstance<PostContent.Text>().joinToString("\n") { block -> block.spans.joinToString("") { it.copyText } }
+
+private val TextSpan.copyText: String
+    get() {
+        val url = when (this) {
+            is TextSpan.Link -> url
+            is TextSpan.VideoLink -> url
+            else -> return text
+        }
+        return if (text == url) text else "$text ($url)"
+    }
 
 /**
  * Copying [content] or part of it: nothing is picked at first, which copies it all; picked words

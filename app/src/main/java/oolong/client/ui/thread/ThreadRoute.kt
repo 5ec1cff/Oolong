@@ -42,6 +42,7 @@ import oolong.client.navigation.SubPostsSheetKey
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.LocalCopySheets
+import oolong.client.ui.components.copyPost
 import oolong.client.ui.designsystem.AppToast
 import oolong.client.ui.designsystem.ConfirmDialog
 import oolong.client.ui.designsystem.MyBackHandler
@@ -226,7 +227,7 @@ fun ThreadRoute(
             is ThreadEvent.OpenOriginThread ->
                 navigator.navigate(ThreadKey(threadId = event.threadId, forumId = event.forumId))
 
-            is ThreadEvent.Copy -> copySheets?.show(event.content)
+            is ThreadEvent.Copy -> copyPost(context, copySheets, event.action, state.query.threadId, event.post, event.subPost)
             is ThreadEvent.CopyPostLink -> TiebaUtil.copyText(context, postLink(state.query.threadId, event.postId, event.subPostId))
             is ThreadEvent.Report -> coroutineScope.launch {
                 TiebaUtil.reportPost(context, navigator, event.postId.toString())

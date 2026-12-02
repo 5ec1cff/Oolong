@@ -73,6 +73,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -97,6 +98,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import oolong.client.R
 import oolong.client.navigation.transition.PageOrigin
 import oolong.client.navigation.transition.pageOriginStandIn
 import oolong.client.ui.designsystem.theme.ExtendedTheme
@@ -126,7 +128,7 @@ class ContextMenuItem(
     val leading: (@Composable () -> Unit)? = null,
     /** Whether it is the choice made, which a check after it marks. */
     val selected: Boolean = false,
-    /** What it opens in place of running, over the menu, out of its own row; null for none. */
+    /** What it opens over the menu, out of its own row; null for none. */
     val children: List<ContextMenuItem>? = null,
     /**
      * Whether running it takes away what the menu came out of, such as hiding the thread it is
@@ -141,10 +143,12 @@ class ContextMenuItem(
     val compact: Boolean = false,
     /** What the head row calls it where [label] is too long for a small button; [label] otherwise. */
     val shortLabel: String? = null,
+    /** Whether only the arrow opens [children], while the row runs [onClick]. */
+    val childrenOnArrow: Boolean = false,
     val onClick: () -> Unit = {},
 ) {
     fun copy(startsGroup: Boolean = this.startsGroup, compact: Boolean = this.compact) =
-        ContextMenuItem(icon, label, startsGroup, detail, leading, selected, children, removesAnchor, compact, shortLabel, onClick)
+        ContextMenuItem(icon, label, startsGroup, detail, leading, selected, children, removesAnchor, compact, shortLabel, childrenOnArrow, onClick)
 }
 
 /**
@@ -466,25 +470,31 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
     // Where each item sits in the open menu. Taken from layout, as the items grow by scaling,
     // which moves them on screen without laying them out again.
     val itemPlaces = remember { mutableStateListOf(*Array(items.size) { Rect.Zero }) }
+    val arrowPlaces = remember { mutableStateListOf(*Array(items.size) { Rect.Zero }) }
     var itemsCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val geometry = remember { MenuGeometry() }
-    fun itemAt(position: Offset): Int? {
-        val local = position - origin - geometry.bounds.topLeft
-        return itemPlaces.indexOfFirst { it.contains(local) }.takeIf { it >= 0 }
+    fun targetAt(local: Offset): MenuTarget? {
+        val index = itemPlaces.indexOfFirst { it.contains(local) }.takeIf { it >= 0 } ?: return null
+        return MenuTarget(index, arrowPlaces[index].contains(local))
     }
-    val run: (Int) -> Unit = { index ->
+    fun itemAt(position: Offset): MenuTarget? {
+        val local = position - origin - geometry.bounds.topLeft
+        return targetAt(local)
+    }
+    val run: (MenuTarget) -> Unit = { target ->
+        val index = target.index
         when {
             closing -> Unit
             // Under open children, the menu only folds them away
             opened != null -> foldChildren()
-            items[index].children != null -> openChildren(index)
+            items[index].children != null && (!items[index].childrenOnArrow || target.arrow) -> openChildren(index)
             else -> pick(items[index])
         }
     }
     // A finger pressed on the open menu, as against the one still down from the long press
-    var pressedOn by remember { mutableStateOf<Int?>(null) }
+    var pressedOn by remember { mutableStateOf<MenuTarget?>(null) }
     val itemsScroll = rememberScrollState()
-    val hovered = menus.finger?.let(::itemAt) ?: pressedOn
+    val hovered = (menus.finger?.let(::itemAt) ?: pressedOn)?.index
     LaunchedEffect(hovered) {
         if (hovered != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
@@ -603,7 +613,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                     .onPlaced { itemsCoordinates = it }
                     .slideToPick(
                         scroll = itemsScroll,
-                        at = { position -> itemPlaces.indexOfFirst { it.contains(position) }.takeIf { it >= 0 } },
+                        at = ::targetAt,
                         onOver = { pressedOn = it },
                         onPick = run,
                     )
@@ -621,7 +631,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                             CompactMenuCell(
                                 item = items[index],
                                 highlighted = hovered == index,
-                                onClick = { run(index) },
+                                onClick = { run(MenuTarget(index)) },
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned { cell ->
@@ -642,7 +652,11 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                     MenuRow(
                         item = item,
                         highlighted = hovered == index,
-                        onClick = { run(index) },
+                        onClick = { run(MenuTarget(index)) },
+                        onArrowClick = if (item.childrenOnArrow) ({ run(MenuTarget(index, arrow = true)) }) else null,
+                        arrowModifier = Modifier.onGloballyPositioned { arrow ->
+                            itemsCoordinates?.let { arrowPlaces[index] = it.localBoundingBoxOf(arrow) }
+                        },
                         modifier = Modifier
                             .onGloballyPositioned { row ->
                                 itemsCoordinates?.let { itemPlaces[index] = it.localBoundingBoxOf(row) }
@@ -873,7 +887,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
  * A press that scrolled the menu picks nothing. [at] finds the item at a point of this layout.
  */
 @Composable
-private fun Modifier.slideToPick(scroll: ScrollState, at: (Offset) -> Int?, onOver: (Int?) -> Unit, onPick: (Int) -> Unit): Modifier {
+private fun <T> Modifier.slideToPick(scroll: ScrollState, at: (Offset) -> T?, onOver: (T?) -> Unit, onPick: (T) -> Unit): Modifier {
     val currentAt by rememberUpdatedState(at)
     val currentOver by rememberUpdatedState(onOver)
     val currentPick by rememberUpdatedState(onPick)
@@ -897,6 +911,8 @@ private fun Modifier.slideToPick(scroll: ScrollState, at: (Offset) -> Int?, onOv
     }
 }
 
+private data class MenuTarget(val index: Int, val arrow: Boolean = false)
+
 /**
  * One item of a menu: its icon, label and detail, and a check when chosen or › when it opens
  * more. [arrow] moves and turns the ›, for a head that grows out of its row.
@@ -908,6 +924,8 @@ private fun MenuRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     arrow: (GraphicsLayerScope.() -> Unit)? = null,
+    onArrowClick: (() -> Unit)? = null,
+    arrowModifier: Modifier = Modifier,
 ) {
     val trailing = when {
         item.children != null -> Symbols.ChevronRight
@@ -950,14 +968,27 @@ private fun MenuRow(
             }
         }
         if (trailing != null) {
-            Icon(
-                trailing,
-                contentDescription = null,
-                tint = if (item.selected && item.children == null) colors.text else colors.textSecondary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .then(if (arrow != null) Modifier.graphicsLayer(arrow) else Modifier),
-            )
+            val description = stringResource(R.string.menu_more_actions, item.label)
+            Box(
+                modifier = if (onArrowClick != null) {
+                    arrowModifier.size(width = 44.dp, height = ItemHeight).semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = description
+                        onClick {
+                            onArrowClick()
+                            true
+                        }
+                    }
+                } else Modifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    trailing,
+                    contentDescription = null,
+                    tint = if (item.selected && item.children == null) colors.text else colors.textSecondary,
+                    modifier = Modifier.size(20.dp).then(if (arrow != null) Modifier.graphicsLayer(arrow) else Modifier),
+                )
+            }
         }
     }
 }
@@ -993,7 +1024,7 @@ private fun CompactMenuCell(item: ContextMenuItem, highlighted: Boolean, onClick
 /**
  * The children of [item], on glass of their own over the menu: they come out of the item's row
  * at [from], a little wider than the [menu], their head where the row was. Tapping the head
- * folds them back into it.
+ * folds them back into it, or just its arrow when the row has its own action.
  */
 @Composable
 private fun ChildMenu(
@@ -1012,13 +1043,20 @@ private fun ChildMenu(
     val haptic = LocalHapticFeedback.current
     // The head and then each child, where they sit in the card, for a finger sliding over them
     val places = remember { mutableStateListOf(*Array(children.size + 1) { Rect.Zero }) }
+    var headArrow by remember { mutableStateOf(Rect.Zero) }
     var column by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var pressedOn by remember { mutableStateOf<Int?>(null) }
+    var pressedOn by remember { mutableStateOf<MenuTarget?>(null) }
     LaunchedEffect(pressedOn) {
         if (pressedOn != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
     val scroll = rememberScrollState()
-    val pick: (Int) -> Unit = { index -> if (index == 0) onFold() else onPick(children[index - 1]) }
+    val pick: (MenuTarget) -> Unit = { target ->
+        when {
+            target.index != 0 -> onPick(children[target.index - 1])
+            item.childrenOnArrow && !target.arrow -> onPick(item)
+            else -> onFold()
+        }
+    }
     fun Modifier.place(index: Int) = onGloballyPositioned { row -> column?.let { places[index] = it.localBoundingBoxOf(row) } }
     // Where the card is now and when open, worked out in layout and drawn from
     var final by remember { mutableStateOf(Rect.Zero) }
@@ -1067,7 +1105,10 @@ private fun ChildMenu(
                     .onPlaced { column = it }
                     .slideToPick(
                         scroll = scroll,
-                        at = { position -> places.indexOfFirst { it.contains(position) }.takeIf { it >= 0 } },
+                        at = { position ->
+                            places.indexOfFirst { it.contains(position) }.takeIf { it >= 0 }
+                                ?.let { MenuTarget(it, it == 0 && headArrow.contains(position)) }
+                        },
                         onOver = { pressedOn = it },
                         onPick = pick,
                     )
@@ -1078,8 +1119,12 @@ private fun ChildMenu(
             ) {
                 MenuRow(
                     item = item,
-                    highlighted = pressedOn == 0,
-                    onClick = onFold,
+                    highlighted = pressedOn?.index == 0,
+                    onClick = { pick(MenuTarget(0)) },
+                    onArrowClick = if (item.childrenOnArrow) onFold else null,
+                    arrowModifier = Modifier.onGloballyPositioned { arrow ->
+                        column?.let { headArrow = it.localBoundingBoxOf(arrow) }
+                    },
                     // The row's › stays where it was and turns down as the head widens
                     arrow = {
                         val p = progress()
@@ -1105,7 +1150,7 @@ private fun ChildMenu(
                         }
                         MenuRow(
                             item = child,
-                            highlighted = pressedOn == index + 1,
+                            highlighted = pressedOn?.index == index + 1,
                             onClick = { onPick(child) },
                             modifier = Modifier.place(index + 1),
                         )
