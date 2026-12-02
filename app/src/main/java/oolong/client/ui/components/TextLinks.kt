@@ -21,7 +21,7 @@ class TextLinkActions(
     val openTopic: (String) -> Unit,
 ) {
     fun url(url: String, styles: TextLinkStyles? = null): LinkAnnotation =
-        LinkAnnotation.Clickable(TAG_URL, styles) { openUrl(url) }
+        LinkAnnotation.Url(url, styles) { openUrl(url) }
 
     fun user(id: Long, styles: TextLinkStyles? = null): LinkAnnotation =
         LinkAnnotation.Clickable(TAG_USER, styles) { openUser(id) }
@@ -30,7 +30,6 @@ class TextLinkActions(
         LinkAnnotation.Clickable(TAG_TOPIC, styles) { openTopic(name) }
 
     companion object {
-        const val TAG_URL = "url"
         const val TAG_USER = "user"
         const val TAG_TOPIC = "topic"
     }
