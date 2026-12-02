@@ -44,6 +44,9 @@ object SettingKeys {
 
     val CollectThreadDescSort = Setting.boolean("collect_thread_desc_sort", false)
 
+    /** A [StoreMarkUpdateMode], asking before updating by default. */
+    val AutoUpdateStore = Setting.string("autoUpdateStore", StoreMarkUpdateMode.Ask.name)
+
     val CustomPrimaryColor = Setting.optionalString("custom_primary_color")
 
     val DefaultSortType = Setting.string("default_sort_type", "0")

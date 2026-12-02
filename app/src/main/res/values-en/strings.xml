@@ -563,6 +563,11 @@
     <string name="message_add_favorite_failure">Couldn\'t save: %s</string>
     <string name="message_remove_favorite_success">Removed from Saved</string>
     <string name="message_update_collect_mark">You\'ve read up to #%d. Update the saved position?</string>
+    <string name="settings_auto_update_store">Update saved reading position</string>
+    <string name="store_update_auto">Update automatically</string>
+    <string name="store_update_never">Do not update</string>
+    <string name="store_update_ask">Always ask</string>
+    <string name="store_update_remember_choice">Remember my choice</string>
     <string name="message_update_collect_mark_failed">Couldn\'t update the saved position: %s</string>
     <string name="message_update_collect_mark_success">Saved position updated</string>
     <plurals name="show_more_sub_posts">
