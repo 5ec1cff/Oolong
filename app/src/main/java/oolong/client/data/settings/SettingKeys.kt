@@ -47,6 +47,9 @@ object SettingKeys {
     /** The order a thread's replies open in, as a [oolong.client.data.thread.ThreadSort] value, unless it is opened at a floor or in an order. */
     val ThreadSort = Setting.string("thread_sort", "0")
 
+    /** A [StoreMarkUpdateMode], asking before updating by default. */
+    val AutoUpdateStore = Setting.string("autoUpdateStore", StoreMarkUpdateMode.Ask.name)
+
     val CustomPrimaryColor = Setting.optionalString("custom_primary_color")
 
     val DefaultSortType = Setting.string("default_sort_type", "0")

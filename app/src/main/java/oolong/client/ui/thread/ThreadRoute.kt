@@ -3,14 +3,12 @@ package oolong.client.ui.thread
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Text
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,9 +45,6 @@ import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.LocalCopySheets
 import oolong.client.ui.components.copyPost
 import oolong.client.ui.designsystem.AppToast
-import oolong.client.ui.designsystem.ConfirmDialog
-import oolong.client.ui.designsystem.MyBackHandler
-import oolong.client.ui.designsystem.rememberDialogState
 import oolong.client.ui.photoview.LocalPhotoFloors
 import oolong.client.ui.photoview.PhotoFloors
 import oolong.client.ui.reply.ChromeSurface
@@ -150,31 +145,12 @@ fun ThreadRoute(
         if (load) viewModel.jumpToPost(extra.maxPid)
     }
 
-    val storeMarkDialog = rememberDialogState()
-    // Kept with the dialog, which is shown again after the page is made anew, so it never asks about no floor
-    var storeMarkPostId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var storeMarkFloor by rememberSaveable { mutableIntStateOf(0) }
-    // Only a stored thread may ask about its store mark on leaving; any other leaves by the navigation's
-    // own back, so the gesture peeks
-    MyBackHandler(enabled = chrome.surface == ChromeSurface.None && state.thread?.isStored == true) {
-        val update = viewModel.storeMarkUpdate()
-        if (update != null) {
-            storeMarkPostId = update.id
-            storeMarkFloor = update.floor
-            storeMarkDialog.show()
-        } else {
-            navigator.navigateUp()
-        }
-    }
-    ConfirmDialog(
-        dialogState = storeMarkDialog,
-        onConfirm = { storeMarkPostId?.let(viewModel::leaveUpdatingStoreMark) ?: navigator.navigateUp() },
-        onCancel = { navigator.navigateUp() },
-        // Going back again leaves without moving the mark, as 取消 does
-        onBack = { navigator.navigateUp() },
-    ) {
-        Text(text = stringResource(R.string.message_update_collect_mark, storeMarkFloor))
-    }
+    val back = rememberStoreMarkBack(
+        enabled = chrome.surface == ChromeSurface.None && state.thread?.isStored == true,
+        update = viewModel::storeMarkUpdate,
+        onUpdate = viewModel::leaveUpdatingStoreMark,
+        onBack = navigator::navigateUp,
+    )
 
     // The page stays where the user was reading: only a new floor right by what is on screen is
     // scrolled to, and any other is a button away
@@ -218,7 +194,7 @@ fun ThreadRoute(
             subPostAuthor = content.subPostAuthor?.takeIf { it.size == 2 }?.let { it[0] to it[1] },
         )
     }
-    val onEvent: (ThreadEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, listState, reply, copySheets) {
+    val onEvent: (ThreadEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, listState, reply, copySheets, back) {
         { event ->
             val current = viewModel.state.value
             val thread = current.thread
@@ -226,7 +202,7 @@ fun ThreadRoute(
             if (current.query.offline && event.needsServer) {
                 context.toastShort(R.string.offline_unavailable)
             } else when (event) {
-                ThreadEvent.Back -> navigator.navigateUp()
+                ThreadEvent.Back -> back()
                 ThreadEvent.Refresh -> viewModel.refresh()
                 ThreadEvent.Retry -> viewModel.retry()
                 ThreadEvent.LoadMore -> viewModel.loadMore()
