@@ -16,7 +16,7 @@ import java.lang.reflect.Type
 
 /**
  * Decodes protobuf responses and throws [TiebaServerException] when their `error` field
- * (field 1 in every response) carries a non-zero code.
+ * carries a non-zero code. The field's tag is 1 unless [ProtobufErrorField] sets another.
  */
 object ProtobufConverterFactory : Converter.Factory() {
     override fun responseBodyConverter(
@@ -27,10 +27,11 @@ object ProtobufConverterFactory : Converter.Factory() {
         if (type !is Class<*> || !Message::class.java.isAssignableFrom(type)) return null
         @Suppress("UNCHECKED_CAST")
         val adapter = ProtoAdapter.get(type as Class<Message<*, *>>)
-        // Find a unique Error field at tag 1 (survives R8 field renaming because @WireField is
+        val errorTag = annotations.filterIsInstance<ProtobufErrorField>().firstOrNull()?.tag ?: DEFAULT_ERROR_TAG
+        // Find a unique Error field at the configured tag (survives R8 field renaming because @WireField is
         // runtime-retained) so we decode in a single streaming pass without buffering twice.
         val errorField = type.declaredFields
-            .filter { it.type == Error::class.java && it.getAnnotation(WireField::class.java)?.tag == ERROR_TAG }
+            .filter { it.type == Error::class.java && it.getAnnotation(WireField::class.java)?.tag == errorTag }
             .singleOrNull()
             ?.apply { isAccessible = true }
         return if (errorField != null) {
@@ -46,7 +47,7 @@ object ProtobufConverterFactory : Converter.Factory() {
             Converter<ResponseBody, Any> { body ->
                 val bytes = body.use { it.byteString() }
                 val response = adapter.decode(bytes)
-                val error = readError(bytes)
+                val error = readError(bytes, errorTag)
                 if (error != null && error.error_code != 0) {
                     throw TiebaServerException(error.error_code, error.error_msg, response)
                 }
@@ -55,14 +56,14 @@ object ProtobufConverterFactory : Converter.Factory() {
         }
     }
 
-    private fun readError(bytes: ByteString): Error? {
+    private fun readError(bytes: ByteString, errorTag: Int): Error? {
         val reader = ProtoReader(Buffer().write(bytes))
         val token = reader.beginMessage()
         var error: Error? = null
         while (true) {
             val tag = reader.nextTag()
             if (tag == -1) break
-            if (tag == ERROR_TAG && reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
+            if (tag == errorTag && reader.peekFieldEncoding() == FieldEncoding.LENGTH_DELIMITED) {
                 error = Error.ADAPTER.decode(reader)
             } else {
                 reader.skip()
@@ -72,5 +73,5 @@ object ProtobufConverterFactory : Converter.Factory() {
         return error
     }
 
-    private const val ERROR_TAG = 1
+    private const val DEFAULT_ERROR_TAG = 1
 }
