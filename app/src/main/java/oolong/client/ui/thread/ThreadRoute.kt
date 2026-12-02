@@ -3,7 +3,6 @@ package oolong.client.ui.thread
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.Text
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Job
@@ -32,7 +30,6 @@ import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
 import oolong.client.data.thread.ThreadSort
-import oolong.client.model.Post
 import oolong.client.model.PostContent
 import oolong.client.navigation.ForumKey
 import oolong.client.navigation.Navigator
@@ -44,9 +41,6 @@ import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.LocalCopySheets
 import oolong.client.ui.components.copyPost
 import oolong.client.ui.designsystem.AppToast
-import oolong.client.ui.designsystem.ConfirmDialog
-import oolong.client.ui.designsystem.MyBackHandler
-import oolong.client.ui.designsystem.rememberDialogState
 import oolong.client.ui.photoview.LocalPhotoFloors
 import oolong.client.ui.photoview.PhotoFloors
 import oolong.client.ui.reply.ChromeSurface
@@ -127,26 +121,12 @@ fun ThreadRoute(
         if (load) viewModel.jumpToPost(extra.maxPid)
     }
 
-    val storeMarkDialog = rememberDialogState()
-    var storeMarkUpdate by remember { mutableStateOf<Post?>(null) }
-    // Only a stored thread may ask about its store mark on leaving; any other leaves by the navigation's
-    // own back, so the gesture peeks
-    MyBackHandler(enabled = chrome.surface == ChromeSurface.None && state.thread?.isStored == true) {
-        val update = viewModel.storeMarkUpdate()
-        if (update != null) {
-            storeMarkUpdate = update
-            storeMarkDialog.show()
-        } else {
-            navigator.navigateUp()
-        }
-    }
-    ConfirmDialog(
-        dialogState = storeMarkDialog,
-        onConfirm = { storeMarkUpdate?.let(viewModel::leaveUpdatingStoreMark) },
-        onCancel = { navigator.navigateUp() },
-    ) {
-        Text(text = stringResource(R.string.message_update_collect_mark, storeMarkUpdate?.floor ?: 0))
-    }
+    val back = rememberStoreMarkBack(
+        enabled = chrome.surface == ChromeSurface.None && state.thread?.isStored == true,
+        update = viewModel::storeMarkUpdate,
+        onUpdate = viewModel::leaveUpdatingStoreMark,
+        onBack = navigator::navigateUp,
+    )
 
     val onEvent: (ThreadEvent) -> Unit = { event ->
         val thread = state.thread
@@ -154,7 +134,7 @@ fun ThreadRoute(
         if (state.query.offline && event.needsServer) {
             context.toastShort(R.string.offline_unavailable)
         } else when (event) {
-            ThreadEvent.Back -> navigator.navigateUp()
+            ThreadEvent.Back -> back()
             ThreadEvent.Refresh -> viewModel.refresh()
             ThreadEvent.Retry -> viewModel.retry()
             ThreadEvent.LoadMore -> viewModel.loadMore()
