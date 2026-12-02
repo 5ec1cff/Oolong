@@ -553,6 +553,11 @@
     <string name="message_add_favorite_failure">无法收藏 %s</string>
     <string name="message_remove_favorite_success">已取消收藏</string>
     <string name="message_update_collect_mark">已读到第 %d 楼，更新收藏楼层？</string>
+    <string name="settings_auto_update_store">自动更新收藏</string>
+    <string name="store_update_auto">自动更新</string>
+    <string name="store_update_never">不自动更新</string>
+    <string name="store_update_ask">总是询问</string>
+    <string name="store_update_remember_choice">记住选择</string>
     <string name="message_update_collect_mark_failed">无法更新收藏楼层 %s</string>
     <string name="message_update_collect_mark_success">已更新收藏楼层</string>
     <string name="single_chinese_char" translatable="false">国</string>

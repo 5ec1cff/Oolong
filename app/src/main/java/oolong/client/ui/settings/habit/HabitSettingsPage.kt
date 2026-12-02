@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import oolong.client.R
 import oolong.client.data.settings.SettingKeys
+import oolong.client.data.settings.StoreMarkUpdateMode
 import oolong.client.data.thread.SubPostSort
 import oolong.client.navigation.HabitSettingsKey
 import oolong.client.navigation.LocalNavigator
@@ -44,6 +45,9 @@ val HabitSettings = settingsPage(R.string.title_settings_read_habit, HabitSettin
         switch(SettingKeys.HideIpLocation, R.string.title_hide_ip_location)
     }
     group(R.string.settings_group_collected) {
+        choice(SettingKeys.AutoUpdateStore, R.string.settings_auto_update_store,
+            *StoreMarkUpdateMode.entries.map { it.name to it.title }.toTypedArray(),
+        )
         switch(SettingKeys.CollectThreadSeeLz, R.string.settings_collect_thread_see_lz)
         switch(SettingKeys.CollectThreadDescSort, R.string.settings_collect_thread_desc_sort)
     }
