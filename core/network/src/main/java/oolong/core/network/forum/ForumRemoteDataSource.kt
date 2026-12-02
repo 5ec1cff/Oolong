@@ -3,8 +3,10 @@ package oolong.core.network.forum
 import oolong.core.network.CommonParams
 import oolong.core.network.TiebaNetwork
 import oolong.core.network.TiebaProfile
+import oolong.core.network.form.signedPcQuery
 import oolong.core.network.identity.DeviceIdentity
 import oolong.core.network.protobuf.ProtobufBody
+import oolong.core.network.protos.BawuTeam
 import oolong.core.network.protos.RecommendForumInfo
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailRequest
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailRequestData
@@ -16,6 +18,8 @@ import oolong.core.network.protos.frsPage.FrsPageResponseData
 import oolong.core.network.protos.generalTabList.GeneralTabListRequest
 import oolong.core.network.protos.generalTabList.GeneralTabListRequestData
 import oolong.core.network.protos.generalTabList.GeneralTabListResponseData
+import oolong.core.network.protos.getBawuInfo.GetBawuInfoRequest
+import oolong.core.network.protos.getBawuInfo.GetBawuInfoRequestData
 import oolong.core.network.protos.getForumDetail.GetForumDetailRequest
 import oolong.core.network.protos.getForumDetail.GetForumDetailRequestData
 import oolong.core.network.protos.threadList.ThreadListRequest
@@ -33,6 +37,7 @@ class ForumRemoteDataSource(
 ) {
     private val profile = TiebaProfile.PROTO
     private val service = network.service<ForumService>(profile)
+    private val sidebarService = network.service<ForumSidebarService>(TiebaProfile.WEB)
 
     // How many of each the app has asked for since it started, as the forum page counts them
     private val pageRequests = AtomicInteger()
@@ -60,6 +65,22 @@ class ForumRemoteDataSource(
         )
         val response = service.forumDetail(ProtobufBody(request, commonParams.stokenField()))
         return checkNotNull(response.data_?.forum_info) { "No forum info" }
+    }
+
+    suspend fun sidebar(forumId: Long): ForumSidebar {
+        val query = signedPcQuery(
+            mapOf("forum_id" to forumId.toString(), "subapp_type" to "pc", "_client_type" to "20")
+        )
+        return checkNotNull(sidebarService.sidebar(query).data) { "No forum sidebar" }
+    }
+
+    /** The full team, including roles the PC sidebar leaves out. */
+    suspend fun bawuInfo(forumId: Long): BawuTeam {
+        val request = GetBawuInfoRequest(
+            GetBawuInfoRequestData(common = commonParams.protobuf(profile), forum_id = forumId)
+        )
+        val response = service.bawuInfo(ProtobufBody(request, commonParams.stokenField()))
+        return checkNotNull(response.data_).bawu_team_info ?: BawuTeam()
     }
 
     /**

@@ -2,6 +2,7 @@ package oolong.client.data.forum
 
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import oolong.client.arch.IoDispatcher
 import oolong.client.arch.Page
@@ -17,6 +18,9 @@ import oolong.client.model.ForumRuleDetail
 import oolong.client.model.ForumRuleItem
 import oolong.client.model.ForumSort
 import oolong.client.model.ForumTab
+import oolong.client.model.ForumTeamGroup
+import oolong.client.model.ForumTeamMember
+import oolong.client.model.FriendForum
 import oolong.client.model.GoodClass
 import oolong.client.model.ThreadSummary
 import oolong.client.model.plainText
@@ -99,7 +103,10 @@ class ForumRepository @Inject constructor(
     }
 
     suspend fun forumIntro(forumId: Long): ForumIntro = withContext(io) {
-        val info = remote.forumDetail(forumId)
+        val detail = async { remote.forumDetail(forumId) }
+        val team = async { remote.bawuInfo(forumId) }
+        val sidebar = remote.sidebar(forumId)
+        val info = detail.await()
         ForumIntro(
             name = info.forum_name,
             avatar = info.avatar,
@@ -107,6 +114,17 @@ class ForumRepository @Inject constructor(
             threadCount = info.thread_count,
             slogan = info.slogan,
             intro = info.content.toPostContent(emoticons).plainText,
+            createDay = sidebar.brief?.createDay.orEmpty(),
+            team = team.await().bawu_team_list.map { group ->
+                ForumTeamGroup(
+                    role = group.role_info.firstOrNull()?.role_name.orEmpty(),
+                    title = group.role_name,
+                    members = group.role_info.map {
+                        ForumTeamMember(it.user_id, it.name_show.ifEmpty { it.user_name }, it.portrait)
+                    }.toImmutableList(),
+                )
+            }.toImmutableList(),
+            friends = sidebar.friends.map { FriendForum(it.name, it.avatar) }.toImmutableList(),
         )
     }
 

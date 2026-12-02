@@ -13,17 +13,23 @@ import oolong.client.model.ForumRuleDetail
 import oolong.client.model.ForumRuleItem
 import oolong.client.model.ForumSort
 import oolong.client.model.ForumTab
+import oolong.client.model.ForumTeamGroup
+import oolong.client.model.ForumTeamMember
+import oolong.client.model.FriendForum
 import oolong.client.model.GoodClass
 import oolong.client.model.PostContent
 import oolong.client.model.TextSpan
 import oolong.core.network.forum.FirstGet
 import oolong.core.network.forum.ForumRemoteDataSource
+import oolong.core.network.forum.ForumSidebar
 import oolong.core.network.forum.FrsTab
 import oolong.core.network.forum.LikeForumResponse
 import oolong.core.network.forum.LikeRemoteDataSource
 import oolong.core.network.protos.AlaLiveInfo
 import oolong.core.network.protos.Anti
+import oolong.core.network.protos.BawuRoleDes
 import oolong.core.network.protos.BawuRoleInfoPub
+import oolong.core.network.protos.BawuTeam
 import oolong.core.network.protos.ForumRule
 import oolong.core.network.protos.ForumRuleStatus
 import oolong.core.network.protos.FrsTabInfo
@@ -95,8 +101,52 @@ class ForumRepositoryTest {
             forum_name = "测试", avatar = "a", member_count = 10, thread_count = 20, slogan = "标语",
             content = listOf(PbContent(type = 0, text = "介绍")),
         )
+        coEvery { remote.sidebar(52) } returns ForumSidebar()
+        coEvery { remote.bawuInfo(52) } returns BawuTeam()
 
         assertEquals(ForumIntro("测试", "a", 10, 20, "标语", "介绍"), repository.forumIntro(52))
+    }
+
+    @Test
+    fun `uses App team groups including broadcast editors and helpers alongside PC forum details`() = runTest {
+        coEvery { remote.forumDetail(52) } returns RecommendForumInfo(forum_name = "测试")
+        coEvery { remote.sidebar(52) } returns ForumSidebar(
+            brief = ForumSidebar.Brief("2010.01.16"),
+            friends = listOf(ForumSidebar.Friend("朋友吧", "avatar")),
+        )
+        coEvery { remote.bawuInfo(52) } returns BawuTeam(
+            total_num = 6,
+            bawu_team_list = listOf(
+                BawuRoleDes("吧主", listOf(BawuRoleInfoPub(user_id = 1, role_name = "manager", name_show = "吧主", portrait = "m"))),
+                BawuRoleDes("小吧主", listOf(BawuRoleInfoPub(user_id = 2, role_name = "assist", user_name = "小吧主一", portrait = "a"))),
+                BawuRoleDes(
+                    "广播小编",
+                    listOf(
+                        BawuRoleInfoPub(user_id = 3, role_name = "broadcast_admin", name_show = "浦重痕", portrait = "b1"),
+                        BawuRoleInfoPub(user_id = 4, role_name = "broadcast_admin", name_show = "Lagseeing啊", portrait = "b2"),
+                        BawuRoleInfoPub(user_id = 5, role_name = "broadcast_admin", name_show = "铁木真的使臣", portrait = "b3"),
+                    ),
+                ),
+                BawuRoleDes("吧主助手", listOf(BawuRoleInfoPub(user_id = 6, role_name = "forum_helper", name_show = "测试吧"))),
+            ),
+        )
+
+        val intro = repository.forumIntro(52)
+
+        assertEquals("2010.01.16", intro.createDay)
+        assertEquals(
+            persistentListOf(
+                ForumTeamGroup("manager", "吧主", persistentListOf(ForumTeamMember(1, "吧主", "m"))),
+                ForumTeamGroup("assist", "小吧主", persistentListOf(ForumTeamMember(2, "小吧主一", "a"))),
+                ForumTeamGroup(
+                    "broadcast_admin", "广播小编",
+                    persistentListOf(ForumTeamMember(3, "浦重痕", "b1"), ForumTeamMember(4, "Lagseeing啊", "b2"), ForumTeamMember(5, "铁木真的使臣", "b3")),
+                ),
+                ForumTeamGroup("forum_helper", "吧主助手", persistentListOf(ForumTeamMember(6, "测试吧", ""))),
+            ),
+            intro.team,
+        )
+        assertEquals(persistentListOf(FriendForum("朋友吧", "avatar")), intro.friends)
     }
 
     @Test
