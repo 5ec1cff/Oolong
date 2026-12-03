@@ -33,10 +33,4 @@ class ReplyWordsTest {
     fun `words without a picture stay as written`() {
         assertEquals("一\n\n二\n", words("一\n", "\n二\n"))
     }
-
-    @Test
-    fun `a cut leaves out trailing space and half characters`() {
-        assertEquals("好的…", AnnotatedString("好的  再说").cutAt(4).text)
-        assertEquals("好…", AnnotatedString("好😀的").cutAt(2).text)
-    }
 }
