@@ -75,9 +75,10 @@ class App : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         LegacyImport.settle(this)
         if (BuildConfig.DEBUG) RequestRecorder.attach(this)
-        // A crash inside Compose's layout carries where in the UI it happened: by group key in
-        // release builds, which the mapping file turns back into functions and costs nothing until
-        // a crash, and from source information in debug builds, which are not minified
+        // A crash while composing carries where in the UI it happened: by group key in release
+        // builds, which the mapping file turns back into functions and costs nothing until a crash,
+        // and from source information in debug builds, which are not minified. Crashes in measure
+        // and layout get it from source information only; StuckLayout covers the one seen there
         Composer.setDiagnosticStackTraceMode(
             if (BuildConfig.DEBUG) ComposeStackTraceMode.SourceInformation else ComposeStackTraceMode.GroupKeys,
         )
