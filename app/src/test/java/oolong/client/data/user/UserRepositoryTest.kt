@@ -22,6 +22,7 @@ import oolong.core.network.explore.WebVideo
 import oolong.core.network.protos.BazhuSign
 import oolong.core.network.protos.NewGodInfo
 import oolong.core.network.protos.PostInfoList
+import oolong.core.network.protos.SimpleForum
 import oolong.core.network.protos.User
 import oolong.core.network.protos.profile.ProfileResponseData
 import oolong.core.network.protos.userPost.UserPostResponseData
@@ -72,6 +73,27 @@ class UserRepositoryTest {
         assertEquals("", profile.nameShow)
         assertNull(profile.bazhuTitle)
         assertNull(profile.godField)
+    }
+
+    @Test
+    fun `moderated forums keep their full names separately from the short description`() = runTest {
+        coEvery { remote.profile(7) } returns ProfileResponseData(
+            user = User(
+                id = 7,
+                bazhu_grade = BazhuSign(
+                    desc = "千早爱音抗压吧/mygo千早爱...吧吧主",
+                    forum_list = listOf(SimpleForum(id = 28_168_335, name = "千早爱音抗压"), SimpleForum(id = 28_169_523, name = "mygo千早爱音抗压")),
+                ),
+            ),
+        )
+
+        val profile = repository.profile(7)
+
+        assertEquals("千早爱音抗压吧/mygo千早爱...吧吧主", profile.bazhuTitle)
+        assertEquals(
+            listOf(ForumSummary(28_168_335, "千早爱音抗压", ""), ForumSummary(28_169_523, "mygo千早爱音抗压", "")),
+            profile.moderatedForums,
+        )
     }
 
     @Test
