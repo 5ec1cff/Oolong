@@ -50,6 +50,7 @@ import oolong.client.R
 import oolong.client.arch.LoadStatus
 import oolong.client.data.thread.SubPostSort
 import oolong.client.model.SubPost
+import oolong.client.navigation.bottomSheetScroll
 import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.components.LoadMoreEffect
 import oolong.client.ui.components.loadMoreFooter
@@ -165,7 +166,7 @@ fun SubPostsScreen(
     }
 
     if (isSheet) {
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(modifier = modifier.fillMaxSize().bottomSheetScroll(listState)) {
             MyScaffold(
                 modifier = Modifier.fillMaxSize(),
                 topBar = {
