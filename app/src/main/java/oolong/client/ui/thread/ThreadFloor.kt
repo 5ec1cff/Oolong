@@ -456,6 +456,7 @@ private fun FloorBody(
                 UserNameText(
                     userName = StringUtil.getUsernameAnnotatedString(context, author.name, author.nameShow),
                     userLevel = author.level,
+                    userLevelName = author.levelName,
                     isLz = author.id == options.threadAuthorId,
                     bawuType = author.bawuName(),
                     modifier = Modifier
@@ -1094,6 +1095,7 @@ fun FirstPostContent(
                 UserNameText(
                     userName = StringUtil.getUsernameAnnotatedString(context, author.name, author.nameShow),
                     userLevel = author.level,
+                    userLevelName = author.levelName,
                     bawuType = author.bawuName(),
                     modifier = Modifier
                         .weight(1f)
