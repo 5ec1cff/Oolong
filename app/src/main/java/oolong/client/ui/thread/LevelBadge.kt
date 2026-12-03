@@ -1,6 +1,5 @@
 package oolong.client.ui.thread
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,7 +49,7 @@ internal fun LevelBadge(level: Int, name: String, modifier: Modifier = Modifier)
 
 /** A level in a pentagon, joined to its title in a lighter bar. Scales with the surrounding text. */
 @Composable
-internal fun levelBadgeInlineContent(level: Int, name: String, onClick: (() -> Unit)? = null): InlineTextContent {
+internal fun levelBadgeInlineContent(level: Int, name: String): InlineTextContent {
     val style = LocalTextStyle.current
     val numberStyle = style.copy(
         fontSize = style.fontSize * 0.64f,
@@ -78,7 +77,6 @@ internal fun levelBadgeInlineContent(level: Int, name: String, onClick: (() -> U
     return InlineTextContent(placeholder) {
         Box(
             Modifier.fillMaxSize()
-                .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
                 .drawWithCache {
                     val diamond = Path().apply {
                         repeat(5) { index ->

@@ -18,14 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import oolong.client.R
 import oolong.client.model.BawuType
 import oolong.client.model.User
+import oolong.client.ui.components.IconText
 import oolong.client.ui.components.buildChipInlineContent
-import oolong.client.ui.components.inlineContentSafe
 import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.theme.ExtendedTheme
@@ -109,11 +111,17 @@ fun UserNameText(
     val hasBawu = !bawuType.isNullOrBlank()
     val hasLevel = userLevel > 0
     val levelText = if (userLevelName.isBlank()) "$userLevel" else "$userLevel $userLevelName"
-    val text = androidx.compose.runtime.remember(userName, userLevel, userLevelName, bawuType, isLz) {
+    val text = androidx.compose.runtime.remember(userName, userLevel, userLevelName, bawuType, isLz, onOpenLevel) {
         buildAnnotatedString {
             append(userName)
             append(" ")
-            if (hasLevel) appendInlineContent("Level", alternateText = levelText)
+            if (hasLevel) {
+                if (onOpenLevel != null) {
+                    withLink(LinkAnnotation.Clickable("forumMember") { onOpenLevel() }) {
+                        appendInlineContent("Level", alternateText = levelText)
+                    }
+                } else appendInlineContent("Level", alternateText = levelText)
+            }
             if (hasBawu) {
                 append(" ")
                 appendInlineContent("Bawu", alternateText = bawuType)
@@ -125,7 +133,7 @@ fun UserNameText(
         }
     }
     val hasAnyInline = hasLevel || hasBawu || isLz
-    val levelChip = if (hasLevel) levelBadgeInlineContent(userLevel, userLevelName, onClick = onOpenLevel) else null
+    val levelChip = if (hasLevel) levelBadgeInlineContent(userLevel, userLevelName) else null
     val bawuChip = if (hasBawu) {
         buildChipInlineContent(
             bawuType,
@@ -145,10 +153,10 @@ fun UserNameText(
             }
         }
     }
-    Text(
+    IconText(
         text = text,
         inlineContent = inlineContent,
-        modifier = if (hasAnyInline) modifier.inlineContentSafe() else modifier,
+        modifier = modifier,
     )
 }
 

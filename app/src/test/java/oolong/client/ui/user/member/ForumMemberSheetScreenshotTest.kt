@@ -72,7 +72,7 @@ class ForumMemberSheetScreenshotTest {
     @Composable
     private fun Sheet(state: ForumMemberState) {
         Box(modifier = Modifier.fillMaxSize().background(ExtendedTheme.colors.sheet)) {
-            ForumMemberContent(state, onClose = {}, onOpenUser = {}, onOpenThread = {}, onLoadMore = {}, onRetry = {})
+            ForumMemberContent(state, onClose = {}, onOpenUser = {}, onOpenThread = {}, onOpenLevels = {}, onLoadMore = {}, onRetry = {})
         }
     }
 

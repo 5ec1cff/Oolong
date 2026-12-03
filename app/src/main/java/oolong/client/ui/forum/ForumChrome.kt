@@ -154,7 +154,7 @@ internal fun ForumHeader(
             }
         }
         Spacer(modifier = Modifier.height(DetailsGap))
-        ForumHeaderDetails(forum)
+        ForumHeaderDetails(forum, onEvent)
     }
 }
 
@@ -200,6 +200,7 @@ internal fun ForumBarTitle(forum: ForumDetail, onEvent: (ForumEvent) -> Unit) {
 @Composable
 private fun ForumHeaderDetails(
     forum: ForumDetail,
+    onEvent: (ForumEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val accent = pageAccentOrPrimary()
@@ -217,6 +218,17 @@ private fun ForumHeaderDetails(
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
+            AnimatedVisibility(visible = !forum.liked, enter = StatEnter, exit = StatExit) {
+                Text(
+                    text = stringResource(R.string.view_forum_levels),
+                    style = MaterialTheme.typography.caption,
+                    color = accent,
+                    modifier = Modifier.clickable(
+                        role = Role.Button,
+                        onClick = { onEvent(ForumEvent.OpenLevels) },
+                    ),
+                )
+            }
             AnimatedVisibility(visible = forum.liked, enter = StatEnter, exit = StatExit) {
                 ForumLevel(
                     forum, accent,

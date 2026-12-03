@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import oolong.client.R
 import oolong.client.arch.LoadStatus
 import oolong.client.model.ThreadSummary
+import oolong.client.navigation.ForumLevelsKey
 import oolong.client.navigation.ForumMemberSheetKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
@@ -54,6 +55,7 @@ import oolong.client.ui.components.relativeTime
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.IconButton
 import oolong.client.ui.designsystem.MyLazyColumn
+import oolong.client.ui.designsystem.TextButton
 import oolong.client.ui.designsystem.placeholder.PlaceholderHighlight
 import oolong.client.ui.designsystem.placeholder.fade
 import oolong.client.ui.designsystem.placeholder.placeholder
@@ -80,6 +82,7 @@ fun ForumMemberSheet(
         onClose = { navigator.navigateUp() },
         onOpenUser = { navigator.navigate(UserProfileKey(key.uid)) },
         onOpenThread = { navigator.navigate(ThreadKey(threadId = it.id, forumId = key.forumId)) },
+        onOpenLevels = { navigator.navigate(ForumLevelsKey(key.forumId)) },
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
     )
@@ -92,6 +95,7 @@ fun ForumMemberContent(
     onClose: () -> Unit,
     onOpenUser: () -> Unit,
     onOpenThread: (ThreadSummary) -> Unit,
+    onOpenLevels: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -109,6 +113,10 @@ fun ForumMemberContent(
             item(key = "Standing") {
                 Column(modifier = Modifier.padding(horizontal = SheetMargin)) {
                     MemberLevel(state)
+                    TextButton(onClick = onOpenLevels, contentPadding = PaddingValues(vertical = 8.dp)) {
+                        Text(text = stringResource(id = R.string.title_forum_levels), style = TextStyles.label)
+                        Icon(imageVector = Symbols.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     MemberFigures(state)
                     Spacer(modifier = Modifier.height(20.dp))

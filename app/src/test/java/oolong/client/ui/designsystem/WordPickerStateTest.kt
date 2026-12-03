@@ -181,6 +181,7 @@ class WordPickerStateTest {
         state.toggle(state.pieces.single { it.text == "安装包" }.id)
         assertEquals("[安装包](https://example.com/a.apk)", state.copied)
     }
+
     @Test
     fun `Markdown keeps brackets in labels and parentheses and spaces in addresses`() {
         val text = "下载[镜像]"
@@ -192,5 +193,4 @@ class WordPickerStateTest {
         state.pickAll(true)
         assertEquals("""[下载\[镜像\]](https://example.com/a\(b\)%20c)""", state.copied)
     }
-
 }
