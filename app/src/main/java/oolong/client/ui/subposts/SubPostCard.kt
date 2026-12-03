@@ -3,11 +3,13 @@ package oolong.client.ui.subposts
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import oolong.client.R
 import oolong.client.data.thread.SubPostSort
 import oolong.client.model.Post
+import oolong.client.model.PostContent
 import oolong.client.model.SubPost
 import oolong.client.model.wordText
 import oolong.client.ui.components.BlockableContent
@@ -70,6 +72,7 @@ internal fun SubPostReply(
     onEvent: (SubPostsEvent) -> Unit,
 ) {
     val subPost = item.subPost
+    val images = remember(subPost.content) { subPost.content.filterIsInstance<PostContent.Image>() }
     val context = LocalContext.current
     val shortcuts = LocalBlockShortcuts.current
     val blockLabels = blockMenuLabels()
@@ -87,7 +90,7 @@ internal fun SubPostReply(
                 onClick = { onEvent(SubPostsEvent.Reply(post, subPost)) }.takeUnless { hideReply },
                 menuItems = { replyMenuItems(context, blockLabels, copyLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) },
                 onAgree = { onEvent(SubPostsEvent.AgreeSubPost(subPost.id)) },
-                photoViewData = { image -> replyPhotoViewData(context, post, image) },
+                photoViewData = { image -> replyPhotoViewData(context, post, image, images) },
             )
         }
     }
