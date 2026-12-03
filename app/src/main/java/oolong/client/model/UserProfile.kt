@@ -1,6 +1,8 @@
 package oolong.client.model
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 /** A user as their profile page shows them. */
 @Immutable
@@ -32,6 +34,8 @@ data class UserProfile(
     /** The birthday in Unix seconds, 0 when unset. */
     val birthdayTime: Long = 0,
     val birthdayShown: Boolean = false,
+    /** The forums where the user is a head moderator, in the server's order. */
+    val moderatedForums: ImmutableList<ForumSummary> = persistentListOf(),
 ) {
     val displayName: String get() = nameShow.ifEmpty { name }
 }

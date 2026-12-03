@@ -1,6 +1,7 @@
 package oolong.client.data.user
 
 import androidx.compose.runtime.Immutable
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okio.ByteString.Companion.toByteString
@@ -10,6 +11,7 @@ import oolong.client.data.thread.EmoticonRegistry
 import oolong.client.data.thread.toLikedReply
 import oolong.client.data.thread.toThreadSummary
 import oolong.client.data.thread.toUserPost
+import oolong.client.model.ForumSummary
 import oolong.client.model.LikedForum
 import oolong.client.model.LikedReply
 import oolong.client.model.ListedUser
@@ -191,6 +193,8 @@ private fun User.toUserProfile() = UserProfile(
     forumCount = my_like_num,
     followed = has_concerned != 0,
     bazhuTitle = bazhu_grade?.desc?.takeIf { it.isNotEmpty() },
+    moderatedForums = bazhu_grade?.forum_list.orEmpty().filter { it.name.isNotBlank() }
+        .map { ForumSummary(it.id, it.name, it.avatar) }.toImmutableList(),
     godField = new_god_data?.takeIf { it.status != 0 }?.field_name?.takeIf { it.isNotEmpty() },
     birthdayTime = birthday_info?.birthday_time ?: 0,
     birthdayShown = birthday_info?.birthday_show_status == 1,
