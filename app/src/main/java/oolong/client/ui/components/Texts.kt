@@ -18,6 +18,7 @@ import androidx.compose.material.LocalContentColor
 import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +34,8 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -333,26 +337,41 @@ fun IconText(
             remember(iconInlineContent, inlineContent) { iconInlineContent + inlineContent }
         }
     }
-    Text(
-        text,
-        if (resolvedInline.isEmpty()) modifier else modifier.inlineContentSafe(),
-        color,
-        fontSize,
-        fontStyle,
-        fontWeight,
-        fontFamily,
-        letterSpacing,
-        textDecoration,
-        textAlign,
-        lineHeight,
-        overflow,
-        softWrap,
-        maxLines,
-        minLines,
-        resolvedInline,
-        onTextLayout,
-        style
-    )
+    val viewConfiguration = LocalViewConfiguration.current
+    val hasLinks = remember(text) { text.getLinkAnnotations(0, text.length).isNotEmpty() }
+    val linkViewConfiguration = remember(viewConfiguration, hasLinks) {
+        if (hasLinks) {
+            // Expanded touch targets use a multi-line link's rectangle instead of its text shape.
+            // Keep ordinary text on those lines outside the link (Compose issue b/522377028).
+            object : ViewConfiguration by viewConfiguration {
+                override val minimumTouchTargetSize: DpSize = DpSize.Zero
+            }
+        } else {
+            viewConfiguration
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides linkViewConfiguration) {
+        Text(
+            text,
+            if (resolvedInline.isEmpty()) modifier else modifier.inlineContentSafe(),
+            color,
+            fontSize,
+            fontStyle,
+            fontWeight,
+            fontFamily,
+            letterSpacing,
+            textDecoration,
+            textAlign,
+            lineHeight,
+            overflow,
+            softWrap,
+            maxLines,
+            minLines,
+            resolvedInline,
+            onTextLayout,
+            style
+        )
+    }
 }
 
 /**
