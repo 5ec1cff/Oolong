@@ -22,7 +22,9 @@ import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,6 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.scrim
@@ -70,9 +71,17 @@ private class BottomSheetScene<T : Any>(
     override val entries = listOf(entry)
     override val overlaidEntries = previousEntries
 
-    /** Completed when the entry leaves the back stack, so the sheet slides away first. */
+    /** Completed when closing starts, so the sheet slides away before it is disposed. */
     private val removed = CompletableDeferred<Unit>()
     private val hidden = CompletableDeferred<Unit>()
+    private var closing by mutableStateOf(false)
+
+    private fun dismiss() {
+        if (closing) return
+        closing = true
+        removed.complete(Unit)
+        onBack()
+    }
 
     @OptIn(ExperimentalMaterialApi::class)
     override val content: @Composable () -> Unit = {
@@ -80,15 +89,17 @@ private class BottomSheetScene<T : Any>(
             ModalBottomSheetValue.Hidden,
             animationSpec = Motion.settle(),
             skipHalfExpanded = true,
+            confirmValueChange = { target ->
+                // A released swipe commits here, before its settling animation finishes
+                if (target == ModalBottomSheetValue.Hidden) dismiss()
+                true
+            },
         )
         LaunchedEffect(state) {
             state.show()
-            // Swiped down or the scrim tapped: leave the page as back would
-            snapshotFlow { state.currentValue }.first { it == ModalBottomSheetValue.Hidden }
-            if (!removed.isCompleted) onBack()
         }
         // NavDisplay's own handler would pop everything above the page under the sheet
-        BackHandler(onBack = onBack)
+        BackHandler(enabled = !closing, onBack = ::dismiss)
         LaunchedEffect(state) {
             removed.await()
             state.hide()
@@ -115,6 +126,7 @@ private class BottomSheetScene<T : Any>(
                     }
                 },
                 sheetState = state,
+                sheetGesturesEnabled = !closing,
                 sheetShape = SmoothCornerShape(Radius.xl, bottom = false),
                 sheetBackgroundColor = ExtendedTheme.colors.sheet,
                 scrimColor = ExtendedTheme.colors.scrim,
@@ -124,6 +136,7 @@ private class BottomSheetScene<T : Any>(
     }
 
     override suspend fun onRemove() {
+        closing = true
         removed.complete(Unit)
         withTimeoutOrNull(HIDE_TIMEOUT_MILLIS) { hidden.await() }
     }
