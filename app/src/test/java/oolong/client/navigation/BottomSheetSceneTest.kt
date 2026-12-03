@@ -22,8 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -33,11 +35,15 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import androidx.navigationevent.NavigationEvent
 import kotlinx.coroutines.runBlocking
 import oolong.client.navigation.transition.PageDisplay
+import oolong.client.navigation.transition.PagePeek
 import oolong.client.navigation.transition.PageTransition
 import oolong.client.navigation.transition.PageTransitions
 import oolong.client.navigation.transition.rememberPageScenes
@@ -69,6 +75,7 @@ class BottomSheetSceneTest {
     private val second = SubPostsSheetKey(threadId = 1, postId = 22)
     private val stack = NavBackStack<NavKey>(home, thread)
     private val navigator = BackStackNavigator(stack)
+    private val peek = PagePeek()
     private val keys get() = stack.map { it.key }
     private lateinit var listState: LazyListState
 
@@ -86,7 +93,7 @@ class BottomSheetSceneTest {
             ScreenshotFrame {
                 BackHandler(enabled = stack.size > 1, onBack = ::back)
                 val strategies = remember { listOf(BottomSheetSceneStrategy<NavKey>(::back), PageStrategy()) }
-                val entries = stack.map { navKey ->
+                val entries = rememberDecoratedNavEntries(stack.map { navKey ->
                     val page = navKey as Page
                     val sheet = page.key is SubPostsSheetKey
                     NavEntry<NavKey>(page, contentKey = page.id, metadata = if (sheet) BottomSheetSceneStrategy.bottomSheet() else emptyMap()) {
@@ -95,11 +102,16 @@ class BottomSheetSceneTest {
                                 val state = rememberLazyListState()
                                 SideEffect { listState = state }
                                 LazyColumn(state = state, modifier = Modifier.fillMaxWidth().height(560.dp).bottomSheetScroll(state).testTag("sheet")) {
-                                    items(50) { Text("Reply $it", Modifier.fillMaxWidth().height(60.dp)) }
+                                    items(50) {
+                                        Text("Reply $it", Modifier.fillMaxWidth().height(60.dp).clickable {
+                                            navigator.forPage(page).navigate(UserProfileKey(7))
+                                        })
+                                    }
                                 }
                             } else {
                                 Column(Modifier.fillMaxWidth().height(560.dp).verticalScroll(rememberScrollState()).testTag("sheet")) {
                                     Text(page.key.toString())
+                                    Text("Open user", Modifier.clickable { navigator.forPage(page).navigate(UserProfileKey(7)) }.padding(16.dp))
                                     Text("Close", Modifier.clickable { navigator.forPage(page).navigateUp() }.padding(16.dp))
                                     repeat(40) { Text("Reply $it", Modifier.padding(8.dp)) }
                                 }
@@ -112,8 +124,8 @@ class BottomSheetSceneTest {
                             }
                         }
                     }
-                }
-                PageDisplay(scenes = rememberPageScenes(entries, strategies), peek = null) { _, _, _ ->
+                }, listOf(rememberSaveableStateHolderNavEntryDecorator()))
+                PageDisplay(scenes = rememberPageScenes(entries, strategies), peek = peek) { _, _, _ ->
                     PageTransition(transform = { PageTransitions.none() }, drive = tween(0), zIndex = 0f)
                 }
             }
@@ -132,6 +144,127 @@ class BottomSheetSceneTest {
             swipe(start = Offset(centerX, 8f), end = Offset(centerX, height - 1f), durationMillis = 200)
         }
         advance(250)
+    }
+
+    @Test
+    fun `opening a user from replies keeps the sheet and restores its scroll position on back`() {
+        show(withList = true)
+        advance(1_200)
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(10, 37) } }
+        composeRule.onNodeWithText("Reply 11").performTouchInput { click() }
+        advance(1_200)
+
+        assertEquals(listOf(MainKey, thread.key, first, UserProfileKey(7)), keys)
+        composeRule.onNodeWithText(UserProfileKey(7).toString()).assertIsDisplayed()
+        composeRule.onNodeWithTag("sheet").assertDoesNotExist()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        advance(32)
+        advance(1_200)
+
+        assertEquals(listOf(MainKey, thread.key, first), keys)
+        composeRule.onNodeWithTag("sheet").assertIsDisplayed()
+        assertEquals(10, listState.firstVisibleItemIndex)
+        assertEquals(37, listState.firstVisibleItemScrollOffset)
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        advance(1_200)
+        assertEquals(listOf(MainKey, thread.key), keys)
+    }
+
+    @Test
+    fun `returning immediately to replies allows another navigation`() {
+        show()
+        advance(1_200)
+        repeat(3) {
+            composeRule.onNodeWithText("Open user").performTouchInput { click() }
+            advance(32)
+            assertEquals(listOf(MainKey, thread.key, first, UserProfileKey(7)), keys)
+            composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+            advance(32)
+            advance(1_200)
+
+            assertEquals(listOf(MainKey, thread.key, first), keys)
+            composeRule.onNodeWithTag("sheet").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `returning to replies restores the expanded sheet without replaying its entrance`() {
+        show()
+        advance(1_200)
+        val top = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+        composeRule.onNodeWithText("Open user").performTouchInput { click() }
+        advance(1_200)
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        advance(32)
+        advance(32)
+        repeat(10) {
+            composeRule.onNodeWithTag("sheet").assertIsDisplayed()
+            assertEquals(top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+            advance(16)
+        }
+        assertEquals(listOf(MainKey, thread.key, first), keys)
+    }
+
+    @Test
+    fun `a back gesture keeps the sheet expanded when previewed cancelled and committed`() {
+        show()
+        advance(1_200)
+        val top = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+        composeRule.onNodeWithText("Open user").performTouchInput { click() }
+        advance(1_200)
+
+        composeRule.runOnIdle { peek.start((stack.last() as Page).id, (stack[2] as Page).id, NavigationEvent.EDGE_LEFT) }
+        advance(32)
+        advance(32)
+        advance(32)
+        assertEquals(top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+        composeRule.runOnIdle { peek.release() }
+        advance(32)
+        advance(1_200)
+        composeRule.onNodeWithText(UserProfileKey(7).toString()).assertIsDisplayed()
+        composeRule.onNodeWithTag("sheet").assertDoesNotExist()
+        composeRule.runOnIdle {
+            peek.reset()
+            peek.start((stack.last() as Page).id, (stack[2] as Page).id, NavigationEvent.EDGE_LEFT)
+        }
+        advance(32)
+        advance(32)
+        advance(32)
+        assertEquals(top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+        composeRule.runOnIdle {
+            peek.committed = true
+            back()
+        }
+        advance(32)
+        advance(32)
+        assertEquals(top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+        advance(1_200)
+        assertEquals(listOf(MainKey, thread.key, first), keys)
+        composeRule.runOnIdle {
+            peek.reset()
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        advance(250)
+        assertEquals(listOf(MainKey, thread.key), keys)
+        composeRule.onNodeWithText("Open second").performTouchInput { click() }
+        advance(1_200)
+        assertEquals(second, stack.last().key)
+    }
+
+    @Test
+    fun `a new sheet still plays its entrance including after the same reply was closed`() {
+        show()
+        repeat(2) {
+            advance(64)
+            val entering = composeRule.onAllNodesWithTag("sheet").fetchSemanticsNodes().last().boundsInRoot.top
+            advance(1_200)
+            val expanded = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+            assertTrue(entering > expanded, "A new sheet skipped its entrance")
+            swipeClosed()
+            assertEquals(listOf(MainKey, thread.key), keys)
+            if (it == 0) composeRule.onNodeWithText("Open first").performTouchInput { click() }
+        }
     }
 
     @Test

@@ -161,13 +161,25 @@ class BackStackNavigatorTest {
     }
 
     @Test
-    fun aPageOpenedFromASheetTakesItsPlace() {
+    fun aPageOpenedFromASheetKeepsTheSheetBelowIt() {
         push(ThreadKey(1))
         val sheet = push(SubPostsSheetKey(threadId = 1, postId = 2))
 
         navigator.forPage(sheet).navigate(UserProfileKey(3))
 
-        assertEquals(listOf(MainKey, ThreadKey(1), UserProfileKey(3)), keys)
+        assertEquals(listOf(MainKey, ThreadKey(1), sheet.key, UserProfileKey(3)), keys)
+        navigator.navigateUp()
+        assertEquals(sheet, backStack.last())
+    }
+
+    @Test
+    fun aPageOpenedWithoutAPageNavigatorAlsoKeepsTheSheetBelowIt() {
+        push(ThreadKey(1))
+        val sheet = push(SubPostsSheetKey(threadId = 1, postId = 2))
+
+        navigator.navigate(ForumKey("a"))
+
+        assertEquals(listOf(MainKey, ThreadKey(1), sheet.key, ForumKey("a")), keys)
     }
 
     @Test
