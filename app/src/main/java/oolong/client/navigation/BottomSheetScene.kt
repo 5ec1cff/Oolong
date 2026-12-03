@@ -21,9 +21,11 @@ import androidx.compose.material.ModalBottomSheetLayout
 import androidx.compose.material.ModalBottomSheetValue
 import androidx.compose.material.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,7 @@ private class BottomSheetScene<T : Any>(
 
     @OptIn(ExperimentalMaterialApi::class)
     override val content: @Composable () -> Unit = {
+        val scroll = remember { BottomSheetScroll() }
         val state = rememberModalBottomSheetState(
             ModalBottomSheetValue.Hidden,
             animationSpec = Motion.settle(),
@@ -109,29 +112,31 @@ private class BottomSheetScene<T : Any>(
         // its corners rather than in slivers beside them at the window's own corners
         val topGap = WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding() + SheetTopGap
-        BoxWithConstraints {
-            val sheetHeight = maxHeight - topGap
-            ModalBottomSheetLayout(
-                sheetContent = {
-                    Column(modifier = Modifier.heightIn(max = sheetHeight)) {
-                        // The handle says the sheet can be dragged down to close
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(top = 8.dp)
-                                .size(width = 36.dp, height = 5.dp)
-                                .background(ExtendedTheme.colors.text.copy(alpha = 0.18f), SmoothCornerShape.Capsule)
-                        )
-                        entry.Content()
-                    }
-                },
-                sheetState = state,
-                sheetGesturesEnabled = !closing,
-                sheetShape = SmoothCornerShape(Radius.xl, bottom = false),
-                sheetBackgroundColor = ExtendedTheme.colors.sheet,
-                scrimColor = ExtendedTheme.colors.scrim,
-                content = {},
-            )
+        CompositionLocalProvider(LocalBottomSheetScroll provides scroll) {
+            BoxWithConstraints {
+                val sheetHeight = maxHeight - topGap
+                ModalBottomSheetLayout(
+                    sheetContent = {
+                        Column(modifier = Modifier.heightIn(max = sheetHeight).watchSheetGesture(scroll)) {
+                            // The handle says the sheet can be dragged down to close
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(top = 8.dp)
+                                    .size(width = 36.dp, height = 5.dp)
+                                    .background(ExtendedTheme.colors.text.copy(alpha = 0.18f), SmoothCornerShape.Capsule)
+                            )
+                            entry.Content()
+                        }
+                    },
+                    sheetState = state,
+                    sheetGesturesEnabled = !closing && scroll.enabled,
+                    sheetShape = SmoothCornerShape(Radius.xl, bottom = false),
+                    sheetBackgroundColor = ExtendedTheme.colors.sheet,
+                    scrimColor = ExtendedTheme.colors.scrim,
+                    content = {},
+                )
+            }
         }
     }
 
