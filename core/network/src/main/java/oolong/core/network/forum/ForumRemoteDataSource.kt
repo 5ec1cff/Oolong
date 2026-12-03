@@ -22,6 +22,9 @@ import oolong.core.network.protos.getBawuInfo.GetBawuInfoRequest
 import oolong.core.network.protos.getBawuInfo.GetBawuInfoRequestData
 import oolong.core.network.protos.getForumDetail.GetForumDetailRequest
 import oolong.core.network.protos.getForumDetail.GetForumDetailRequestData
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoRequest
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoRequestData
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoResponseData
 import oolong.core.network.protos.threadList.ThreadListRequest
 import oolong.core.network.protos.threadList.ThreadListRequestData
 import oolong.core.network.protos.threadList.ThreadListResponseData
@@ -43,6 +46,14 @@ class ForumRemoteDataSource(
     private val pageRequests = AtomicInteger()
     private val threadListRequests = AtomicInteger()
     private val generalTabRequests = AtomicInteger()
+
+    suspend fun levelInfo(forumId: Long): GetLevelInfoResponseData {
+        val request = GetLevelInfoRequest(
+            GetLevelInfoRequestData(common = commonParams.protobuf(profile), forum_id = forumId)
+        )
+        val response = service.levelInfo(ProtobufBody(request, commonParams.stokenField()))
+        return checkNotNull(response.data_)
+    }
 
     suspend fun forumRuleDetail(forumId: Long): ForumRuleDetailResponseData {
         val request = ForumRuleDetailRequest(

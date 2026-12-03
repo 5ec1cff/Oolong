@@ -7,12 +7,17 @@ import oolong.core.network.protos.frsPage.FrsPageResponse
 import oolong.core.network.protos.generalTabList.GeneralTabListResponse
 import oolong.core.network.protos.getBawuInfo.GetBawuInfoResponse
 import oolong.core.network.protos.getForumDetail.GetForumDetailResponse
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoResponse
 import oolong.core.network.protos.threadList.ThreadListResponse
 import retrofit2.http.Body
 import retrofit2.http.Header
 import retrofit2.http.POST
 
 interface ForumService {
+    @POST("c/f/forum/getLevelInfo?cmd=301005&format=protobuf")
+    @ProtobufErrorField(2)
+    suspend fun levelInfo(@Body body: RequestBody): GetLevelInfoResponse
+
     @POST("c/f/forum/forumRuleDetail?cmd=309690&format=protobuf")
     suspend fun forumRuleDetail(@Body body: RequestBody): ForumRuleDetailResponse
 

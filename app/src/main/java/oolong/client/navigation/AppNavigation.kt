@@ -52,6 +52,7 @@ import oolong.client.ui.drafts.DraftsPage
 import oolong.client.ui.editor.ImageEditorHost
 import oolong.client.ui.forum.ForumPage
 import oolong.client.ui.forum.detail.ForumDetailPage
+import oolong.client.ui.forum.levels.ForumLevelsPage
 import oolong.client.ui.forum.rule.ForumRuleDetailPage
 import oolong.client.ui.forum.searchpost.ForumSearchPostPage
 import oolong.client.ui.history.HistoryPage
@@ -126,6 +127,7 @@ private fun KeyContent(key: Key) {
         is ForumKey -> ForumPage(key)
         is ForumDetailKey -> ForumDetailPage(key)
         is ForumRuleDetailKey -> ForumRuleDetailPage(key)
+        is ForumLevelsKey -> ForumLevelsPage(key)
         is ForumSearchPostKey -> ForumSearchPostPage(key)
         is UserProfileKey -> UserProfilePage(key)
         is ForumMemberSheetKey -> ForumMemberSheet(key)
