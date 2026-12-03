@@ -15,6 +15,7 @@ data class User(
     val bawuType: BawuType? = null,
     /** Where the user posted from, as shown under their name. */
     val ipLocation: String = "",
+    val levelName: String = "",
 ) {
     val displayName: String get() = nameShow.ifEmpty { name }
 }

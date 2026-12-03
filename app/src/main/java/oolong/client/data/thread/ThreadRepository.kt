@@ -427,6 +427,7 @@ internal fun ProtoUser.toUser() = User(
     nameShow = nameShow,
     portrait = portrait,
     level = level_id,
+    levelName = level_name,
     bawuType = when {
         is_bawu != 1 -> null
         bawu_type == "manager" -> BawuType.Manager
