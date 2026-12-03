@@ -16,10 +16,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -183,9 +185,34 @@ fun <T : Any> PageDisplay(
 
     // Overlays, bottom first. Each entry is drawn by one scene only: overlays first, top down, then
     // the scene coming in, which in a relayout claims the pages it shares with the one going
+    val overlayStates = rememberSaveableStateHolder()
+    // A back gesture draws an overlay as a page first. Keep the host's state at either position
+    val overlaySlots = remember { mutableMapOf<Any, @Composable (Scene<T>) -> Unit>() }
+    val sceneContent: @Composable (Scene<T>) -> Unit = { scene ->
+        if (scene is OverlayScene<T>) {
+            if (scene.entries.any { it.contentKey !in LocalEntriesShownElsewhere.current }) {
+                val slot = remember(scene.key) {
+                    overlaySlots.getOrPut(scene.key) {
+                        movableContentOf { current: Scene<T> ->
+                            overlayStates.SaveableStateProvider(current.key) { current.content() }
+                        }
+                    }
+                }
+                slot(scene)
+            }
+        } else {
+            scene.content()
+        }
+    }
     val overlays = remember { mutableStateListOf<OverlayScene<T>>().apply { addAll(scenes.overlayScenes.reversed()) } }
     LaunchedEffect(scenes.overlayScenes) {
         scenes.overlayScenes.reversed().forEach { scene -> if (overlays.none { it.key == scene.key }) overlays.add(scene) }
+    }
+    SideEffect {
+        // Keep the container's state while covered, and drop it once the scene and its exit are gone
+        val keep = (scenes.overlayScenes + scenes.previousScenes + overlays).map { it.key }.toSet()
+        overlayStates.keys.filterNot { it in keep }.forEach(overlayStates::removeState)
+        overlaySlots.keys.retainAll(keep)
     }
     val shown = (overlays.reversed() + listOfNotNull(known[transition.targetState], known[transition.currentState]))
     val elsewhere = buildMap {
@@ -228,12 +255,21 @@ fun <T : Any> PageDisplay(
             LocalEntriesShownElsewhere provides (elsewhere[sceneKey] ?: emptySet()),
             LocalPageCover provides cover,
         ) {
-            scene.content()
+            // A returning overlay can still be the page transition's target for one frame
+            if (scene !is OverlayScene<T> || overlays.none { it.key == scene.key }) sceneContent(scene)
         }
     }
 
     // Overlays above the pages; one taken off the stack stays until it has animated away
     overlays.toList().forEach { overlay ->
+        val onTop = scenes.overlayScenes.any { it.key == overlay.key }
+        val inBackStack = overlay.entries.all { entry -> scenes.entries.any { it.contentKey == entry.contentKey } }
+        if (!onTop && inBackStack) {
+            // A page above an overlay only covers it. Do not run its exit callback, which belongs
+            // to a pop and can leave it closing when back returns before the animation ends
+            LaunchedEffect(overlay.key) { overlays.remove(overlay) }
+            return@forEach
+        }
         key(overlay.key) {
             val owner = rememberLifecycleOwner(
                 maxLifecycle = if (scenes.overlayScenes.firstOrNull()?.key == overlay.key) Lifecycle.State.RESUMED else Lifecycle.State.STARTED,
@@ -243,9 +279,9 @@ fun <T : Any> PageDisplay(
                 LocalNavAnimatedContentScope provides contentScope!!,
                 LocalEntriesShownElsewhere provides (elsewhere[SceneKey(overlay)] ?: emptySet()),
             ) {
-                overlay.content()
+                sceneContent(overlay)
             }
-            if (scenes.overlayScenes.none { it.key == overlay.key }) {
+            if (!onTop) {
                 LaunchedEffect(overlay.key) {
                     overlay.onRemove()
                     overlays.remove(overlay)
