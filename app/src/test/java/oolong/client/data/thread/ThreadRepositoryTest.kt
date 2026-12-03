@@ -39,8 +39,8 @@ class ThreadRepositoryTest {
     private val postRemote = mockk<PostRemoteDataSource>(relaxed = true)
     private val repository = ThreadRepository(remote, postRemote, { _, _ -> }, Dispatchers.Unconfined, QueryClient(CoroutineScope(Dispatchers.Unconfined)))
 
-    private val lz = ProtoUser(id = 10, name = "lz", nameShow = "楼主", portrait = "p10", level_id = 12)
-    private val replier = ProtoUser(id = 20, name = "replier", nameShow = "", portrait = "p20", level_id = 3)
+    private val lz = ProtoUser(id = 10, name = "lz", nameShow = "楼主", portrait = "p10", level_id = 12, level_name = "荣耀元老")
+    private val replier = ProtoUser(id = 20, name = "replier", nameShow = "", portrait = "p20", level_id = 3, level_name = "初级粉丝")
 
     private fun post(id: Long, floor: Int, author: ProtoUser? = replier, authorId: Long = author?.id ?: 0) =
         ProtoPost(
@@ -83,12 +83,15 @@ class ThreadRepositoryTest {
 
         assertEquals("标题", page.thread.title)
         assertEquals("楼主", page.thread.author.displayName)
+        assertEquals("荣耀元老", page.thread.author.levelName)
+        assertEquals("荣耀元老", page.firstPost?.author?.levelName)
         assertEquals(52, page.thread.forum.id)
         assertEquals(70, page.thread.replyCount)
         assertNull(page.thread.storeMarkPostId)
         assertEquals(1, page.firstPost?.floor)
         assertEquals(listOf(2L, 3L), page.posts.items.map { it.id })
         assertEquals("replier", page.posts.items[0].author.displayName)
+        assertEquals("初级粉丝", page.posts.items[0].author.levelName)
         assertEquals(1 to 5, page.currentPage to page.totalPage)
         assertEquals(99, page.viewer.user?.id)
         assertEquals("page-tbs", page.tbs)
@@ -186,7 +189,9 @@ class ThreadRepositoryTest {
 
         assertEquals(20, post.author.id)
         assertEquals("replier", post.author.name)
+        assertEquals("初级粉丝", post.author.levelName)
         assertEquals(20, post.subPosts.single().author.id)
+        assertEquals("初级粉丝", post.subPosts.single().author.levelName)
     }
 
     @Test
