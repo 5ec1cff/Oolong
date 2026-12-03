@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -23,15 +24,28 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import oolong.client.ui.components.inlineContentSafe
 import oolong.client.ui.components.rememberTextSize
 import oolong.client.util.Util.getIconColorByLevel
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
+
+@Composable
+internal fun LevelBadge(level: Int, name: String, modifier: Modifier = Modifier) {
+    Text(
+        text = buildAnnotatedString {
+            appendInlineContent("Level", alternateText = if (name.isBlank()) "$level" else "$level $name")
+        },
+        inlineContent = mapOf("Level" to levelBadgeInlineContent(level, name)),
+        modifier = modifier.inlineContentSafe(),
+    )
+}
 
 /** A level in a pentagon, joined to its title in a lighter bar. Scales with the surrounding text. */
 @Composable

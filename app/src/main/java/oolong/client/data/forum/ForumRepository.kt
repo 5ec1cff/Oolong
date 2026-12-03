@@ -13,6 +13,7 @@ import oolong.client.data.thread.toThreadSummary
 import oolong.client.diagnostics.RecentResponses
 import oolong.client.model.ForumDetail
 import oolong.client.model.ForumIntro
+import oolong.client.model.ForumLevel
 import oolong.client.model.ForumRuleAuthor
 import oolong.client.model.ForumRuleDetail
 import oolong.client.model.ForumRuleItem
@@ -98,6 +99,11 @@ class ForumRepository @Inject constructor(
     private val recent: RecentResponses = RecentResponses.None,
     private val activityFilter: ActivityThreadFilter = ActivityThreadFilter { false },
 ) {
+    suspend fun levels(forumId: Long) = withContext(io) {
+        remote.levelInfo(forumId).level_info.sortedBy { it.id }
+            .map { ForumLevel(it.id, it.name, it.score) }.toImmutableList()
+    }
+
     suspend fun forumRuleDetail(forumId: Long): ForumRuleDetail = withContext(io) {
         remote.forumRuleDetail(forumId).toForumRuleDetail(emoticons)
     }

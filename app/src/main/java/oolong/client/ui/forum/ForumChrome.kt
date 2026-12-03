@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -210,7 +211,14 @@ private fun ForumHeaderDetails(
             }
             Spacer(modifier = Modifier.weight(1f))
             AnimatedVisibility(visible = forum.liked, enter = StatEnter, exit = StatExit) {
-                ForumLevel(forum, accent)
+                ForumLevel(
+                    forum, accent,
+                    modifier = Modifier.clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.title_forum_levels),
+                        onClick = { onEvent(ForumEvent.OpenLevels) },
+                    ),
+                )
             }
         }
         if (loggedIn) {
