@@ -160,6 +160,7 @@
     <string name="forum_stat_threads">Threads</string>
     <string name="forum_stat_signed_today">Checked in today</string>
     <string name="title_forum_levels">Forum level titles</string>
+    <string name="view_forum_levels">View forum titles</string>
     <string name="forum_level_title">Title</string>
     <string name="forum_level_experience">Experience</string>
     <string name="my_info_service_center">Service center</string>

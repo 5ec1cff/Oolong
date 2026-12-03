@@ -21,6 +21,7 @@ sealed interface ThreadEvent {
     data class AgreePost(val postId: Long) : ThreadEvent
     data class Vote(val optionIds: Set<Int>) : ThreadEvent
     data object OpenForum : ThreadEvent
+    data object OpenLevels : ThreadEvent
     data class OpenUser(val userId: Long) : ThreadEvent
 
     /** Reply to the thread when [post] is null, to a post, or to a reply inside it. */

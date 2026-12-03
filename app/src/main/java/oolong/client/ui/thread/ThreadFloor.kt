@@ -443,6 +443,7 @@ private fun FloorBody(
                     userName = StringUtil.getUsernameAnnotatedString(context, author.name, author.nameShow),
                     userLevel = author.level,
                     userLevelName = author.levelName,
+                    onOpenLevels = { onEvent(ThreadEvent.OpenLevels) },
                     isLz = author.id == options.threadAuthorId,
                     bawuType = author.bawuName(),
                     modifier = Modifier
@@ -980,6 +981,7 @@ fun ThreadFirstPost(
                 isStoreMark = isStoreMark,
                 photoViewData = photoViewData,
                 onOpenUser = { onEvent(ThreadEvent.OpenUser(it)) },
+                onOpenLevels = { onEvent(ThreadEvent.OpenLevels) },
             )
             thread?.poll?.let { poll ->
                 PollCard(
@@ -1030,6 +1032,7 @@ fun FirstPostContent(
     isStoreMark: Boolean = false,
     photoViewData: (PostContent.Image) -> PhotoViewData? = { null },
     onOpenUser: ((Long) -> Unit)? = null,
+    onOpenLevels: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val author = post.author
@@ -1064,6 +1067,7 @@ fun FirstPostContent(
                     userName = StringUtil.getUsernameAnnotatedString(context, author.name, author.nameShow),
                     userLevel = author.level,
                     userLevelName = author.levelName,
+                    onOpenLevels = onOpenLevels,
                     bawuType = author.bawuName(),
                     modifier = Modifier
                         .weight(1f)

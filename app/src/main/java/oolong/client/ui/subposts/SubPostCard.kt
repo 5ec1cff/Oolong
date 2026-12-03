@@ -34,6 +34,7 @@ import oolong.client.ui.thread.replyPhotoViewData
 
 /** Everything the user can do on the sub-post page. */
 sealed interface SubPostsEvent {
+    data object OpenLevels : SubPostsEvent
     data object Back : SubPostsEvent
     data object Retry : SubPostsEvent
     data object LoadMore : SubPostsEvent

@@ -16,14 +16,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import oolong.client.R
 import oolong.client.model.BawuType
 import oolong.client.model.User
+import oolong.client.ui.components.IconText
 import oolong.client.ui.components.buildChipInlineContent
-import oolong.client.ui.components.inlineContentSafe
 import oolong.client.ui.designsystem.Button
 import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.ToggleIcon
@@ -91,12 +93,21 @@ fun UserNameText(
     isLz: Boolean = false,
     bawuType: String? = null,
     userLevelName: String = "",
+    onOpenLevels: (() -> Unit)? = null,
 ) {
     val levelText = if (userLevelName.isBlank()) "$userLevel" else "$userLevel $userLevelName"
     val text = buildAnnotatedString {
         append(userName)
         append(" ")
-        if (userLevel > 0) appendInlineContent("Level", alternateText = levelText)
+        if (userLevel > 0) {
+            if (onOpenLevels != null) {
+                withLink(LinkAnnotation.Clickable("forumLevels") { onOpenLevels() }) {
+                    appendInlineContent("Level", alternateText = levelText)
+                }
+            } else {
+                appendInlineContent("Level", alternateText = levelText)
+            }
+        }
         if (!bawuType.isNullOrBlank()) {
             append(" ")
             appendInlineContent("Bawu", alternateText = bawuType)
@@ -106,7 +117,7 @@ fun UserNameText(
             appendInlineContent("Lz")
         }
     }
-    Text(
+    IconText(
         text = text,
         inlineContent = mapOf(
             "Level" to levelBadgeInlineContent(userLevel, userLevelName),
@@ -117,7 +128,7 @@ fun UserNameText(
             ),
             "Lz" to buildChipInlineContent(stringResource(id = R.string.tip_lz)),
         ),
-        modifier = modifier.inlineContentSafe()
+        modifier = modifier
     )
 }
 

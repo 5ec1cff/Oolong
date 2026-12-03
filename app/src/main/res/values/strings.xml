@@ -156,6 +156,7 @@
     <string name="forum_stat_threads">帖子</string>
     <string name="forum_stat_signed_today">今日签到</string>
     <string name="title_forum_levels">本吧头衔说明</string>
+    <string name="view_forum_levels">查看本吧头衔</string>
     <string name="forum_level_title">头衔</string>
     <string name="forum_level_experience">经验值</string>
     <string name="my_info_service_center">服务中心</string>

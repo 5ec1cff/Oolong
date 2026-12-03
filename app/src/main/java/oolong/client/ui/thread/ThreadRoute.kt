@@ -32,6 +32,7 @@ import oolong.client.data.settings.settingAsState
 import oolong.client.data.thread.ThreadSort
 import oolong.client.model.PostContent
 import oolong.client.navigation.ForumKey
+import oolong.client.navigation.ForumLevelsKey
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ReaderKey
@@ -163,6 +164,7 @@ fun ThreadRoute(
             is ThreadEvent.ShowFewerSubPosts -> viewModel.closeSubPosts(event.postId)
             is ThreadEvent.Vote -> viewModel.vote(event.optionIds)
             ThreadEvent.OpenForum -> thread?.let { navigator.navigate(ForumKey(it.forum.name)) }
+            ThreadEvent.OpenLevels -> (thread?.forum?.id ?: state.query.forumId)?.let { navigator.navigate(ForumLevelsKey(it)) }
             is ThreadEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
             is ThreadEvent.Reply -> if (thread != null) {
                 val post = event.post
