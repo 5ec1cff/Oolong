@@ -10,6 +10,7 @@ sealed interface ForumEvent {
     data object Search : ForumEvent
     data object OpenDetail : ForumEvent
     data object OpenRule : ForumEvent
+    data object OpenLevels : ForumEvent
     data object Share : ForumEvent
     data object SendToDesktop : ForumEvent
 

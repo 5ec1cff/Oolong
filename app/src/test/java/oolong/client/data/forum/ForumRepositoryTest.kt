@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import oolong.client.model.ForumDetail
 import oolong.client.model.ForumIntro
+import oolong.client.model.ForumLevel
 import oolong.client.model.ForumRuleAuthor
 import oolong.client.model.ForumRuleDetail
 import oolong.client.model.ForumRuleItem
@@ -33,6 +34,7 @@ import oolong.core.network.protos.BawuTeam
 import oolong.core.network.protos.ForumRule
 import oolong.core.network.protos.ForumRuleStatus
 import oolong.core.network.protos.FrsTabInfo
+import oolong.core.network.protos.LevelInfo
 import oolong.core.network.protos.Page
 import oolong.core.network.protos.PbContent
 import oolong.core.network.protos.RecommendForumInfo
@@ -57,6 +59,7 @@ import oolong.core.network.protos.frsPage.SignForum
 import oolong.core.network.protos.frsPage.SignInfo
 import oolong.core.network.protos.frsPage.SignUser
 import oolong.core.network.protos.generalTabList.GeneralTabListResponseData
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoResponseData
 import oolong.core.network.protos.threadList.ThreadListResponseData
 import oolong.core.network.sign.SignRemoteDataSource
 import oolong.core.network.sign.SignResponse
@@ -94,6 +97,18 @@ class ForumRepositoryTest {
         user_list = users,
         anti = Anti(tbs = "page-tbs"),
     )
+
+    @Test
+    fun `forum levels keep the API's names and experience in level order`() = runTest {
+        coEvery { remote.levelInfo(FORUM_ID) } returns GetLevelInfoResponseData(
+            level_info = listOf(LevelInfo(id = 18, name = "论外", score = 300_000), LevelInfo(id = 1, name = "一所悬命", score = 1)),
+        )
+
+        assertEquals(
+            listOf(ForumLevel(1, "一所悬命", 1), ForumLevel(18, "论外", 300_000)),
+            repository.levels(FORUM_ID),
+        )
+    }
 
     @Test
     fun `maps a forum's intro with its introduction as plain text`() = runTest {

@@ -77,6 +77,9 @@ data class ForumDetailKey(
 data class ForumRuleDetailKey(val forumId: Long) : Key
 
 @Serializable
+data class ForumLevelsKey(val forumId: Long) : Key
+
+@Serializable
 data class ForumSearchPostKey(val forumName: String, val forumId: Long) : Key
 
 /** User [uid]'s profile, open at [tab]. */

@@ -159,6 +159,9 @@
     <string name="forum_stat_members">Followers</string>
     <string name="forum_stat_threads">Threads</string>
     <string name="forum_stat_signed_today">Checked in today</string>
+    <string name="title_forum_levels">Forum level titles</string>
+    <string name="forum_level_title">Title</string>
+    <string name="forum_level_experience">Experience</string>
     <string name="my_info_service_center">Service center</string>
     <string name="toast_success">Done</string>
     <string name="toast_save_profile_failed">Couldn\'t save: %1$s</string>

@@ -19,6 +19,7 @@ import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.Settings
 import oolong.client.model.ForumDetail
 import oolong.client.navigation.ForumDetailKey
+import oolong.client.navigation.ForumLevelsKey
 import oolong.client.navigation.ForumRuleDetailKey
 import oolong.client.navigation.ForumSearchPostKey
 import oolong.client.navigation.Navigator
@@ -62,6 +63,7 @@ fun ForumRoute(
                 ForumEvent.Search -> forum?.let { navigator.navigate(ForumSearchPostKey(it.name, it.id)) }
                 ForumEvent.OpenDetail -> forum?.let { navigator.navigate(ForumDetailKey(forumId = it.id, ruleTitle = it.ruleTitle)) }
                 ForumEvent.OpenRule -> forum?.let { navigator.navigate(ForumRuleDetailKey(it.id)) }
+                ForumEvent.OpenLevels -> forum?.let { navigator.navigate(ForumLevelsKey(it.id)) }
                 ForumEvent.Share -> shareForum(context, current.forumName)
                 ForumEvent.SendToDesktop -> forum?.let {
                     homeScreen.ensure { coroutineScope.launch { sendToDesktop(context, it) { message -> context.toastShort(message) } } }
