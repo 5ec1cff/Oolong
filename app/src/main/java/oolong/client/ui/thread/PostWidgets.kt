@@ -16,7 +16,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
@@ -32,7 +31,6 @@ import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.util.StringUtil.getShortNumString
-import oolong.client.util.Util.getIconColorByLevel
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.PressFeedback
@@ -104,16 +102,18 @@ fun UserNameText(
     modifier: Modifier = Modifier,
     isLz: Boolean = false,
     bawuType: String? = null,
+    userLevelName: String = "",
     /** Opens how the user stands in the forum, from their level; null where it can't be tapped. */
     onOpenLevel: (() -> Unit)? = null,
 ) {
     val hasBawu = !bawuType.isNullOrBlank()
     val hasLevel = userLevel > 0
-    val text = androidx.compose.runtime.remember(userName, userLevel, bawuType, isLz) {
+    val levelText = if (userLevelName.isBlank()) "$userLevel" else "$userLevel $userLevelName"
+    val text = androidx.compose.runtime.remember(userName, userLevel, userLevelName, bawuType, isLz) {
         buildAnnotatedString {
             append(userName)
             append(" ")
-            if (hasLevel) appendInlineContent("Level", alternateText = "$userLevel")
+            if (hasLevel) appendInlineContent("Level", alternateText = levelText)
             if (hasBawu) {
                 append(" ")
                 appendInlineContent("Bawu", alternateText = bawuType)
@@ -125,16 +125,7 @@ fun UserNameText(
         }
     }
     val hasAnyInline = hasLevel || hasBawu || isLz
-    val levelChip = if (hasLevel) {
-        val levelColor = Color(getIconColorByLevel("$userLevel"))
-        buildChipInlineContent(
-            "18",
-            color = levelColor,
-            backgroundColor = levelColor.copy(alpha = 0.25f),
-            onClickLabel = stringResource(id = R.string.label_open_forum_member),
-            onClick = onOpenLevel,
-        )
-    } else null
+    val levelChip = if (hasLevel) levelBadgeInlineContent(userLevel, userLevelName, onClick = onOpenLevel) else null
     val bawuChip = if (hasBawu) {
         buildChipInlineContent(
             bawuType,

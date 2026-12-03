@@ -55,9 +55,9 @@ class BottomSheetSceneStrategy<T : Any>(private val onBack: () -> Unit) : SceneS
         val entry = entries.last()
         if (BottomSheetKey !in entry.metadata) return null
         return if (entry.metadata[BottomSheetKey] == true) {
-            HalfBottomSheetScene(entry = entry, previousEntries = entries.dropLast(1), onBack = onBack)
+            HalfBottomSheetScene(entry = entry, previousEntries = entries.dropLast(1), onBack = this@BottomSheetSceneStrategy.onBack)
         } else {
-            BottomSheetScene(entry = entry, previousEntries = entries.dropLast(1), onBack = onBack)
+            BottomSheetScene(entry = entry, previousEntries = entries.dropLast(1), onBack = this@BottomSheetSceneStrategy.onBack)
         }
     }
 

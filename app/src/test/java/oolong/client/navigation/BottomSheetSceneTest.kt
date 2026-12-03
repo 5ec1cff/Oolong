@@ -87,7 +87,7 @@ class BottomSheetSceneTest {
         navigator.forPage(thread).navigate(key)
     }
 
-    private fun show(withList: Boolean = false) {
+    private fun show(withList: Boolean = false, halfway: Boolean = false) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ScreenshotFrame {
@@ -96,7 +96,7 @@ class BottomSheetSceneTest {
                 val entries = rememberDecoratedNavEntries(stack.map { navKey ->
                     val page = navKey as Page
                     val sheet = page.key is SubPostsSheetKey
-                    NavEntry<NavKey>(page, contentKey = page.id, metadata = if (sheet) BottomSheetSceneStrategy.bottomSheet() else emptyMap()) {
+                    NavEntry<NavKey>(page, contentKey = page.id, metadata = if (sheet) BottomSheetSceneStrategy.bottomSheet(opensHalfway = halfway) else emptyMap()) {
                         if (sheet) {
                             if (withList) {
                                 val state = rememberLazyListState()
@@ -125,7 +125,7 @@ class BottomSheetSceneTest {
                         }
                     }
                 }, listOf(rememberSaveableStateHolderNavEntryDecorator()))
-                PageDisplay(scenes = rememberPageScenes(entries, strategies), peek = peek) { _, _, _ ->
+                PageDisplay(scenes = rememberPageScenes(entries, strategies), peek = peek, modifier = Modifier.fillMaxSize().testTag("pages")) { _, _, _ ->
                     PageTransition(transform = { PageTransitions.none() }, drive = tween(0), zIndex = 0f)
                 }
             }
@@ -144,6 +144,29 @@ class BottomSheetSceneTest {
             swipe(start = Offset(centerX, 8f), end = Offset(centerX, height - 1f), durationMillis = 200)
         }
         advance(250)
+    }
+
+    @Test
+    fun `a half-opening sheet can expand and close on back`() {
+        show(halfway = true)
+        advance(1_200)
+        val sheet = composeRule.onNodeWithTag("sheet")
+        val halfTop = sheet.fetchSemanticsNode().boundsInRoot.top
+        val viewport = composeRule.onNodeWithTag("pages").fetchSemanticsNode().boundsInRoot
+        val handleHeight = with(composeRule.density) { 13.dp.toPx() }
+        assertTrue(abs(halfTop - (viewport.top + viewport.height * 0.36f + handleHeight)) <= 2f)
+
+        sheet.performTouchInput {
+            swipe(start = Offset(centerX, height * 0.6f), end = Offset(centerX, 8f), durationMillis = 400)
+        }
+        advance(1_200)
+        val expanded = sheet.fetchSemanticsNode()
+        assertTrue(abs(expanded.boundsInRoot.top - (viewport.bottom - expanded.size.height)) <= 2f)
+        assertEquals(first, stack.last().key)
+
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        advance(1_200)
+        assertEquals(listOf(MainKey, thread.key), keys)
     }
 
     @Test
