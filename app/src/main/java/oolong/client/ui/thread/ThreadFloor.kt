@@ -86,7 +86,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
-import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import oolong.client.R
@@ -116,8 +116,6 @@ import oolong.client.ui.designsystem.longPressMenu
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.designsystem.trimToCharacters
-import oolong.client.ui.photoview.LocalPhotoFloors
-import oolong.client.ui.photoview.LocalPhotoViewer
 import oolong.client.ui.settings.block.LocalBlockShortcuts
 import oolong.client.util.StringUtil
 import oolong.client.util.StringUtil.getShortNumString
@@ -533,8 +531,8 @@ private fun TimelineSubPosts(
                             onClick = { onEvent(ThreadEvent.OpenSubPosts(post, subPost.id)) },
                             menuItems = { subPostMenuItems(labels, context, post, subPost, options.hideReply, shortcuts, onEvent) },
                             foldLong = true,
-                            photoViewData = { image -> replyPhotoViewData(context, post, image) },
-                            imageLinks = true,
+                            photoViewData = { image -> replyPhotoViewData(context, post, image, subPost.content.filterIsInstance<PostContent.Image>()) },
+                            imagePreviews = true,
                             trailing = if (collapseOnLast && subPost === subPosts.last()) {
                                 { CollapseLink(onCollapse!!) }
                             } else {
@@ -684,7 +682,7 @@ private fun ClassicSubPosts(
                 ClassicSubPostLine(
                     subPost = subPost,
                     isLz = subPost.author.id == options.threadAuthorId,
-                    photoViewData = { image -> replyPhotoViewData(context, post, image) },
+                    photoViewData = { image -> replyPhotoViewData(context, post, image, subPost.content.filterIsInstance<PostContent.Image>()) },
                     onClick = { onEvent(ThreadEvent.OpenSubPosts(post, subPost.id)) },
                     menuItems = { subPostMenuItems(labels, context, post, subPost, options.hideReply, shortcuts, onEvent) },
                 )
@@ -705,9 +703,9 @@ private fun ClassicSubPosts(
     }
 }
 
-/** A reply in the classic block: who, what and when in one paragraph, cut to a few lines. */
+/** A reply in the classic block: text around a row of pictures, cut to a few lines. */
 @Composable
-private fun ClassicSubPostLine(
+internal fun ClassicSubPostLine(
     subPost: SubPost,
     isLz: Boolean,
     photoViewData: (PostContent.Image) -> PhotoViewData?,
@@ -715,34 +713,24 @@ private fun ClassicSubPostLine(
     menuItems: () -> List<ContextMenuItem>,
 ) {
     val colors = ExtendedTheme.colors
-    val photoViewer = LocalPhotoViewer.current
-    val photoFloors = LocalPhotoFloors.current
-    val text = rememberSubPostText(
-        subPost,
-        isLz,
-        nameColor = colors.textSecondary,
-        onImage = { image ->
-            val data = photoViewData(image)
-            if (data != null) photoViewer?.open(data, floors = photoFloors)
-        },
-    )
     val time = relativeTime(subPost.time)
-    val paragraph = remember(text, time, colors.textSecondary) {
+    val timeText = remember(time, colors.textSecondary) {
         buildAnnotatedString {
-            append(text)
             // The time keeps to one line, wrapping whole when it must
-            withStyle(SpanStyle(color = colors.textSecondary, fontSize = TextStyles.footnote.fontSize)) { append("  " + time.replace(' ', '\u00A0')) }
+            withStyle(SpanStyle(color = colors.textSecondary, fontSize = TextStyles.footnote.fontSize)) { append(time.replace(' ', '\u00A0')) }
         }
     }
     Box(modifier = Modifier.fillMaxWidth().longPressMenu(items = menuItems, onClick = onClick)) {
-        PbContentText(
-            text = paragraph,
-            style = TextStyles.replyDense.copy(color = colors.text),
-            emoticonSize = 0.9f,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = ClassicReplyLines,
-            inlineContent = mapOf("Lz" to lzChip()),
-        )
+        SubPostPreviewBody(subPost, isLz, colors.textSecondary, photoViewData, trailingText = timeText) { paragraph ->
+            PbContentText(
+                text = paragraph,
+                style = TextStyles.replyDense.copy(color = colors.text),
+                emoticonSize = 0.9f,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = ClassicReplyLines,
+                inlineContent = mapOf("Lz" to lzChip()),
+            )
+        }
     }
 }
 
@@ -811,7 +799,7 @@ fun SubPostBranch(
  * shows its likes, and with [foldLong] a long one shows its first lines and a link to the rest; on
  * the replies' own page it shows in full, with [onAgree] a like button. [trailing] ends the line
  * with when, after the likes. Its pictures, opened in the viewer with [photoViewData], follow the
- * text, or with [imageLinks] are links in it.
+ * text. With [imagePreviews], the pictures take one row between the text before and after them.
  */
 @Composable
 fun SubPostLine(
@@ -824,13 +812,11 @@ fun SubPostLine(
     onAgree: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     photoViewData: (PostContent.Image) -> PhotoViewData? = { null },
-    imageLinks: Boolean = false,
+    imagePreviews: Boolean = false,
 ) {
     val colors = ExtendedTheme.colors
-    val photoViewer = LocalPhotoViewer.current
-    val photoFloors = LocalPhotoFloors.current
-    val images = remember(subPost.content, imageLinks) {
-        if (imageLinks) emptyList() else subPost.content.filterIsInstance<PostContent.Image>()
+    val images = remember(subPost.content, imagePreviews) {
+        if (imagePreviews) emptyList() else subPost.content.filterIsInstance<PostContent.Image>()
     }
     Box(modifier = modifier.fillMaxWidth().longPressMenu(items = menuItems, onClick = onClick)) {
         Column(modifier = Modifier.padding(bottom = ReplyGap)) {
@@ -844,20 +830,18 @@ fun SubPostLine(
                     modifier = Modifier.overhanging(center),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                FoldingReplyText(
-                    text = rememberSubPostText(
-                        subPost,
-                        isLz,
-                        nameColor = colors.textSecondary,
-                        onImage = { image: PostContent.Image ->
-                            val data = photoViewData(image)
-                            if (data != null) photoViewer?.open(data, floors = photoFloors)
-                        }.takeIf { imageLinks },
-                    ),
-                    fold = foldLong,
-                    key = subPost.id,
-                    modifier = Modifier.weight(1f),
-                )
+                if (imagePreviews) {
+                    SubPostPreviewBody(subPost, isLz, colors.textSecondary, photoViewData, modifier = Modifier.weight(1f)) { text ->
+                        FoldingReplyText(text = text, fold = foldLong, key = subPost.id)
+                    }
+                } else {
+                    FoldingReplyText(
+                        text = rememberSubPostText(subPost, isLz, nameColor = colors.textSecondary),
+                        fold = foldLong,
+                        key = subPost.id,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             images.forEach { image ->
                 PostImage(
@@ -1145,19 +1129,25 @@ private fun rememberNumeralFamily(): FontFamily {
 /** Loaded once for every floor: loading it took about a millisecond each time a floor came in. */
 private var numeralFamily: FontFamily? = null
 
-/** A reply's picture alone in the viewer: the thread's picture list doesn't have the replies' pictures. */
-internal fun replyPhotoViewData(context: Context, post: Post, image: PostContent.Image) = PhotoViewData(
-    picItems = persistentListOf(
+/** A reply's pictures in the viewer: the thread's picture list doesn't have the replies' pictures. */
+internal fun replyPhotoViewData(
+    context: Context,
+    post: Post,
+    image: PostContent.Image,
+    images: List<PostContent.Image> = listOf(image),
+) = PhotoViewData(
+    picItems = images.mapIndexed { index, item ->
         PicItem(
-            picId = image.id,
-            picIndex = 1,
-            url = ImageUtil.getUrl(context, true, image.originUrl, *image.urls.toTypedArray()),
-            originUrl = image.originUrl,
-            showOriginBtn = image.showOriginButton,
-            originSize = image.originSize,
+            picId = item.id,
+            picIndex = index + 1,
+            url = ImageUtil.getUrl(context, true, item.originUrl, *item.urls.toTypedArray()),
+            originUrl = item.originUrl,
+            showOriginBtn = item.showOriginButton,
+            originSize = item.originSize,
             postId = post.id,
-        ),
-    ),
+        )
+    }.toImmutableList(),
+    index = images.indexOf(image),
 )
 
 /** Where the middle of a reply's first line is, from the top of its characters. */
