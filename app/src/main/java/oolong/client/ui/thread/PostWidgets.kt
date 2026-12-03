@@ -18,14 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import oolong.client.R
 import oolong.client.model.BawuType
 import oolong.client.model.User
+import oolong.client.ui.components.IconText
 import oolong.client.ui.components.buildChipInlineContent
-import oolong.client.ui.components.inlineContentSafe
 import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.theme.ExtendedTheme
@@ -102,15 +104,22 @@ fun UserNameText(
     isLz: Boolean = false,
     bawuType: String? = null,
     userLevelName: String = "",
+    onOpenLevels: (() -> Unit)? = null,
 ) {
     val hasBawu = !bawuType.isNullOrBlank()
     val hasLevel = userLevel > 0
     val levelText = if (userLevelName.isBlank()) "$userLevel" else "$userLevel $userLevelName"
-    val text = androidx.compose.runtime.remember(userName, userLevel, userLevelName, bawuType, isLz) {
+    val text = androidx.compose.runtime.remember(userName, userLevel, userLevelName, bawuType, isLz, onOpenLevels) {
         buildAnnotatedString {
             append(userName)
             append(" ")
-            if (hasLevel) appendInlineContent("Level", alternateText = levelText)
+            if (hasLevel) {
+                if (onOpenLevels != null) {
+                    withLink(LinkAnnotation.Clickable("forumLevels") { onOpenLevels() }) {
+                        appendInlineContent("Level", alternateText = levelText)
+                    }
+                } else appendInlineContent("Level", alternateText = levelText)
+            }
             if (hasBawu) {
                 append(" ")
                 appendInlineContent("Bawu", alternateText = bawuType)
@@ -142,10 +151,10 @@ fun UserNameText(
             }
         }
     }
-    Text(
+    IconText(
         text = text,
         inlineContent = inlineContent,
-        modifier = if (hasAnyInline) modifier.inlineContentSafe() else modifier,
+        modifier = modifier,
     )
 }
 
