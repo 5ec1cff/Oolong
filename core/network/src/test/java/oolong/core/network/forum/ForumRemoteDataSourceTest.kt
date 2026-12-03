@@ -17,6 +17,7 @@ import oolong.core.network.protos.BawuRoleDes
 import oolong.core.network.protos.BawuRoleInfoPub
 import oolong.core.network.protos.BawuTeam
 import oolong.core.network.protos.Error
+import oolong.core.network.protos.LevelInfo
 import oolong.core.network.protos.RecommendForumInfo
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailRequest
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailResponse
@@ -35,6 +36,9 @@ import oolong.core.network.protos.getBawuInfo.GetBawuInfoResponseData
 import oolong.core.network.protos.getForumDetail.GetForumDetailRequest
 import oolong.core.network.protos.getForumDetail.GetForumDetailResponse
 import oolong.core.network.protos.getForumDetail.GetForumDetailResponseData
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoRequest
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoResponse
+import oolong.core.network.protos.getLevelInfo.GetLevelInfoResponseData
 import oolong.core.network.protos.threadList.ThreadListRequest
 import oolong.core.network.protos.threadList.ThreadListResponse
 import oolong.core.network.protos.threadList.ThreadListResponseData
@@ -93,6 +97,25 @@ class ForumRemoteDataSourceTest {
     }
 
     private var lastHeaders: okhttp3.Headers? = null
+
+    @Test
+    fun `loads the forum's titles and experience with its forum id`() = runTest {
+        val data = GetLevelInfoResponseData(
+            level_info = listOf(LevelInfo(id = 1, name = "新兵", score = 1), LevelInfo(id = 18, name = "元帅", score = 300_000)),
+        )
+        enqueue(GetLevelInfoResponse(data_ = data).encode())
+
+        assertEquals(data, dataSource.levelInfo(52))
+        val sent = GetLevelInfoRequest.ADAPTER.decode(sentData("/c/f/forum/getLevelInfo?cmd=301005&format=protobuf")).data_!!
+        assertEquals(52L, sent.forum_id)
+        assertEquals(commonParams.protobuf(TiebaProfile.PROTO), sent.common)
+    }
+
+    @Test
+    fun `level info errors in the second response field reach the caller`() = runTest {
+        enqueue(GetLevelInfoResponse(error = Error(error_code = 1, error_msg = "failed")).encode())
+        assertFailsWith<TiebaServerException> { dataSource.levelInfo(52) }
+    }
 
     @Test
     fun `loads the PC sidebar with its own signature`() = runTest {
