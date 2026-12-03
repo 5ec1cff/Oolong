@@ -2,9 +2,13 @@ syntax = "proto3";
 
 package tieba;
 
+import "SimpleForum.proto";
+
 option java_package = "oolong.core.network.protos";
 
 message BazhuSign {
   string desc = 1;
   string level = 2;
+  // The forums named by desc, with their full names
+  repeated SimpleForum forum_list = 3;
 }
