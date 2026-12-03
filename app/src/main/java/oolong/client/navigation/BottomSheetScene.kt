@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,22 +96,27 @@ private class BottomSheetScene<T : Any>(
     @OptIn(ExperimentalMaterialApi::class)
     override val content: @Composable () -> Unit = {
         val scroll = remember { BottomSheetScroll() }
+        val dismissSheet by rememberUpdatedState(::dismiss)
+        val confirmValueChange: (ModalBottomSheetValue) -> Boolean = remember {
+            { target ->
+                // A released swipe commits here, before its settling animation finishes
+                if (target == ModalBottomSheetValue.Hidden) dismissSheet()
+                true
+            }
+        }
         val state = rememberModalBottomSheetState(
             ModalBottomSheetValue.Hidden,
             animationSpec = Motion.settle(),
             skipHalfExpanded = true,
-            confirmValueChange = { target ->
-                // A released swipe commits here, before its settling animation finishes
-                if (target == ModalBottomSheetValue.Hidden) dismiss()
-                true
-            },
+            confirmValueChange = confirmValueChange,
         )
         LaunchedEffect(state) {
-            state.show()
+            // A covered sheet restores as expanded and does not need another entrance
+            if (state.currentValue == ModalBottomSheetValue.Hidden) state.show()
         }
         // NavDisplay's own handler would pop everything above the page under the sheet
         BackHandler(enabled = !closing, onBack = ::dismiss)
-        LaunchedEffect(state) {
+        LaunchedEffect(state, removed) {
             removed.await()
             state.hide()
             hidden.complete(Unit)
@@ -121,28 +127,28 @@ private class BottomSheetScene<T : Any>(
             .only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding() + SheetTopGap
         CompositionLocalProvider(LocalBottomSheetScroll provides scroll) {
             BoxWithConstraints {
-            val sheetHeight = maxHeight - topGap
-            ModalBottomSheetLayout(
-                sheetContent = {
-                    Column(modifier = Modifier.heightIn(max = sheetHeight).watchSheetGesture(scroll)) {
-                        // The handle says the sheet can be dragged down to close
-                        SheetDragHandle(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(top = 8.dp),
-                            height = 5.dp,
-                            color = ExtendedTheme.colors.text.copy(alpha = 0.18f),
-                        )
-                        entry.Content()
-                    }
-                },
-                sheetState = state,
-                sheetGesturesEnabled = !closing && scroll.enabled,
-                sheetShape = SmoothCornerShape(Radius.xl, bottom = false),
-                sheetBackgroundColor = ExtendedTheme.colors.sheet,
-                scrimColor = ExtendedTheme.colors.scrim,
-                content = {},
-            )
+                val sheetHeight = maxHeight - topGap
+                ModalBottomSheetLayout(
+                    sheetContent = {
+                        Column(modifier = Modifier.heightIn(max = sheetHeight).watchSheetGesture(scroll)) {
+                            // The handle says the sheet can be dragged down to close
+                            SheetDragHandle(
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .padding(top = 8.dp),
+                                height = 5.dp,
+                                color = ExtendedTheme.colors.text.copy(alpha = 0.18f),
+                            )
+                            entry.Content()
+                        }
+                    },
+                    sheetState = state,
+                    sheetGesturesEnabled = !closing && scroll.enabled,
+                    sheetShape = SmoothCornerShape(Radius.xl, bottom = false),
+                    sheetBackgroundColor = ExtendedTheme.colors.sheet,
+                    scrimColor = ExtendedTheme.colors.scrim,
+                    content = {},
+                )
             }
         }
     }

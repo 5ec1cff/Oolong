@@ -92,11 +92,8 @@ class BackStackNavigator(
                     while (backStack.lastIndex > index) backStack.removeAt(backStack.lastIndex)
                 }
             }
-            // A page opened from a sheet takes the sheet's place, so back leads past it
-            while (backStack.size > 1 && backStack.last().key.presentation == Presentation.Sheet) {
-                backStack.removeAt(backStack.lastIndex)
-            }
         }
+        // Keep a sheet below the page it opens, so back returns to its replies and scroll position
         backStack.add(Page(key))
     }
 
