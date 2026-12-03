@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,19 +33,28 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 import oolong.client.R
+import oolong.client.model.ForumSummary
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PicItem
 import oolong.client.model.UserProfile
+import oolong.client.navigation.ForumKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.UserFollowsKey
 import oolong.client.navigation.transition.pageHeroTarget
+import oolong.client.ui.components.IconText
 import oolong.client.ui.components.NetworkImage
 import oolong.client.ui.components.shownIpLocation
 import oolong.client.ui.designsystem.Avatar
@@ -124,7 +134,7 @@ internal fun UserProfileHeader(
             )
         }
         val verified = user.bazhuTitle ?: user.godField?.let { stringResource(id = R.string.text_god_verify, it) }
-        if (verified != null) {
+        if (user.moderatedForums.isNotEmpty() || verified != null) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 Icon(
                     imageVector = Symbols.Verified,
@@ -133,7 +143,11 @@ internal fun UserProfileHeader(
                     tint = pageAccentOrPrimary(),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(text = verified, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pageAccentOrPrimary())
+                if (user.moderatedForums.isNotEmpty()) {
+                    ModeratorForumLinks(user.moderatedForums, Modifier.weight(1f))
+                } else if (verified != null) {
+                    Text(text = verified, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = pageAccentOrPrimary())
+                }
             }
         }
         Spacer(modifier = Modifier.height(SectionGap))
@@ -153,6 +167,30 @@ internal fun UserProfileHeader(
         Spacer(modifier = Modifier.height(10.dp))
         ProfileFacts(user, onCopyId)
     }
+}
+
+/** Each full forum name opens that forum, even when the moderator title wraps. */
+@Composable
+private fun ModeratorForumLinks(forums: ImmutableList<ForumSummary>, modifier: Modifier = Modifier) {
+    val navigator by rememberUpdatedState(LocalNavigator.current)
+    val names = forums.map { stringResource(R.string.title_forum, it.name) }
+    val role = stringResource(R.string.bawu_manager)
+    val color = pageAccentOrPrimary()
+    val text = remember(forums, names, role, color) {
+        buildAnnotatedString {
+            forums.forEachIndexed { index, forum ->
+                if (index > 0) append(" / ")
+                val link = LinkAnnotation.Clickable(
+                    tag = "forum:${forum.id}",
+                    styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline)),
+                ) { navigator.navigate(ForumKey(forum.name)) }
+                withLink(link) { append(names[index]) }
+            }
+            append(" ")
+            append(role)
+        }
+    }
+    IconText(text, modifier = modifier, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
 }
 
 /** The avatar, which opens in the picture viewer, where it can be saved. */

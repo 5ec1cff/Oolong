@@ -68,6 +68,18 @@ class UserRemoteDataSourceTest {
     }
 
     @Test
+    fun `decodes each moderated forum from the captured profile response`() = runTest {
+        val response = javaClass.getResourceAsStream("/user/profile-moderated-forums.pb")!!.use { it.readBytes() }
+        enqueue(response)
+
+        val grade = dataSource.profile(3_891_983_710).user!!.bazhu_grade!!
+
+        assertEquals("千早爱音抗压吧/mygo千早爱...吧吧主", grade.desc)
+        assertEquals(listOf(28_168_335L, 28_169_523L), grade.forum_list.map { it.id })
+        assertEquals(listOf("千早爱音抗压", "mygo千早爱音抗压"), grade.forum_list.map { it.name })
+    }
+
+    @Test
     fun `asks for a page of replies`() = runTest {
         enqueue(UserPostResponse(data_ = UserPostResponseData()).encode())
 
