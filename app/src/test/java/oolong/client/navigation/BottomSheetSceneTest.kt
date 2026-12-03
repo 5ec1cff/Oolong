@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
@@ -31,6 +36,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import kotlinx.coroutines.runBlocking
 import oolong.client.navigation.transition.PageDisplay
 import oolong.client.navigation.transition.PageTransition
 import oolong.client.navigation.transition.PageTransitions
@@ -43,7 +49,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -62,6 +70,7 @@ class BottomSheetSceneTest {
     private val stack = NavBackStack<NavKey>(home, thread)
     private val navigator = BackStackNavigator(stack)
     private val keys get() = stack.map { it.key }
+    private lateinit var listState: LazyListState
 
     private fun back() {
         navigator.navigateUp()
@@ -71,7 +80,7 @@ class BottomSheetSceneTest {
         navigator.forPage(thread).navigate(key)
     }
 
-    private fun show() {
+    private fun show(withList: Boolean = false) {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             ScreenshotFrame {
@@ -82,10 +91,18 @@ class BottomSheetSceneTest {
                     val sheet = page.key is SubPostsSheetKey
                     NavEntry<NavKey>(page, contentKey = page.id, metadata = if (sheet) BottomSheetSceneStrategy.bottomSheet() else emptyMap()) {
                         if (sheet) {
-                            Column(Modifier.fillMaxWidth().height(560.dp).verticalScroll(rememberScrollState()).testTag("sheet")) {
-                                Text(page.key.toString())
-                                Text("Close", Modifier.clickable { navigator.forPage(page).navigateUp() }.padding(16.dp))
-                                repeat(40) { Text("Reply $it", Modifier.padding(8.dp)) }
+                            if (withList) {
+                                val state = rememberLazyListState()
+                                SideEffect { listState = state }
+                                LazyColumn(state = state, modifier = Modifier.fillMaxWidth().height(560.dp).bottomSheetScroll(state).testTag("sheet")) {
+                                    items(50) { Text("Reply $it", Modifier.fillMaxWidth().height(60.dp)) }
+                                }
+                            } else {
+                                Column(Modifier.fillMaxWidth().height(560.dp).verticalScroll(rememberScrollState()).testTag("sheet")) {
+                                    Text(page.key.toString())
+                                    Text("Close", Modifier.clickable { navigator.forPage(page).navigateUp() }.padding(16.dp))
+                                    repeat(40) { Text("Reply $it", Modifier.padding(8.dp)) }
+                                }
                             }
                         } else {
                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -169,6 +186,135 @@ class BottomSheetSceneTest {
             advance(1_200)
             assertEquals(listOf(MainKey, thread.key, first), keys)
         }
+    }
+
+    @Test
+    fun `flinging to either list edge does not move the sheet`() {
+        show(withList = true)
+        advance(1_200)
+        val top = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+        for (towardTop in listOf(true, false)) {
+            composeRule.runOnIdle { runBlocking { listState.scrollToItem(if (towardTop) 12 else 30) } }
+            composeRule.onNodeWithTag("sheet").performTouchInput {
+                val high = Offset(centerX, 20f)
+                val low = Offset(centerX, height - 20f)
+                swipe(start = if (towardTop) high else low, end = if (towardTop) low else high, durationMillis = 120)
+            }
+            assertTrue(if (towardTop) listState.canScrollBackward else listState.canScrollForward)
+            repeat(30) {
+                advance(16)
+                val now = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+                assertTrue(abs(now - top) <= 1f, "Sheet moved by ${now - top} px, towardTop=$towardTop")
+                assertEquals(first, stack.last().key)
+            }
+            assertTrue(if (towardTop) !listState.canScrollBackward else !listState.canScrollForward)
+        }
+    }
+
+    @Test
+    fun `a content drag reaching the top can become a sheet drag but never switch back`() {
+        show(withList = true)
+        advance(1_200)
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(1) } }
+        val before = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot
+        val start = Offset(before.center.x, before.top + 350f)
+        composeRule.onRoot().performTouchInput {
+            down(start)
+            moveTo(start + Offset(0f, 240f), delayMillis = 150)
+        }
+        advance(32)
+        assertTrue(!listState.canScrollBackward)
+        composeRule.onRoot().performTouchInput {
+            moveTo(start + Offset(0f, 420f), delayMillis = 150)
+        }
+        advance(32)
+        val pulled = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(pulled > before.top + 100f, "The sheet only moved slightly after taking over")
+        composeRule.onRoot().performTouchInput {
+            moveTo(start + Offset(0f, 600f), delayMillis = 150)
+        }
+        advance(32)
+        assertTrue(composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top > pulled + 100f)
+        composeRule.onRoot().performTouchInput {
+            moveTo(start - Offset(0f, 300f), delayMillis = 150)
+        }
+        advance(32)
+        assertEquals(before.top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(!listState.canScrollBackward)
+        composeRule.onRoot().performTouchInput { up() }
+        advance(64)
+        assertEquals(first, stack.last().key)
+        assertTrue(!listState.canScrollBackward)
+    }
+
+    @Test
+    fun `a new gesture after flinging to the top scrolls the content`() {
+        show(withList = true)
+        advance(1_200)
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(12) } }
+        composeRule.onNodeWithTag("sheet").performTouchInput {
+            swipe(start = Offset(centerX, 20f), end = Offset(centerX, height - 20f), durationMillis = 120)
+        }
+        advance(160)
+        assertTrue(!listState.canScrollBackward)
+        composeRule.onNodeWithTag("sheet").performTouchInput {
+            swipe(start = Offset(centerX, height - 20f), end = Offset(centerX, 20f), durationMillis = 300)
+        }
+        advance(64)
+        assertEquals(first, stack.last().key)
+        assertTrue(listState.canScrollBackward)
+    }
+
+    @Test
+    fun `dragging the handle does not move the sheet while content is below the top`() {
+        show(withList = true)
+        advance(1_200)
+        composeRule.runOnIdle { runBlocking { listState.scrollToItem(10) } }
+        advance(32)
+        val before = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot
+        composeRule.onRoot().performTouchInput {
+            val handleY = before.top - with(composeRule.density) { 2.dp.toPx() }
+            swipe(start = Offset(before.center.x, handleY), end = Offset(before.center.x, before.bottom - 1f), durationMillis = 200)
+        }
+        advance(250)
+        assertEquals(first, stack.last().key)
+        assertEquals(before.top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    fun `a sheet drag returning to the top never starts scrolling content before release`() {
+        show(withList = true)
+        advance(1_200)
+        val before = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot
+        val start = Offset(before.center.x, before.top + 350f)
+        composeRule.onRoot().performTouchInput {
+            down(start)
+            moveTo(start + Offset(0f, 240f), delayMillis = 100)
+        }
+        advance(32)
+        val pulled = composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(pulled > before.top)
+        composeRule.onRoot().performTouchInput {
+            moveTo(start + Offset(0f, 480f), delayMillis = 100)
+        }
+        advance(32)
+        assertTrue(composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top > pulled + 100f)
+        composeRule.onRoot().performTouchInput {
+            moveTo(start - Offset(0f, 300f), delayMillis = 150)
+        }
+        advance(32)
+        assertEquals(before.top, composeRule.onNodeWithTag("sheet").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(!listState.canScrollBackward, "The same gesture started scrolling content")
+        composeRule.onRoot().performTouchInput { up() }
+        advance(64)
+        assertEquals(first, stack.last().key)
+        assertTrue(!listState.canScrollBackward, "The sheet drag flung the content after release")
+
+        composeRule.onNodeWithTag("sheet").performTouchInput {
+            swipe(start = Offset(centerX, height - 20f), end = Offset(centerX, 20f), durationMillis = 300)
+        }
+        advance(64)
+        assertTrue(listState.canScrollBackward)
     }
 
     private class PageStrategy : SceneStrategy<NavKey> {
