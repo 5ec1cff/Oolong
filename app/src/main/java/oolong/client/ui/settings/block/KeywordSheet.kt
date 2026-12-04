@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.ModalBottomSheetLayout
@@ -39,15 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import oolong.client.R
 import oolong.client.ui.designsystem.Button
+import oolong.client.ui.designsystem.NativeFocusRequester
+import oolong.client.ui.designsystem.NativeTextField
 import oolong.client.ui.designsystem.SecondaryButton
 import oolong.client.ui.designsystem.WordPicker
 import oolong.client.ui.designsystem.rememberWordPickerState
@@ -179,7 +177,7 @@ fun KeywordSheet(text: String, onBlock: (List<String>) -> Unit, onDismiss: () ->
 @Composable
 private fun KeywordInput(value: String, onChange: (String) -> Unit) {
     val colors = ExtendedTheme.colors
-    val focus = remember { FocusRequester() }
+    val focus = remember { NativeFocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(
         modifier = Modifier
@@ -189,13 +187,14 @@ private fun KeywordInput(value: String, onChange: (String) -> Unit) {
             .padding(horizontal = Spacing.sm, vertical = 12.dp),
     ) {
         if (value.isEmpty()) Text(text = stringResource(id = R.string.rule_hint_keyword), style = TextStyles.body, color = colors.textSecondary)
-        BasicTextField(
+        NativeTextField(
             value = value,
             onValueChange = onChange,
             singleLine = true,
             textStyle = TextStyles.body.copy(color = colors.text),
-            cursorBrush = SolidColor(colors.accent),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            cursorColor = colors.accent,
+            modifier = Modifier.fillMaxWidth(),
+            focusRequester = focus,
         )
     }
 }
