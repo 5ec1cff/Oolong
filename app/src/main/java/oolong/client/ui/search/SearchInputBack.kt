@@ -17,8 +17,10 @@ import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import oolong.client.R
 import oolong.client.navigation.LocalIsTopEntry
 import oolong.client.ui.designsystem.LocalContextMenus
+import oolong.client.ui.designsystem.NativeTextFieldPreIme
 
 /** Lets an empty search close before the IME takes back to hide itself. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -46,6 +48,13 @@ internal fun Modifier.exitSearchOnImeBack(enabled: Boolean, onBack: () -> Unit):
         }
     }
     val back = remember(active) { PreImeBackPress() }
+    DisposableEffect(view, active, back) {
+        val handler = NativeTextFieldPreIme { active && back.onKeyEvent(it, exit) }
+        if (active) view.setTag(R.id.native_text_field_pre_ime, handler)
+        onDispose {
+            if (view.getTag(R.id.native_text_field_pre_ime) === handler) view.setTag(R.id.native_text_field_pre_ime, null)
+        }
+    }
     return onPreInterceptKeyBeforeSoftKeyboard { active && back.onKeyEvent(it.nativeKeyEvent, exit) }
 }
 

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -78,6 +76,7 @@ import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.LocalContextMenus
+import oolong.client.ui.designsystem.NativeTextField
 import oolong.client.ui.designsystem.Stepper
 import oolong.client.ui.designsystem.Switch
 import oolong.client.ui.designsystem.rememberDialogState
@@ -483,7 +482,7 @@ private fun LengthInput(length: Int, onChange: (Int) -> Unit) {
             .padding(horizontal = 10.dp),
     ) {
         Box(modifier = Modifier.weight(1f)) {
-            BasicTextField(
+            NativeTextField(
                 value = text,
                 onValueChange = { typed ->
                     val digits = typed.filter(Char::isDigit).take(4)
@@ -493,7 +492,7 @@ private fun LengthInput(length: Int, onChange: (Int) -> Unit) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 textStyle = TextStyles.bodyCompact.copy(color = colors.text, fontFeatureSettings = "tnum"),
-                cursorBrush = SolidColor(colors.accent),
+                cursorColor = colors.accent,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -613,12 +612,12 @@ private fun TextInput(
     val style = TextStyles.bodyCompact.copy(color = colors.text, fontFamily = if (monospace) FontFamily.Monospace else null)
     Box(modifier = modifier.padding(vertical = 7.dp)) {
         if (value.isEmpty()) Text(text = hint, style = style.copy(color = colors.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicTextField(
+        NativeTextField(
             value = value,
             onValueChange = onChange,
             singleLine = true,
             textStyle = style,
-            cursorBrush = SolidColor(colors.accent),
+            cursorColor = colors.accent,
             modifier = Modifier.fillMaxWidth(),
         )
     }

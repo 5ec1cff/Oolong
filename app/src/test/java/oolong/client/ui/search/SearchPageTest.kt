@@ -2,9 +2,12 @@ package oolong.client.ui.search
 
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.ComponentActivity
+import androidx.appcompat.widget.AppCompatEditText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -13,22 +16,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.SoftwareKeyboardController
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.descendants
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.spyk
@@ -39,6 +36,7 @@ import oolong.client.navigation.Navigator
 import oolong.client.testing.LegacyAppRule
 import oolong.client.testing.ScreenshotFrame
 import oolong.client.ui.designsystem.BaseTextField
+import oolong.client.ui.designsystem.NativeFocusRequester
 import oolong.client.ui.forum.searchpost.ForumSearchPostScreen
 import oolong.client.ui.forum.searchpost.ForumSearchPostState
 import org.junit.Rule
@@ -48,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -89,6 +88,9 @@ class SearchPageTest {
         }
     }
 
+    private fun input(): AppCompatEditText = (composeRule.activity.window.decorView as ViewGroup)
+        .descendants.filterIsInstance<AppCompatEditText>().single()
+
     private fun open(keyword: String = "") {
         composeRule.setContent {
             view = LocalView.current
@@ -103,7 +105,7 @@ class SearchPageTest {
     @Test
     fun `a page opened for a keyword goes back without opening the keyboard`() {
         open(keyword = "test")
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.runOnIdle { assertFalse(input().hasFocus()) }
         assertEquals(0, shown)
 
         composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.button_back)).performClick()
@@ -136,15 +138,19 @@ class SearchPageTest {
                 }
             }
         }
-        val field = composeRule.onNode(hasSetTextAction())
-        field.assertIsFocused().performTextInput("test")
-        field.performImeAction()
-        field.assertIsNotFocused()
+        composeRule.waitForIdle()
+        val field = input()
+        composeRule.runOnIdle {
+            assertTrue(field.hasFocus())
+            field.append("test")
+        }
+        composeRule.runOnIdle { field.onEditorAction(EditorInfo.IME_ACTION_SEARCH) }
+        composeRule.runOnIdle { assertFalse(field.hasFocus()) }
         val before = shown
 
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
 
-        field.assertIsFocused()
+        composeRule.runOnIdle { assertTrue(field.hasFocus()) }
         assertTrue(shown > before)
         assertEquals(0, exits)
         composeRule.runOnIdle {
@@ -157,15 +163,19 @@ class SearchPageTest {
     @Test
     fun `returning from results focuses the field and shows the keyboard again`() {
         open()
-        val field = composeRule.onNode(hasSetTextAction())
-        field.assertIsFocused().performTextInput("test")
-        field.performImeAction()
-        field.assertIsNotFocused()
+        composeRule.waitForIdle()
+        val field = input()
+        composeRule.runOnIdle {
+            assertTrue(field.hasFocus())
+            field.append("test")
+        }
+        composeRule.runOnIdle { field.onEditorAction(EditorInfo.IME_ACTION_SEARCH) }
+        composeRule.runOnIdle { assertFalse(field.hasFocus()) }
         val before = shown
 
         composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.button_back)).performClick()
 
-        field.assertIsFocused()
+        composeRule.runOnIdle { assertTrue(field.hasFocus()) }
         assertTrue(shown > before)
         assertEquals(0, exits)
     }
@@ -174,7 +184,7 @@ class SearchPageTest {
     @Config(sdk = [28, 35])
     fun `an empty field exits before back reaches the keyboard`() {
         open()
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        composeRule.runOnIdle { assertTrue(input().hasFocus()) }
 
         composeRule.runOnIdle {
             view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
@@ -188,7 +198,7 @@ class SearchPageTest {
     @Test
     fun `typed text leaves the first keyboard back alone`() {
         open()
-        composeRule.onNode(hasSetTextAction()).performTextInput("test")
+        composeRule.runOnIdle { input().append("test") }
 
         composeRule.runOnIdle {
             view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
@@ -219,12 +229,12 @@ class SearchPageTest {
         var input by mutableStateOf("")
         composeRule.setContent {
             val realView = LocalView.current
-            val focus = remember { FocusRequester() }
+            val focus = remember { NativeFocusRequester() }
             ScreenshotFrame {
                 CompositionLocalProvider(LocalView provides imeView, LocalSoftwareKeyboardController provides keyboard) {
                     Box(modifier = Modifier.exitSearchOnImeBack(input.isEmpty()) { exits++ }) {
                         CompositionLocalProvider(LocalView provides realView) {
-                            BaseTextField(value = input, onValueChange = { input = it }, modifier = Modifier.focusRequester(focus))
+                            BaseTextField(value = input, onValueChange = { input = it }, focusRequester = focus)
                         }
                     }
                 }

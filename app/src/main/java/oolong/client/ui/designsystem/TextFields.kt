@@ -1,9 +1,8 @@
 package oolong.client.ui.designsystem
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.ContentAlpha
@@ -16,15 +15,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.constraintlayout.compose.ConstraintLayout
@@ -40,17 +36,17 @@ fun BaseTextField(
     readOnly: Boolean = false,
     textStyle: TextStyle = LocalTextStyle.current,
     placeholder: @Composable (() -> Unit)? = null,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
     maxLines: Int = Int.MAX_VALUE,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    focusRequester: NativeFocusRequester? = null,
     colors: TextFieldColors = TextFieldDefaults.textFieldColors(),
     decorationBox: @Composable (innerTextField: @Composable () -> Unit) -> Unit =
         { innerTextField ->
             Box(
-                contentAlignment = Alignment.CenterStart
+                contentAlignment = Alignment.CenterStart,
+                propagateMinConstraints = true,
             ) {
                 PlaceholderDecoration(
                     show = value.isEmpty(),
@@ -66,22 +62,24 @@ fun BaseTextField(
     }
     val mergedTextStyle = textStyle.merge(TextStyle(color = textColor))
 
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.background(color = colors.backgroundColor(enabled = enabled).value),
-        enabled = enabled,
-        readOnly = readOnly,
-        textStyle = mergedTextStyle,
-        cursorBrush = SolidColor(colors.cursorColor().value),
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        interactionSource = interactionSource,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        decorationBox = decorationBox
-    )
+    Box(modifier = modifier.background(color = colors.backgroundColor(enabled = enabled).value), propagateMinConstraints = true) {
+        decorationBox {
+            NativeTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
+                readOnly = readOnly,
+                textStyle = mergedTextStyle,
+                cursorColor = colors.cursorColor().value,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                singleLine = singleLine,
+                maxLines = maxLines,
+                focusRequester = focusRequester,
+            )
+        }
+    }
 }
 
 @Composable
@@ -96,12 +94,10 @@ fun CounterTextField(
     readOnly: Boolean = false,
     textStyle: TextStyle = LocalTextStyle.current,
     placeholder: @Composable (() -> Unit)? = null,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = false,
     maxLines: Int = Int.MAX_VALUE,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     colors: CounterTextFieldColors = TextFieldDefaults.counterTextFieldColors(),
 ) {
     val maxLengthRestrictEnable = maxLength < Int.MAX_VALUE
@@ -120,10 +116,8 @@ fun CounterTextField(
         enabled = enabled,
         readOnly = readOnly,
         textStyle = textStyle,
-        visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
-        interactionSource = interactionSource,
         singleLine = singleLine,
         maxLines = maxLines,
         colors = colors,
@@ -174,8 +168,11 @@ fun PlaceholderDecoration(
     placeholder: @Composable (() -> Unit)? = null,
 ) {
     if (placeholder != null && show) {
-        ProvideContentColor(color = placeholderColor) {
-            placeholder()
+        // Keep the hint at its text height while the native field fills the input area.
+        Box(contentAlignment = Alignment.CenterStart) {
+            ProvideContentColor(color = placeholderColor) {
+                placeholder()
+            }
         }
     }
 }
