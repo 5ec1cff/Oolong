@@ -34,8 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -66,6 +64,7 @@ import oolong.client.ui.components.rememberTextLinkActions
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.BaseTextField
 import oolong.client.ui.designsystem.MyLazyColumn
+import oolong.client.ui.designsystem.NativeFocusRequester
 import oolong.client.ui.designsystem.Sizes
 import oolong.client.ui.designsystem.UserHeader
 import oolong.client.ui.designsystem.VerticalDivider
@@ -462,7 +461,7 @@ fun SearchBox(
     placeholder: @Composable () -> Unit = {},
     prependIcon: @Composable () -> Unit = {},
     appendIcon: @Composable () -> Unit = {},
-    focusRequester: FocusRequester = remember { FocusRequester() },
+    focusRequester: NativeFocusRequester = remember { NativeFocusRequester() },
     shape: Shape = RectangleShape,
     color: Color = ExtendedTheme.colors.searchField,
     contentColor: Color = ExtendedTheme.colors.onSearchField,
@@ -487,6 +486,7 @@ fun SearchBox(
             prependIcon()
             BaseTextField(
                 value = keyword,
+                focusRequester = focusRequester,
                 onValueChange = {
                     onKeywordChange(it)
                 },
@@ -503,7 +503,6 @@ fun SearchBox(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(1f)
-                    .focusRequester(focusRequester)
                     .onFocusEvent {
                         isFocused = it.isFocused
                     }

@@ -38,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -74,6 +73,7 @@ import oolong.client.ui.designsystem.GlassTabRow
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.LazyLoadHorizontalPager
 import oolong.client.ui.designsystem.MyBackHandler
+import oolong.client.ui.designsystem.NativeFocusRequester
 import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.TabClickMenu
 import oolong.client.ui.designsystem.TabText
@@ -461,7 +461,7 @@ private fun SearchTopBar(
     onBack: () -> Unit = {},
     requestFocus: Boolean = false,
 ) {
-    val focusRequester = remember { FocusRequester() }
+    val focusRequester = remember { NativeFocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val isTop = LocalIsTopEntry.current
     LaunchedEffect(requestFocus, isTop) {

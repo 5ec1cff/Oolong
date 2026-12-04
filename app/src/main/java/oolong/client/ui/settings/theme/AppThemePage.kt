@@ -34,9 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.Icon
 import androidx.compose.material.LocalContentColor
-import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.Text
-import androidx.compose.material.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -88,6 +86,7 @@ import oolong.client.ui.designsystem.DialogNegativeButton
 import oolong.client.ui.designsystem.DialogPositiveButton
 import oolong.client.ui.designsystem.DialogState
 import oolong.client.ui.designsystem.IconButton
+import oolong.client.ui.designsystem.NativeOutlinedTextField
 import oolong.client.ui.designsystem.Switch
 import oolong.client.ui.designsystem.clickMenu
 import oolong.client.ui.designsystem.maskTo
@@ -659,21 +658,15 @@ private fun CustomColorDialog(customPrimaryColorDialogState: DialogState) {
                                 .clip(CircleShape)
                                 .background(lastValidColor)
                         )
-                        OutlinedTextField(
+                        NativeOutlinedTextField(
                             value = inputHexColor,
                             onValueChange = {
                                 if ("^#([0-9a-fA-F]{0,6})$".toRegex().matches(it)) {
                                     inputHexColor = it
                                 }
                             },
-                            maxLines = 1,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            modifier = Modifier.weight(1f),
-                            colors = TextFieldDefaults.outlinedTextFieldColors(
-                                cursorColor = ExtendedTheme.colors.emphasis,
-                                focusedBorderColor = ExtendedTheme.colors.emphasis,
-                                focusedLabelColor = ExtendedTheme.colors.emphasis
-                            )
+                            modifier = Modifier.weight(1f)
                         )
                         IconButton(
                             onClick = {

@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.MaterialTheme
-import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.Text
-import androidx.compose.material.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -28,17 +26,13 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -47,8 +41,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.first
 import oolong.client.R
+import oolong.client.ui.designsystem.NativeFocusRequester
+import oolong.client.ui.designsystem.NativeOutlinedTextField
 import oolong.client.ui.designsystem.dialogs.AnyPopDialog
 import oolong.client.ui.designsystem.dialogs.AnyPopDialogProperties
 import oolong.client.ui.designsystem.dialogs.DirectionState
@@ -262,8 +257,7 @@ fun PromptDialog(
             DialogNegativeButton(text = cancelText, onClick = onCancel)
         },
     ) {
-        val focusRequester = remember { FocusRequester() }
-        val softwareKeyboardController = LocalSoftwareKeyboardController.current
+        val focusRequester = remember { NativeFocusRequester() }
         Column(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
@@ -276,32 +270,23 @@ fun PromptDialog(
                     content()
                 }
             }
-            OutlinedTextField(
+            NativeOutlinedTextField(
                 value = textVal,
+                focusRequester = focusRequester,
                 onValueChange = {
                     if (onValueChange.invoke(it, textVal)) textVal = it
                 },
-                maxLines = 1,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
-                    onDone = { softwareKeyboardController?.hide() }
+                    onDone = { defaultKeyboardAction(ImeAction.Done) }
                 ),
                 modifier = Modifier
-                    .focusRequester(focusRequester)
-                    .fillMaxWidth(),
-                colors = TextFieldDefaults.outlinedTextFieldColors(
-                    cursorColor = ExtendedTheme.colors.emphasis,
-                    focusedBorderColor = ExtendedTheme.colors.emphasis,
-                    focusedLabelColor = ExtendedTheme.colors.emphasis
-                )
+                    .fillMaxWidth()
             )
             // The keyboard comes up with the dialog: as soon as its window has the focus, which
             // it needs to take the keyboard, rather than after a fixed wait
-            val windowInfo = LocalWindowInfo.current
             LaunchedEffect(focusRequester) {
                 focusRequester.requestFocus()
-                snapshotFlow { windowInfo.isWindowFocused }.first { it }
-                softwareKeyboardController?.show()
             }
         }
     }

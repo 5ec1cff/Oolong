@@ -14,7 +14,6 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -47,8 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
@@ -56,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -95,6 +90,8 @@ import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.IconButton
 import oolong.client.ui.designsystem.LocalPressedByGlass
+import oolong.client.ui.designsystem.NativeFocusRequester
+import oolong.client.ui.designsystem.NativeTextField
 import oolong.client.ui.designsystem.floatingGlass
 import oolong.client.ui.designsystem.mediaChromeColors
 import oolong.client.ui.designsystem.pageScroll
@@ -530,7 +527,7 @@ private fun DrawScope.drawFrame(state: EditorState, thirds: Float) {
 @Composable
 private fun CaptionField(state: EditorState, draft: Edit.Caption, lift: Float) {
     val density = LocalDensity.current
-    val focus = remember { FocusRequester() }
+    val focus = remember { NativeFocusRequester() }
     LaunchedEffect(draft.id) { focus.requestFocus() }
     val center = state.toScreen(state.turnedCenter(draft))
     val px = draft.size * state.scale
@@ -563,23 +560,15 @@ private fun CaptionField(state: EditorState, draft: Edit.Caption, lift: Float) {
             )
             .padding(horizontal = padX, vertical = padY),
     ) {
-        if (draft.style == CaptionStyle.Outline) {
-            Text(
-                text = state.draftText.text,
-                style = style.copy(
-                    color = draft.outlineColor(),
-                    drawStyle = Stroke(width = px * 0.16f, join = StrokeJoin.Round),
-                ),
-            )
-        }
-        BasicTextField(
+        NativeTextField(
             value = state.draftText,
+            focusRequester = focus,
             onValueChange = { state.draftText = it },
             textStyle = style,
-            cursorBrush = SolidColor(draft.textColor()),
+            cursorColor = draft.textColor(),
+            outlineColor = if (draft.style == CaptionStyle.Outline) draft.outlineColor() else Color.Unspecified,
+            outlineWidth = px * 0.16f,
             modifier = Modifier
-                .focusRequester(focus)
-                .width(IntrinsicSize.Min)
                 .widthIn(min = 2.dp),
         )
     }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.DismissDirection
 import androidx.compose.material.DismissValue
@@ -36,7 +35,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -67,6 +65,7 @@ import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.IconButton
 import oolong.client.ui.designsystem.MyLazyColumn
+import oolong.client.ui.designsystem.NativeTextField
 import oolong.client.ui.designsystem.SegmentedControl
 import oolong.client.ui.designsystem.maskTo
 import oolong.client.ui.designsystem.motionItem
@@ -237,12 +236,12 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         Spacer(modifier = Modifier.width(Spacing.xs))
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) Text(text = stringResource(id = R.string.rules_search), style = TextStyles.bodyCompact, color = colors.textSecondary)
-            BasicTextField(
+            NativeTextField(
                 value = query,
                 onValueChange = onChange,
                 singleLine = true,
                 textStyle = TextStyles.bodyCompact.copy(color = colors.text),
-                cursorBrush = SolidColor(colors.accent),
+                cursorColor = colors.accent,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth(),
             )

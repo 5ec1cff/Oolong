@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
@@ -50,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +86,7 @@ import oolong.client.ui.designsystem.Button
 import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
+import oolong.client.ui.designsystem.NativeTextField
 import oolong.client.ui.designsystem.SegmentedControl
 import oolong.client.ui.designsystem.maskTo
 import oolong.client.ui.designsystem.theme.ExtendedTheme
@@ -458,12 +457,12 @@ class WidgetSetupActivity : AppCompatActivity() {
             Spacer(modifier = Modifier.width(Spacing.xs))
             Box(modifier = Modifier.weight(1f)) {
                 if (value.isEmpty()) Text(text = stringResource(R.string.appwidget_setup_search), style = TextStyles.bodyCompact, color = colors.textSecondary)
-                BasicTextField(
+                NativeTextField(
                     value = value,
                     onValueChange = onChange,
                     singleLine = true,
                     textStyle = TextStyles.bodyCompact.copy(color = colors.text),
-                    cursorBrush = SolidColor(colors.accent),
+                    cursorColor = colors.accent,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier.fillMaxWidth(),
                 )

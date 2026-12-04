@@ -54,8 +54,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
@@ -88,6 +86,7 @@ import oolong.client.ui.designsystem.ChromeStyle
 import oolong.client.ui.designsystem.GlassTier
 import oolong.client.ui.designsystem.GlassTopBarRowHeight
 import oolong.client.ui.designsystem.LocalChromeStyle
+import oolong.client.ui.designsystem.NativeFocusRequester
 import oolong.client.ui.designsystem.currentGlassTier
 import oolong.client.ui.designsystem.floatingGlass
 import oolong.client.ui.designsystem.floatingPress
@@ -126,7 +125,7 @@ class MainSearchState(open: Boolean) {
      */
     var buttonBounds by mutableStateOf(Rect.Zero)
 
-    val focusRequester = FocusRequester()
+    val focusRequester = NativeFocusRequester()
 
     /** Opened by the user, so the field takes the focus and brings up the keyboard once it shows. */
     var wantsFocus by mutableStateOf(false)
@@ -397,8 +396,8 @@ fun MainSearchField(
                             .weight(1f)
                             .fillMaxHeight()
                             // Grown from the home page's field, the hint is already there
-                            .graphicsLayer { alpha = if (atTop) 1f else ((state.progress.value - 0.4f) / 0.6f).coerceIn(0f, 1f) }
-                            .focusRequester(state.focusRequester),
+                            .graphicsLayer { alpha = if (atTop) 1f else ((state.progress.value - 0.4f) / 0.6f).coerceIn(0f, 1f) },
+                        focusRequester = state.focusRequester,
                     )
                     // Comes with the first character typed and goes with the last
                     val reduced = LocalReduceMotion.current
