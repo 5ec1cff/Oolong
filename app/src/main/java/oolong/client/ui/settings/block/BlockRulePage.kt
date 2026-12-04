@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -34,13 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -87,6 +83,8 @@ import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.LocalContextMenus
+import oolong.client.ui.designsystem.NativeFocusRequester
+import oolong.client.ui.designsystem.NativeTextField
 import oolong.client.ui.designsystem.Stepper
 import oolong.client.ui.designsystem.Switch
 import oolong.client.ui.designsystem.rememberDialogState
@@ -456,6 +454,7 @@ private fun ValueInput(
     regex: Boolean,
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
+    focusRequester: NativeFocusRequester? = null,
     alternative: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     onChange: (String) -> Unit,
@@ -478,7 +477,7 @@ private fun ValueInput(
             )
         }
         if (regex) Slash()
-        TextInput(value = value, hint = hint, monospace = regex, modifier = Modifier.weight(1f), fieldModifier = fieldModifier, onChange = onChange)
+        TextInput(value = value, hint = hint, monospace = regex, modifier = Modifier.weight(1f), fieldModifier = fieldModifier, focusRequester = focusRequester, onChange = onChange)
         if (regex) Slash()
         trailing?.invoke()
     }
@@ -499,7 +498,7 @@ private fun ValueList(test: FlatCondition.Test, hint: String, regex: Boolean, on
     var toFocus by remember { mutableIntStateOf(-1) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         values.forEachIndexed { index, value ->
-            val requester = remember { FocusRequester() }
+            val requester = remember { NativeFocusRequester() }
             LaunchedEffect(toFocus) {
                 if (toFocus == index) {
                     requester.requestFocus()
@@ -512,10 +511,10 @@ private fun ValueList(test: FlatCondition.Test, hint: String, regex: Boolean, on
                 hint = if (index == 0) hint else "",
                 regex = regex,
                 alternative = index > 0,
+                focusRequester = requester,
                 fieldModifier = Modifier
-                    .focusRequester(requester)
                     .onFocusChanged { state ->
-                        if (state.isFocused) {
+                        if (state.hasFocus) {
                             focused = index
                         } else if (focused == index) {
                             focused = -1
@@ -590,7 +589,7 @@ private fun LengthInput(length: Int, onChange: (Int) -> Unit) {
             .padding(horizontal = 10.dp),
     ) {
         Box(modifier = Modifier.weight(1f)) {
-            BasicTextField(
+            NativeTextField(
                 value = text,
                 onValueChange = { typed ->
                     val digits = typed.filter(Char::isDigit).take(4)
@@ -600,7 +599,7 @@ private fun LengthInput(length: Int, onChange: (Int) -> Unit) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 textStyle = TextStyles.bodyCompact.copy(color = colors.text, fontFeatureSettings = "tnum"),
-                cursorBrush = SolidColor(colors.accent),
+                cursorColor = colors.accent,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -715,18 +714,20 @@ private fun TextInput(
     modifier: Modifier = Modifier,
     monospace: Boolean = false,
     fieldModifier: Modifier = Modifier,
+    focusRequester: NativeFocusRequester? = null,
     onChange: (String) -> Unit,
 ) {
     val colors = ExtendedTheme.colors
     val style = TextStyles.bodyCompact.copy(color = colors.text, fontFamily = if (monospace) FontFamily.Monospace else null)
     Box(modifier = modifier.padding(vertical = 7.dp)) {
         if (value.isEmpty()) Text(text = hint, style = style.copy(color = colors.textSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        BasicTextField(
+        NativeTextField(
             value = value,
             onValueChange = onChange,
             singleLine = true,
             textStyle = style,
-            cursorBrush = SolidColor(colors.accent),
+            cursorColor = colors.accent,
+            focusRequester = focusRequester,
             modifier = fieldModifier.fillMaxWidth(),
         )
     }
