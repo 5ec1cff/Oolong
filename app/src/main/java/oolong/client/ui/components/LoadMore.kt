@@ -29,8 +29,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import oolong.client.R
 import oolong.client.arch.LoadStatus
 import oolong.client.data.error.isNetworkError
@@ -157,15 +156,27 @@ private fun EndText(pullToLoadLatest: Boolean) {
  * Loads the next page while [enabled] and less than [PreloadScreens] of the list is left below the
  * screen, so it is usually there before it is reached. A load that failed is not repeated here: it
  * leaves its error in the end row, whose retry button loads again.
+ *
+ * [prefetchItems] also loads when that many items remain below the visible ones. This gives fast
+ * scrolling more time to load, without depending on the height of pictures or long posts.
  */
 @Composable
-fun LoadMoreEffect(state: LazyListState, enabled: Boolean, onLoadMore: () -> Unit) {
+fun LoadMoreEffect(state: LazyListState, enabled: Boolean, onLoadMore: () -> Unit, prefetchItems: Int = 0) {
     val curEnabled by rememberUpdatedState(enabled)
     val curOnLoadMore by rememberUpdatedState(onLoadMore)
+    val curPrefetchItems by rememberUpdatedState(prefetchItems)
     LaunchedEffect(state) {
-        snapshotFlow { curEnabled && state.layoutInfo.totalItemsCount > 0 && state.distanceToEnd() < state.layoutInfo.viewportSize.height * PreloadScreens }
-            .distinctUntilChanged()
-            .filter { it }
+        snapshotFlow {
+            val info = state.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            val nearEnd = last != null && (
+                (curPrefetchItems > 0 && info.totalItemsCount - 1 - last.index <= curPrefetchItems) ||
+                    state.distanceToEnd() < info.viewportSize.height * PreloadScreens
+                )
+            // Recheck after a page arrives even if Loading and Idle fell in the same frame.
+            info.totalItemsCount.takeIf { curEnabled && it > 0 && nearEnd }
+        }
+            .filterNotNull()
             .collect { curOnLoadMore() }
     }
 }

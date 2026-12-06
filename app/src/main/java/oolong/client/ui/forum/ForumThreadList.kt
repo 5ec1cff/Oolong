@@ -118,7 +118,7 @@ internal fun ForumThreadList(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        LoadMoreEffect(listState, enabled = list.hasMore && list.append == LoadStatus.Idle, onLoadMore = { onEvent(ForumEvent.LoadMore) })
+        LoadMoreEffect(listState, enabled = list.hasMore && list.append == LoadStatus.Idle, onLoadMore = { onEvent(ForumEvent.LoadMore) }, prefetchItems = 30)
         MyLazyColumn(
             state = listState,
             horizontalAlignment = Alignment.CenterHorizontally,
