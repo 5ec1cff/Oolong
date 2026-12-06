@@ -201,7 +201,7 @@ private fun ThreadPosts(
 
     // Until the first page of replies is in, the end of the list says how that load is going
     val firstLoad = posts.items.isEmpty() && (loadingFirstTime || error != null)
-    LoadMoreEffect(listState, enabled = posts.hasMore && posts.append == LoadStatus.Idle, onLoadMore = { onEvent(ThreadEvent.LoadMore) })
+    LoadMoreEffect(listState, enabled = posts.hasMore && posts.append == LoadStatus.Idle, onLoadMore = { onEvent(ThreadEvent.LoadMore) }, prefetchItems = 30)
     PullRefresh(
         refreshing = pullRefreshing,
         onRefresh = { onEvent(if (newestFirst) ThreadEvent.LoadPrevious else ThreadEvent.Refresh) },
