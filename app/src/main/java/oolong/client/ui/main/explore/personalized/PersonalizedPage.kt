@@ -51,7 +51,9 @@ import oolong.client.model.ThreadSummary
 import oolong.client.ui.components.BlockableContent
 import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.components.FeedCard
+import oolong.client.ui.components.ListInLayout
 import oolong.client.ui.components.LoadMoreEffect
+import oolong.client.ui.components.listInLayout
 import oolong.client.ui.components.loadMoreFooter
 import oolong.client.ui.designsystem.Container
 import oolong.client.ui.designsystem.EndPull
@@ -129,10 +131,15 @@ fun PersonalizedScreen(
         // Kept with the list, not past it: a list state left behind by its list still holds the
         // items it prefetched, and scrolling it then reaches for a layout that is gone
         val lazyListState = rememberLazyListState()
+        val listInLayout = remember { ListInLayout() }
+        // Read here, so that the list coming back into the layout composes this again, and read
+        // again in the effect, which runs after the changes that may have just taken the list out
+        listInLayout.value
         // The new threads arrive in front of the one in view, which the list would otherwise keep
-        // in place; they come into view in the frame they arrive instead
+        // in place; they come into view in the frame they arrive instead, or once the list is
+        // back in the layout: the page can be set aside under another while a refresh lands
         SideEffect {
-            if (lastRefresh != null && !lastRefresh.failed && lastRefresh.id != scrolledFor) {
+            if (listInLayout.value && lastRefresh != null && !lastRefresh.failed && lastRefresh.id != scrolledFor) {
                 scrolledFor = lastRefresh.id
                 lazyListState.requestScrollToItem(0)
             }
@@ -149,6 +156,7 @@ fun PersonalizedScreen(
         ) {
             FeedList(
                 state = lazyListState,
+                inLayout = listInLayout,
                 contentPadding = contentPadding,
                 items = list.items,
                 seenFrom = state.seenFrom,
@@ -167,6 +175,7 @@ fun PersonalizedScreen(
 @Composable
 private fun FeedList(
     state: LazyListState,
+    inLayout: ListInLayout,
     contentPadding: PaddingValues,
     items: ImmutableList<RecommendedItem>,
     seenFrom: Long?,
@@ -187,7 +196,7 @@ private fun FeedList(
         state = state,
         contentPadding = contentPadding,
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().listInLayout(inLayout),
     ) {
         if (seenIndex > 0) {
             feedItems(items.subList(0, seenIndex), disliked, undoable, events, peeker, onDislike, onUndoDislike)
