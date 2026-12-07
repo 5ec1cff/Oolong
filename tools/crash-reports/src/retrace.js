@@ -62,7 +62,14 @@ export async function retrace(text, lookup) {
             thrown = null;
             continue;
         }
+        // An exception starts its line unless it is a cause or a suppressed one: an indented
+        // "pid: 123", as an ANR's event log has, is a field whose name may be an obfuscated class
         const header = HEADER.exec(line);
+        if (header && header[1] && !header[2]) {
+            thrown = null;
+            out.push(line);
+            continue;
+        }
         // A name without a package is taken for an exception only when the mapping has it
         const record = header && (await get(header[3]));
         if (header && (record || header[3].includes("."))) {

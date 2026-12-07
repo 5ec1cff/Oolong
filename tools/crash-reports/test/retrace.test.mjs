@@ -102,3 +102,13 @@ test("names the classes a note after the trace lists, without taking them for ex
     const wanted = await wantedKeys(note);
     assert.ok(wanted.includes("a.b") && wanted.includes("z.y"));
 });
+
+test("leaves an ANR's indented fields alone, though their names are obfuscated classes", async () => {
+    const lookup = (name) => (name === "pid" ? { n: "oolong.client.Foo", m: Object.create(null) } : null);
+    const log = "events <\n  anr <\n    pid: 26899\n    process: \"\"\n  >\n>\n\tSuppressed: pid: x\n\t\tat c.d(SourceFile:1)";
+    const { text, exceptions } = await retrace(log, lookup);
+    assert.match(text, /^ {4}pid: 26899$/m);
+    assert.match(text, /^\tSuppressed: oolong\.client\.Foo: x$/m);
+    assert.deepEqual(exceptions.map((e) => e.exception), ["oolong.client.Foo"]);
+    assert.ok(!(await wantedKeys("    pid: 26899")).includes("pid"));
+});
