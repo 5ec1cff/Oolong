@@ -48,7 +48,7 @@ object CrashLogs {
     /** Keeps [error], thrown on [thread] and not caught, as a crash at [time]. */
     internal fun record(context: Context, thread: Thread, error: Throwable, time: Long = System.currentTimeMillis()) {
         val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
-        write(context, Kind.Crash, time, "Thread: ${thread.name}", trace + StuckLayout.describe(error).orEmpty())
+        write(context, Kind.Crash, time, "Thread: ${thread.name}", trace + StuckLayout.describe(error)?.let { it + MeasureFailures.describe().orEmpty() }.orEmpty())
     }
 
     /** Takes in how the process last ended, when that was a freeze or a native crash. */
