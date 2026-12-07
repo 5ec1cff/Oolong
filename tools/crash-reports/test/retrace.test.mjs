@@ -112,3 +112,24 @@ test("leaves an ANR's indented fields alone, though their names are obfuscated c
     assert.deepEqual(exceptions.map((e) => e.exception), ["oolong.client.Foo"]);
     assert.ok(!(await wantedKeys("    pid: 26899")).includes("pid"));
 });
+
+test("retraces the measure failures noted after a crash, keeping them out of the crash's exceptions", async () => {
+    const lookup = (name) => ({ a: { n: "oolong.client.Foo", m: Object.create(null) }, b: { n: "oolong.client.Bar", m: Object.create(null) } })[name] ?? null;
+    const crash = [
+        "java.lang.IllegalStateException: layout state is not idle before measure starts",
+        "\tat c.d(SourceFile:1)",
+        "Layout nodes not idle: 1",
+        "  depth 3: LookaheadMeasuring (1)",
+        "Measure failures before this: 1",
+        "  12 ms before:",
+        "    b: boom",
+        "    \tat a.e(SourceFile:2)",
+        "    Caused by: java.lang.Error",
+        "    \tat a.f(SourceFile:3)",
+    ].join("\n");
+    const { text, exceptions } = await retrace(crash, lookup);
+    assert.match(text, /^ {4}oolong\.client\.Bar: boom$/m);
+    assert.match(text, /^ {4}\tat oolong\.client\.Foo\.e\(/m);
+    assert.deepEqual(exceptions.map((e) => e.exception), ["java.lang.IllegalStateException"]);
+    assert.equal(exceptions[0].frames.length, 1);
+});
