@@ -32,17 +32,22 @@ internal object MeasureFailures {
     }
 
     /**
-     * The failures kept, newest first, as a note after a crash's trace: a `Measure failures
-     * before this:` line, then each one's age and trace, indented. Null when none were kept.
+     * The failures kept, newest first, then the exceptions Compose [logged], as a note after a
+     * crash's trace: a `Measure failures before this:` line, then each one's age or log time and
+     * its trace, indented. Null when there are none.
      */
-    fun describe(now: Long = SystemClock.uptimeMillis()): String? = synchronized(this) {
-        if (failures.isEmpty()) return null
+    fun describe(logged: List<ComposeLog.Entry> = emptyList(), now: Long = SystemClock.uptimeMillis()): String? = synchronized(this) {
+        if (failures.isEmpty() && logged.isEmpty()) return null
         buildString {
-            appendLine("$NoteStart ${failures.size}")
+            appendLine("$NoteStart ${failures.size + logged.size}")
             failures.asReversed().forEach { failure ->
                 appendLine("  ${now - failure.time} ms before:")
                 val trace = StringWriter().also { failure.error.printStackTrace(PrintWriter(it)) }.toString()
                 trace.lines().take(MaxLines).filter { it.isNotEmpty() }.forEach { appendLine("    $it") }
+            }
+            logged.asReversed().forEach { entry ->
+                appendLine("  logged by Compose at ${entry.time}:")
+                entry.lines.take(MaxLines).filter { it.isNotEmpty() }.forEach { appendLine("    $it") }
             }
         }
     }

@@ -58,4 +58,15 @@ class MeasureFailuresTest {
     fun `says nothing when nothing was kept`() {
         assertNull(MeasureFailures.describe())
     }
+
+    @Test
+    fun `follows the failures with what Compose logged`() {
+        MeasureFailures.record(RuntimeException("measured"))
+        val logged = ComposeLog.Entry("12-07 15:04:05.123", listOf("Error was captured in composition.", "java.lang.Error: composed", "\tat a.b(SourceFile:1)"))
+        val lines = MeasureFailures.describe(listOf(logged))!!.lines()
+        assertEquals("${MeasureFailures.NoteStart} 2", lines[0])
+        val at = lines.indexOf("  logged by Compose at 12-07 15:04:05.123:")
+        assertTrue(at > 1, lines.joinToString("\n"))
+        assertEquals(listOf("    Error was captured in composition.", "    java.lang.Error: composed", "    \tat a.b(SourceFile:1)"), lines.subList(at + 1, at + 4))
+    }
 }
