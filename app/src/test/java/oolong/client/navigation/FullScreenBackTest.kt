@@ -40,7 +40,6 @@ import oolong.client.arch.LoadState
 import oolong.client.model.ForumTab
 import oolong.client.navigation.transition.FramedSinglePaneSceneStrategy
 import oolong.client.navigation.transition.FullScreenBackAction
-import oolong.client.navigation.transition.FullScreenBackPagerAction
 import oolong.client.navigation.transition.FullScreenBackState
 import oolong.client.navigation.transition.LocalFullScreenBack
 import oolong.client.navigation.transition.LocalPageOrigins
@@ -147,7 +146,7 @@ class FullScreenBackTest {
                                         )
                                         "pager" -> {
                                             pager = rememberPagerState(initialPage = tab) { 3 }
-                                            FullScreenBackPagerAction(pager) { stack.removeAt(stack.lastIndex) }
+                                            FullScreenBackAction { stack.removeAt(stack.lastIndex) }
                                             Column(Modifier.fillMaxSize()) {
                                                 Text("资料头部", Modifier.height(100.dp))
                                                 HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
@@ -348,6 +347,22 @@ class FullScreenBackTest {
     }
 
     @Test
+    fun `the forum banner returns even when another tab is selected`() {
+        show(page = "forum-other")
+        drag(y = 400f)
+        composeRule.runOnIdle { assertEquals(1, stack.size) }
+    }
+
+    @Test
+    fun `a forum banner drag can return after a short drag in tab content`() {
+        show(page = "forum-other")
+        drag(y = 1_500f, finish = false)
+        composeRule.runOnIdle { assertEquals(2, stack.size) }
+        drag(y = 400f)
+        composeRule.runOnIdle { assertEquals(1, stack.size) }
+    }
+
+    @Test
     fun `history tabs switch before allowing full screen back from the first tab`() {
         show(page = "history")
         composeRule.onRoot().performTouchInput {
@@ -447,13 +462,10 @@ class FullScreenBackTest {
     }
 
     @Test
-    fun `dragging the profile header does not return from another tab`() {
+    fun `dragging a fixed header returns even from another tab`() {
         show(page = "pager", tab = 1)
         drag(y = 100f)
-        composeRule.runOnIdle {
-            assertEquals(2, stack.size)
-            assertFalse(swipe.holding)
-        }
+        composeRule.runOnIdle { assertEquals(1, stack.size) }
     }
 
     @Test

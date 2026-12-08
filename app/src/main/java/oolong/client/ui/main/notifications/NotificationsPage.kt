@@ -19,7 +19,7 @@ import oolong.client.model.NotificationType
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
-import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.designsystem.BackNavigationIcon
 import oolong.client.ui.designsystem.GlassScaffold
@@ -46,7 +46,7 @@ fun NotificationsPage(
     val pagerState = rememberPagerState(
         initialPage = initialTab,
     ) { pages.size }
-    FullScreenBackPagerAction(pagerState, onBack = navigator::navigateUp)
+    FullScreenBackAction(onBack = navigator::navigateUp)
     ProvideNavigator(navigator = navigator) {
         GlassScaffold(
             backgroundColor = Color.Transparent,

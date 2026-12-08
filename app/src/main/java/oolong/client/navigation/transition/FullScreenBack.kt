@@ -82,6 +82,7 @@ class FullScreenBackState {
     internal var canLeave: () -> Boolean = { true }
     internal var candidatePointer: PointerId? = null
     internal var yieldedPointer: PointerId? = null
+    internal var blockedPointer: PointerId? = null
 
     internal fun start(key: Any, root: Boolean, width: Float): Boolean {
         if (width <= 0f || holding || !canLeave() || (root && !prepareRoot())) return false
@@ -143,12 +144,6 @@ fun FullScreenBackActivity(activity: Activity, onBack: () -> Unit, content: @Com
             SwipeBackPage(state, key = activity, enabled = true, root = true, onBack = onBack, content = content)
         }
     }
-}
-
-/** A tab gesture returns only when it starts at the first tab, with no tab change in progress. */
-@Composable
-fun FullScreenBackPagerAction(pagerState: PagerState, enabled: Boolean = true, onBack: () -> Unit) {
-    FullScreenBackAction(enabled = enabled && !pagerState.canScrollBackward && !pagerState.isScrollInProgress, onBack = onBack)
 }
 
 @Composable
@@ -243,7 +238,7 @@ internal fun SwipeBackPage(
                             // Initial and Main can deliver the same down event. A clickable consumes
                             // down to show a press, which does not mean it owns a horizontal drag.
                             if (!change.previousPressed && change.pressed) continue
-                            if (event.changes.size != 1) break
+                            if (event.changes.size != 1 || state.blockedPointer == down.id) break
                             val position = coordinates?.localToRoot(change.position) ?: change.position
                             val delta = position - start
                             if (!owned) {
@@ -270,6 +265,7 @@ internal fun SwipeBackPage(
                     } finally {
                         state.candidatePointer = null
                         state.yieldedPointer = null
+                        state.blockedPointer = null
                         dragging = false
                         if (owned) settle(false)
                     }
@@ -288,8 +284,12 @@ fun Modifier.swipeBackAtPagerStart(enabled: () -> Boolean): Modifier {
     return pointerInput(state) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            // Keep this decision for the whole gesture, including a drag from another tab to 0.
-            if (!currentEnabled()) return@awaitEachGesture
+            if (state.candidatePointer != down.id) return@awaitEachGesture
+            // Only this region blocks page back. Keep that choice even if the drag reaches tab 0.
+            if (!currentEnabled()) {
+                state.blockedPointer = down.id
+                return@awaitEachGesture
+            }
             while (true) {
                 // Children get first choice before the pager sees this event.
                 val event = awaitPointerEvent(PointerEventPass.Main)
