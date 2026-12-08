@@ -55,6 +55,8 @@ import oolong.client.navigation.ForumKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ThreadKey
+import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.designsystem.ActionItem
 import oolong.client.ui.designsystem.BackNavigationIcon
 import oolong.client.ui.designsystem.ConfirmDialog
@@ -141,6 +143,7 @@ fun HistoryScreen(
     onTurnOnHistory: () -> Unit = {},
 ) {
     val pagerState = rememberPagerState { HistoryTab.entries.size }
+    FullScreenBackPagerAction(pagerState, onBack = onBack)
     val coroutineScope = rememberCoroutineScope()
     val selected = state.selected
     val tab = HistoryTab.entries[pagerState.currentPage]
@@ -274,7 +277,7 @@ fun HistoryScreen(
             userScrollEnabled = selected == null,
         ) { page ->
             // Pages off screen keep a keyboard's focus out, or Tab would turn the pager to them
-            Box(modifier = Modifier.pagerPageFocus(showing = page == pagerState.currentPage), propagateMinConstraints = true) {
+            Box(modifier = Modifier.pagerPageFocus(showing = page == pagerState.currentPage).swipeBackAtPagerStart(pagerState), propagateMinConstraints = true) {
                 when (HistoryTab.entries[page]) {
                     HistoryTab.Threads -> HistoryListContent(
                         list = state.threads,

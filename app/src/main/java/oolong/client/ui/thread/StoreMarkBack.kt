@@ -26,6 +26,7 @@ import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.StoreMarkUpdateMode
 import oolong.client.data.settings.rememberSettings
 import oolong.client.model.Post
+import oolong.client.navigation.transition.LocalFullScreenBack
 import oolong.client.ui.designsystem.CheckboxRowInset
 import oolong.client.ui.designsystem.Dialog
 import oolong.client.ui.designsystem.DialogNegativeButton
@@ -47,6 +48,8 @@ internal fun rememberStoreMarkBack(
     val dialog = rememberDialogState()
     var offered by remember { mutableStateOf<Post?>(null) }
     var rememberChoice by remember { mutableStateOf(false) }
+    var answered by remember { mutableStateOf(false) }
+    val swipe = LocalFullScreenBack.current
     val back: () -> Unit = {
         val post = if (enabled) update() else null
         if (post == null) onBack() else when (StoreMarkUpdateMode.of(settings[SettingKeys.AutoUpdateStore])) {
@@ -54,6 +57,7 @@ internal fun rememberStoreMarkBack(
             StoreMarkUpdateMode.Never -> onBack()
             StoreMarkUpdateMode.Ask -> {
                 offered = post
+                answered = false
                 rememberChoice = false
                 dialog.show()
             }
@@ -62,6 +66,7 @@ internal fun rememberStoreMarkBack(
     // Other threads keep navigation's own back gesture, which peeks at the page below
     MyBackHandler(enabled = enabled, onBack = back)
     fun answer(confirmed: Boolean) {
+        answered = true
         if (rememberChoice) {
             settings[SettingKeys.AutoUpdateStore] = if (confirmed) StoreMarkUpdateMode.Auto.name else StoreMarkUpdateMode.Never.name
         }
@@ -69,6 +74,7 @@ internal fun rememberStoreMarkBack(
     }
     Dialog(
         dialogState = dialog,
+        onDismiss = { if (!answered && swipe?.hidden == true) onBack() },
         buttons = {
             DialogPositiveButton(text = stringResource(R.string.button_sure_default), onClick = { answer(true) })
             DialogNegativeButton(text = stringResource(R.string.button_cancel), onClick = { answer(false) })

@@ -45,8 +45,10 @@ import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.UserProfileKey
+import oolong.client.navigation.transition.FullScreenBackPagerAction
 import oolong.client.navigation.transition.openedWithHero
 import oolong.client.navigation.transition.pageHeroTarget
+import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.BackNavigationIcon
@@ -344,6 +346,7 @@ private fun UserProfileContentNormal(
     val context = LocalContext.current
     val pages = rememberProfilePages(isSelf, listContent)
     val pagerState = rememberPagerState(initialPage = pages.indexOfFirst { it.tab == openAt }.coerceAtLeast(0)) { pages.size }
+    FullScreenBackPagerAction(pagerState, onBack = onBack)
     val pageScroll = rememberPageScrollState()
     val header = rememberSharedHeaderState(pageScroll)
     // Once the header has gone, the bar's row follows the scroll away and back; the tabs stay
@@ -417,7 +420,7 @@ private fun UserProfileContentNormal(
                     },
                 ) { page ->
                     val target = pages.getOrNull(page) ?: return@SharedHeaderPager
-                    target.content(target.tab, false)
+                    Box(Modifier.fillMaxSize().swipeBackAtPagerStart(pagerState)) { target.content(target.tab, false) }
                 }
             }
         }
@@ -468,6 +471,7 @@ private fun UserProfileContentExpanded(
                 ) {
                     val pages = rememberProfilePages(isSelf, listContent)
                     val pagerState = rememberPagerState(initialPage = pages.indexOfFirst { it.tab == openAt }.coerceAtLeast(0)) { pages.size }
+                    FullScreenBackPagerAction(pagerState, onBack = onBack)
 
                     UserProfileHeader(
                         user = user,
@@ -499,7 +503,7 @@ private fun UserProfileContentExpanded(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 val target = pages.getOrNull(it) ?: return@LazyLoadHorizontalPager
-                                target.content(target.tab, true)
+                                Box(Modifier.fillMaxSize().swipeBackAtPagerStart(pagerState)) { target.content(target.tab, true) }
                             }
                         }
                     }

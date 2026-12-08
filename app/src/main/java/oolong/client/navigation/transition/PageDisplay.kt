@@ -4,12 +4,18 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.TargetBasedAnimation
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +34,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.rememberLifecycleOwner
@@ -70,12 +80,19 @@ fun <T : Any> PageDisplay(
     peek: PagePeek?,
     modifier: Modifier = Modifier,
     onShown: (List<Scene<T>>) -> Unit = {},
+    swipeEnabled: Boolean = false,
+    onSwipeBack: () -> Unit = {},
     transitionFor: (from: Scene<T>, to: Scene<T>, peek: Boolean) -> PageTransition,
 ) {
+    val swipe = LocalFullScreenBack.current
     val current = scenes.currentScene
     val under = scenes.previousScenes.lastOrNull()
-    val peeking = peek != null && peek.holding && !peek.committed && peek.topKey == current.key && under != null
+    val swiping = swipe?.topKey == current.key && swipe.holding && !swipe.cancelled && under != null
+    val peeking = swiping || (peek != null && peek.holding && !peek.committed && peek.topKey == current.key && under != null)
     val wanted = SceneKey(if (peeking) under!! else current)
+    LaunchedEffect(current.key) {
+        if (swipe?.holding == true && swipe.topKey != current.key && !swipe.hidden) swipe.reset()
+    }
 
     // The latest scene for each key, kept while a transition still shows it. The one underneath
     // is kept too, for a peek, unless it shares the key of the current one, as the panes side by
@@ -110,7 +127,7 @@ fun <T : Any> PageDisplay(
         }
     }
     // Keyed on the peek too: letting go of one wants the same scene, now to be gone through
-    LaunchedEffect(wanted, peeking) {
+    LaunchedEffect(wanted, peeking, swipe?.cancelled) {
         val from = state.currentState
         val to = state.targetState
         // After a transition that played by itself, pick up from where it got to
@@ -118,7 +135,15 @@ fun <T : Any> PageDisplay(
             fraction.value = state.fraction
             fraction.played = false
         }
-        when (wanted) {
+        if (swipe?.cancelled == true && swipe.topKey == current.key) {
+            state.snapTo(wanted)
+            // Keep shared elements disabled while the settled scene takes its place.
+            withFrameNanos { }
+            swipe.reset()
+        } else if (swipe?.hidden == true && swipe.topKey != current.key) {
+            state.snapTo(wanted)
+            swipe.reset()
+        } else when (wanted) {
             // Going on, or settled with the scene recalculated
             to -> {
                 segment.turningRound = false
@@ -155,7 +180,9 @@ fun <T : Any> PageDisplay(
                 }
                 val fromScene = known[landing]
                 val toScene = known.getValue(wanted)
-                val next = fromScene?.let { transitionFor(it, toScene, peeking) }
+                val next = if (swiping) {
+                    PageTransition({ EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished }, tween(0), -1f)
+                } else fromScene?.let { transitionFor(it, toScene, peeking) }
                 segment.transform = next?.transform
                 segment.drive = next?.drive ?: segment.drive
                 // A page coming in goes over every page still showing, and one coming back under them
@@ -230,7 +257,14 @@ fun <T : Any> PageDisplay(
 
     var contentScope: AnimatedContentScope? = null
     transition.AnimatedContent(
-        modifier = modifier,
+        modifier = modifier.pointerInput(swipe) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (swipe?.settling == true || swipe?.hidden == true) event.changes.forEach { it.consume() }
+                }
+            }
+        },
         transitionSpec = {
             val transform = segment.transform?.invoke(this) ?: PageTransitions.none()
             ContentTransform(
@@ -253,10 +287,25 @@ fun <T : Any> PageDisplay(
             LocalLifecycleOwner provides owner,
             LocalNavAnimatedContentScope provides this,
             LocalEntriesShownElsewhere provides (elsewhere[sceneKey] ?: emptySet()),
-            LocalPageCover provides cover,
+            LocalPageCover provides { if (swipe?.holding == true) 0f else cover() },
         ) {
             // A returning overlay can still be the page transition's target for one frame
-            if (scene !is OverlayScene<T> || overlays.none { it.key == scene.key }) sceneContent(scene)
+            if (scene !is OverlayScene<T> || overlays.none { it.key == scene.key }) {
+                SwipeBackPage(
+                    state = swipe,
+                    key = scene.key,
+                    enabled = swipeEnabled && scene.key == current.key && settled && scenes.overlayScenes.isEmpty() && peek?.holding != true,
+                    root = under == null,
+                    onBack = onSwipeBack,
+                ) {
+                    Box(Modifier.fillMaxSize().drawWithContent {
+                        drawContent()
+                        if (swipe?.holding == true && !swipe.root && swipe.topKey != scene.key) {
+                            drawRect(Color.Black.copy(alpha = swipe.scrimAlpha))
+                        }
+                    }) { sceneContent(scene) }
+                }
+            }
         }
     }
 
