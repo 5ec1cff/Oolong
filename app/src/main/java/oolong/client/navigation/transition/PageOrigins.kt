@@ -318,7 +318,7 @@ private fun Modifier.heroing(key: PageHeroKey, enabled: Boolean): Modifier {
     // shown from the start, while the other end may still be loading its own
     return with(scope) {
         this@heroing.sharedBounds(
-            sharedContentState = rememberSharedContentState(key, if (enabled) Enabled else Disabled),
+            sharedContentState = rememberSharedContentState(key, rememberMorphConfig(enabled)),
             animatedVisibilityScope = LocalNavAnimatedContentScope.current,
             enter = if (enabled) fadeIn(PageTransitions.seeked(end = HeroFade)) else EnterTransition.None,
             exit = if (enabled) fadeOut(PageTransitions.seeked(end = HeroFade)) else ExitTransition.None,
@@ -346,7 +346,7 @@ internal fun Modifier.pageMorph(key: Any): Modifier {
 @Composable
 private fun rememberMorphState(key: PageOriginKey, enabled: Boolean): SharedTransitionScope.SharedContentState? {
     val scope = LocalPageSharedTransitionScope.current ?: return null
-    return with(scope) { rememberSharedContentState(key, if (enabled) Enabled else Disabled) }
+    return with(scope) { rememberSharedContentState(key, rememberMorphConfig(enabled)) }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -370,12 +370,18 @@ private fun Modifier.morphing(
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
-private class MorphConfig(private val enabled: Boolean) : SharedTransitionScope.SharedContentConfig {
-    override val SharedTransitionScope.SharedContentState.isEnabled: Boolean get() = enabled
+private class MorphConfig(private val enabled: Boolean, private val swipe: FullScreenBackState?) : SharedTransitionScope.SharedContentConfig {
+    // Keep the nodes attached so a cancelled drag leaves their starting bounds ready for back.
+    override val SharedTransitionScope.SharedContentState.isEnabled: Boolean get() = enabled && swipe?.holding != true
+    override val shouldKeepEnabledForOngoingAnimation: Boolean get() = swipe?.holding != true
 }
 
-private val Enabled = MorphConfig(enabled = true)
-private val Disabled = MorphConfig(enabled = false)
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun rememberMorphConfig(enabled: Boolean): MorphConfig {
+    val swipe = LocalFullScreenBack.current
+    return remember(enabled, swipe) { MorphConfig(enabled, swipe) }
+}
 
 /** How far into a flight one end of an image has faded into the other. */
 private const val HeroFade = 0.6f

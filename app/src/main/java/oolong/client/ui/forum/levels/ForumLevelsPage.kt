@@ -79,8 +79,9 @@ internal fun ForumLevelsScreen(
                 ProvideTextStyle(MaterialTheme.typography.body2) {
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         // Large text can widen the table without splitting experience values across lines
+                        val tableScroll = rememberScrollState()
                         Column(
-                            Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).width(IntrinsicSize.Max)
+                            Modifier.horizontalScroll(tableScroll, enabled = tableScroll.maxValue > 0).widthIn(min = maxWidth).width(IntrinsicSize.Max)
                                 .clip(Corners.sm).background(ExtendedTheme.colors.card),
                         ) {
                             Row(

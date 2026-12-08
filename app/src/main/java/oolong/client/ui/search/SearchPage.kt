@@ -64,6 +64,9 @@ import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
+import oolong.client.navigation.transition.FullScreenBackAction
+import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.components.SearchBox
 import oolong.client.ui.designsystem.Container
 import oolong.client.ui.designsystem.ContentSwap
@@ -151,6 +154,10 @@ fun SearchPage(
                 viewModel.search(it)
             },
             onBack = back,
+            onSwipeBack = {
+                focus.clearFocus()
+                navigator.navigateUp()
+            },
             onOpenTab = viewModel::open,
             onRefreshTab = viewModel::refresh,
             onLoadMoreThreads = viewModel::loadMoreThreads,
@@ -200,6 +207,7 @@ fun SearchScreen(
     onOpenUser: (uid: Long) -> Unit,
     onOpenThread: (SearchedPost) -> Unit,
     fieldPlace: SearchFieldPlace = SearchFieldPlace.Own,
+    onSwipeBack: (() -> Unit)? = null,
     focusInput: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -261,6 +269,10 @@ fun SearchScreen(
         ),
     )
     val pagerState = rememberPagerState { pages.size }
+    if (onSwipeBack != null) {
+        if (searching) FullScreenBackPagerAction(pagerState, onBack = onSwipeBack)
+        else FullScreenBackAction(onBack = onSwipeBack)
+    }
     GlassScaffold(
         modifier = modifier,
         topBar = {
@@ -312,7 +324,7 @@ fun SearchScreen(
                     key = { pages[it].id },
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    pages[it].content(paddingValues)
+                    Box(Modifier.fillMaxSize().swipeBackAtPagerStart(pagerState)) { pages[it].content(paddingValues) }
                 }
 
                 SearchBody.Suggestions -> SearchSuggestionList(

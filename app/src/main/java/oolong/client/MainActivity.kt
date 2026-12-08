@@ -127,6 +127,7 @@ import oolong.client.navigation.StorageKey
 import oolong.client.navigation.WebViewKey
 import oolong.client.navigation.rememberAppBackStack
 import oolong.client.navigation.toDeepLinkKey
+import oolong.client.navigation.transition.FullScreenBackHost
 import oolong.client.navigation.transition.PageMorphHost
 import oolong.client.ui.components.CopySheetHost
 import oolong.client.ui.components.CopySheets
@@ -646,42 +647,44 @@ open class MainActivity : AppCompatActivity() {
             }
         }
         TiebaLiteLocalProvider {
-            TranslucentThemeBackground {
-                val backStack = rememberAppBackStack(linked = linkedKey, alone = alone)
-                LaunchedEffect(backStack) {
-                    snapshotFlow { (backStack.lastOrNull() as? Page)?.key }.collect { key ->
-                        // By its serial name, which shrinking leaves as written
-                        CrashLogs.page = key?.let {
-                            runCatching {
-                                Json.encodeToJsonElement(Key.serializer(), it).jsonObject["type"]?.jsonPrimitive?.content?.substringAfterLast('.')
-                            }.getOrNull()
+            FullScreenBackHost(this) { swipeModifier ->
+                TranslucentThemeBackground(modifier = swipeModifier) {
+                    val backStack = rememberAppBackStack(linked = linkedKey, alone = alone)
+                    LaunchedEffect(backStack) {
+                        snapshotFlow { (backStack.lastOrNull() as? Page)?.key }.collect { key ->
+                            // By its serial name, which shrinking leaves as written
+                            CrashLogs.page = key?.let {
+                                runCatching {
+                                    Json.encodeToJsonElement(Key.serializer(), it).jsonObject["type"]?.jsonPrimitive?.content?.substringAfterLast('.')
+                                }.getOrNull()
+                            }
                         }
                     }
-                }
-                val onExit: () -> Unit = remember { { if (alone) finishAndRemoveTask() } }
-                val navigator = remember(backStack, onExit) { BackStackNavigator(backStack, onExit) }
-                val copySheets = remember { CopySheets() }
-                val now = rememberMinuteClock()
-                CompositionLocalProvider(
-                    LocalNow provides now,
-                    LocalNavigator provides navigator,
-                    LocalBlockShortcuts provides blockShortcuts,
-                    LocalCopySheets provides copySheets,
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        // Around the menus as well as the pages: a page can open out of what a menu previews
-                        PageMorphHost { AppNavDisplay(backStack = backStack, onExit = onExit) }
-                        BlockShortcutsHost(blockShortcuts)
-                        CopySheetHost(copySheets)
-                        AppDialogHost()
-                        // Over everything, on first launch and after an import
-                        LandingHost()
+                    val onExit: () -> Unit = remember { { if (alone) finishAndRemoveTask() } }
+                    val navigator = remember(backStack, onExit) { BackStackNavigator(backStack, onExit) }
+                    val copySheets = remember { CopySheets() }
+                    val now = rememberMinuteClock()
+                    CompositionLocalProvider(
+                        LocalNow provides now,
+                        LocalNavigator provides navigator,
+                        LocalBlockShortcuts provides blockShortcuts,
+                        LocalCopySheets provides copySheets,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            // Around the menus as well as the pages: a page can open out of what a menu previews
+                            PageMorphHost { AppNavDisplay(backStack = backStack, onExit = onExit) }
+                            BlockShortcutsHost(blockShortcuts)
+                            CopySheetHost(copySheets)
+                            AppDialogHost()
+                            // Over everything, on first launch and after an import
+                            LandingHost()
+                        }
                     }
-                }
 
-                SideEffect {
-                    this.navigator = navigator
-                    linkedKey = null
+                    SideEffect {
+                        this.navigator = navigator
+                        linkedKey = null
+                    }
                 }
             }
         }

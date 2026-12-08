@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -79,6 +80,7 @@ import oolong.client.data.account.AccountRepository
 import oolong.client.data.forum.FollowedForums
 import oolong.client.data.forum.HomeRepository
 import oolong.client.data.search.SearchRepository
+import oolong.client.navigation.transition.FullScreenBackActivity
 import oolong.client.ui.appwidget.ForumHotWidget.Companion.toShows
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.BackNavigationIcon
@@ -136,9 +138,13 @@ class WidgetSetupActivity : AppCompatActivity() {
         val forumsWidget = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)
             ?.provider?.className == ForumsWidgetReceiver::class.java.name
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.decorView.setBackgroundColor(0)
+        window.setBackgroundDrawable(0.toDrawable())
         setContent {
             AppContent(this, accountRepository) {
-                if (forumsWidget) ForumsSetup() else ForumSetup()
+                FullScreenBackActivity(this, onBack = ::finish) {
+                    if (forumsWidget) ForumsSetup() else ForumSetup()
+                }
             }
         }
     }

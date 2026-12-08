@@ -341,9 +341,12 @@ fun AppNavDisplay(
                                         coverShown = shown.any { chrome.covers(it) }
                                         sheetShown = shown.any { isFormSheet(it) }
                                     },
-                                ) { from, to, peek ->
-                                    PageTransitions.between(from, to, overlap, relayout, peek, pageOrigins, chrome.takeIf { showRail })
-                                }
+                                    swipeEnabled = !twoPane && backStack.lastOrNull()?.key?.let { it != MainKey && it.presentation == Presentation.Page } == true,
+                                    onSwipeBack = onBack,
+                                    transitionFor = { from, to, peek ->
+                                        PageTransitions.between(from, to, overlap, relayout, peek, pageOrigins, chrome.takeIf { showRail })
+                                    },
+                                )
                             }
                         }
                     }

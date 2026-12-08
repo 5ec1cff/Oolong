@@ -1,6 +1,7 @@
 package oolong.client.ui.main.notifications
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.PagerState
@@ -18,6 +19,8 @@ import oolong.client.model.NotificationType
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
+import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.designsystem.BackNavigationIcon
 import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.GlassTab
@@ -43,7 +46,7 @@ fun NotificationsPage(
     val pagerState = rememberPagerState(
         initialPage = initialTab,
     ) { pages.size }
-    val coroutineScope = rememberCoroutineScope()
+    FullScreenBackPagerAction(pagerState, onBack = navigator::navigateUp)
     ProvideNavigator(navigator = navigator) {
         GlassScaffold(
             backgroundColor = Color.Transparent,
@@ -67,7 +70,7 @@ fun NotificationsPage(
                 verticalAlignment = Alignment.Top,
                 userScrollEnabled = true,
             ) {
-                pages[it].second(paddingValues)
+                Box(Modifier.fillMaxSize().swipeBackAtPagerStart(pagerState)) { pages[it].second(paddingValues) }
             }
         }
     }

@@ -102,6 +102,7 @@ import oolong.client.data.web.WebSessions
 import oolong.client.media.FileUtil
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PicItem
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.ui.components.ErrorTipScreen
 import oolong.client.ui.components.ErrorType
 import oolong.client.ui.components.TipScreen
@@ -346,6 +347,7 @@ internal fun WebPageScaffold(
         )
         // A video full screen covers the page; back leaves full screen first, and so does leaving
         val fullscreen = chromeClient as? MyWebChromeClient
+        FullScreenBackAction(enabled = fullscreen?.isFullscreen != true && recede() == 0f, onBack = onClose)
         BackHandler(enabled = fullscreen?.isFullscreen == true) { fullscreen?.exitFullscreen() }
         DisposableEffect(fullscreen) { onDispose { fullscreen?.exitFullscreen() } }
         // A failure fades in over the page, and out once it loads, keeping what it said as it goes

@@ -106,6 +106,7 @@ import oolong.client.data.offline.OfflineThreadInfo
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PostContent
 import oolong.client.navigation.MaxReadingWidth
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.ui.components.PostBody
 import oolong.client.ui.designsystem.BackNavigationIcon
 import oolong.client.ui.designsystem.ContextMenuItem
@@ -312,6 +313,7 @@ private fun ReaderContent(
     val chromeShown = chrome || touchExploration
     var sheet by remember { mutableStateOf<ReaderSheet?>(null) }
     val openNotes = remember { mutableStateListOf<String>() }
+    FullScreenBackAction(enabled = sheet == null && openNotes.isEmpty(), onBack = onBack)
 
     // The block at the top of the screen; the cover comes before the first
     val current by remember(listState) { derivedStateOf { (listState.firstVisibleItemIndex - 1).coerceAtLeast(0) } }

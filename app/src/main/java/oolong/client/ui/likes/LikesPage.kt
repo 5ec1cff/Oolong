@@ -49,6 +49,8 @@ import oolong.client.navigation.Navigator
 import oolong.client.navigation.SubPostsKey
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
+import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.components.AuthorName
 import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.components.FeedCard
@@ -149,6 +151,7 @@ fun LikesScreen(
     initialTab: LikesTab = LikesTab.Threads,
 ) {
     val pagerState = rememberPagerState(initialPage = initialTab.ordinal) { LikesTab.entries.size }
+    FullScreenBackPagerAction(pagerState, onBack = onBack)
     val coroutineScope = rememberCoroutineScope()
     GlassScaffold(
         backgroundColor = Color.Transparent,
@@ -192,7 +195,7 @@ fun LikesScreen(
             verticalAlignment = Alignment.Top,
         ) { page ->
             // Pages off screen keep a keyboard's focus out, or Tab would turn the pager to them
-            Box(modifier = Modifier.pagerPageFocus(showing = page == pagerState.currentPage), propagateMinConstraints = true) {
+            Box(modifier = Modifier.pagerPageFocus(showing = page == pagerState.currentPage).swipeBackAtPagerStart(pagerState), propagateMinConstraints = true) {
                 val tab = LikesTab.entries[page]
                 LaunchedEffect(tab) { onShow(tab) }
                 when (tab) {

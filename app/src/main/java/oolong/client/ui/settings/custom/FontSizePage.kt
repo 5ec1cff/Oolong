@@ -56,6 +56,7 @@ import oolong.client.navigation.FontSizeKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.ui.components.FeedCard
 import oolong.client.ui.components.LocalAccount
 import oolong.client.ui.designsystem.BackNavigationIcon
@@ -147,6 +148,7 @@ fun FontSizePage(navigator: Navigator = LocalNavigator.current) {
         }
     }
     MyBackHandler(enabled = true) { leave() }
+    FullScreenBackAction(onBack = { leave() })
 
     ProvideNavigator(navigator) {
         CompositionLocalProvider(LocalFontSizeDraft provides draft) {
