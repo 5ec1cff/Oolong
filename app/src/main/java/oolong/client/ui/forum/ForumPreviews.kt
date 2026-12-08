@@ -37,7 +37,7 @@ internal object ForumPreviewData {
         todaySignCount = 3_456,
         ruleTitle = "测试吧吧规",
         goodClasses = persistentListOf(GoodClass(0, "全部"), GoodClass(3, "攻略"), GoodClass(4, "资讯")),
-        tabs = (ForumTab.Fixed + listOf(ForumTab.Custom(99, "吧友互助", 15), ForumTab.Custom(98, "前瞻消息", 15)))
+        tabs = (ForumTab.Fixed + listOf(ForumTab.Custom(502, "视频", 100), ForumTab.Custom(99, "吧友互助", 15), ForumTab.Custom(98, "前瞻消息", 15)))
             .toImmutableList(),
     )
 
