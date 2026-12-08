@@ -145,6 +145,7 @@ fun SharedHeaderPager(
     backdrop: (@Composable () -> Unit)? = null,
     key: ((index: Int) -> Any)? = null,
     frame: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
+    userScrollEnabled: Boolean = true,
     pageContent: @Composable (page: Int) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -203,6 +204,7 @@ fun SharedHeaderPager(
             Box {
                 HorizontalPager(
                     state = pagerState,
+                    userScrollEnabled = userScrollEnabled,
                     modifier = Modifier.fillMaxSize(),
                     key = key,
                     verticalAlignment = Alignment.Top,

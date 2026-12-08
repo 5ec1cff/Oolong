@@ -13,8 +13,8 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,6 +27,7 @@ import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.StoreMarkUpdateMode
 import oolong.client.data.settings.rememberSettings
 import oolong.client.model.Post
+import oolong.client.navigation.transition.LocalFullScreenBack
 import oolong.client.ui.designsystem.CheckboxRowInset
 import oolong.client.ui.designsystem.Dialog
 import oolong.client.ui.designsystem.DialogNegativeButton
@@ -50,6 +51,8 @@ internal fun rememberStoreMarkBack(
     var offeredId by rememberSaveable { mutableStateOf<Long?>(null) }
     var offeredFloor by rememberSaveable { mutableIntStateOf(0) }
     var rememberChoice by rememberSaveable { mutableStateOf(false) }
+    var answered by rememberSaveable { mutableStateOf(false) }
+    val swipe = LocalFullScreenBack.current
     val back: () -> Unit = {
         val post = if (enabled) update() else null
         if (post == null) onBack() else when (StoreMarkUpdateMode.of(settings[SettingKeys.AutoUpdateStore])) {
@@ -58,6 +61,7 @@ internal fun rememberStoreMarkBack(
             StoreMarkUpdateMode.Ask -> {
                 offeredId = post.id
                 offeredFloor = post.floor
+                answered = false
                 rememberChoice = false
                 dialog.show()
             }
@@ -66,6 +70,7 @@ internal fun rememberStoreMarkBack(
     // Other threads keep navigation's own back gesture, which peeks at the page below
     MyBackHandler(enabled = enabled, onBack = back)
     fun answer(confirmed: Boolean) {
+        answered = true
         if (rememberChoice) {
             settings[SettingKeys.AutoUpdateStore] = if (confirmed) StoreMarkUpdateMode.Auto.name else StoreMarkUpdateMode.Never.name
         }
@@ -73,7 +78,11 @@ internal fun rememberStoreMarkBack(
     }
     Dialog(
         dialogState = dialog,
-        onBack = onBack,
+        onBack = {
+            answered = true
+            onBack()
+        },
+        onDismiss = { if (!answered && swipe?.hidden == true) onBack() },
         buttons = {
             DialogPositiveButton(text = stringResource(R.string.button_sure_default), onClick = { answer(true) })
             DialogNegativeButton(text = stringResource(R.string.button_cancel), onClick = { answer(false) })

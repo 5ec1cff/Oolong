@@ -200,6 +200,10 @@ private val Key.readsAtWidth: Boolean
 private val Key.isTask: Boolean
     get() = this == LoginKey || (this is WebViewKey && task) || this is CaptchaKey || this is NewThreadKey
 
+// The thread editor handles back itself so it can offer to save a draft.
+internal val Key.allowsFullScreenBack: Boolean
+    get() = presentation == Presentation.Page && this != MainKey && this !is NewThreadKey
+
 private fun Key.metadata(): Map<String, Any> = when (presentation) {
     Presentation.Sheet -> BottomSheetSceneStrategy.bottomSheet(opensHalfway = this is ForumMemberSheetKey)
     Presentation.Page -> paneRole(checkNotNull(paneRole)) + if (isTask) FormSheetSceneStrategy.formSheet() else emptyMap()
@@ -349,9 +353,12 @@ fun AppNavDisplay(
                                         coverShown = shown.any { chrome.covers(it) }
                                         sheetShown = shown.any { isFormSheet(it) || isBottomSheet(it) }
                                     },
-                                ) { from, to, peek ->
-                                    PageTransitions.between(from, to, overlap, relayout, peek, pageOrigins, chrome.takeIf { showRail })
-                                }
+                                    swipeEnabled = !twoPane && backStack.lastOrNull()?.key?.allowsFullScreenBack == true,
+                                    onSwipeBack = onBack,
+                                    transitionFor = { from, to, peek ->
+                                        PageTransitions.between(from, to, overlap, relayout, peek, pageOrigins, chrome.takeIf { showRail })
+                                    },
+                                )
                             }
                         }
                     }

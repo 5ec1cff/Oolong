@@ -26,9 +26,11 @@ import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.ui.components.LocalAccount
 import oolong.client.ui.components.LocalCopySheets
 import oolong.client.ui.components.copyPost
+import oolong.client.ui.reply.ChromeSurface
 import oolong.client.ui.reply.ReplyTo
 import oolong.client.ui.reply.participants
 import oolong.client.ui.reply.rememberReplyChromeState
@@ -86,6 +88,7 @@ fun SubPostsRoute(
     }
 
     val chrome = rememberReplyChromeState()
+    if (!isSheet) FullScreenBackAction(enabled = chrome.surface == ChromeSurface.None, onBack = navigator::navigateUp)
     val reply = rememberReplyComposer(chrome)
     val lzRole = stringResource(R.string.tip_lz)
     reply.participants = {

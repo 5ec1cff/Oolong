@@ -42,6 +42,7 @@ import oolong.client.navigation.ReaderKey
 import oolong.client.navigation.SubPostsSheetKey
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.ui.components.LocalCopySheets
 import oolong.client.ui.components.copyPost
 import oolong.client.ui.designsystem.AppToast
@@ -151,6 +152,7 @@ fun ThreadRoute(
         onUpdate = viewModel::leaveUpdatingStoreMark,
         onBack = navigator::navigateUp,
     )
+    FullScreenBackAction(enabled = chrome.surface == ChromeSurface.None, onBack = back)
 
     // The page stays where the user was reading: only a new floor right by what is on screen is
     // scrolled to, and any other is a button away
