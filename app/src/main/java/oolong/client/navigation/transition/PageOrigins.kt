@@ -64,7 +64,7 @@ class PageOrigins {
         private set
 
     /** The origin of each page opened from one, by the page's content key. */
-    private val opened = mutableMapOf<Any, PageOriginKey>()
+    private val opened = mutableStateMapOf<Any, PageOriginKey>()
 
     /** The page and origin turning into each other in the transition under way. */
     internal var morph by mutableStateOf<Morph?>(null)
@@ -100,6 +100,9 @@ class PageOrigins {
 
     /** The image the page with content [key] was opened with, if one was taken along. */
     internal fun heroOf(key: Any): PageHero? = heroes[key]
+
+    /** The origin a page opened from, including one that is now leaving the stack. */
+    internal fun originOf(key: Any): PageOriginKey? = opened[key] ?: morph?.takeIf { it.page == key }?.origin
 
     /** Whether [hero] flies in the transition under way. */
     internal fun flies(hero: PageHeroKey): Boolean = flight?.let { heroes[it]?.key } == hero
@@ -332,14 +335,18 @@ private fun Modifier.heroing(key: PageHeroKey, enabled: Boolean): Modifier {
 @Composable
 internal fun Modifier.pageMorph(key: Any): Modifier {
     val origins = LocalPageOrigins.current ?: return this
-    val morph = origins.morph
-    if (morph == null || morph.page != key) return this
-    val state = rememberMorphState(morph.origin, enabled = true) ?: return this
-    DisposableEffect(origins, state) {
-        origins.morphState = state
-        onDispose { if (origins.morphState === state) origins.morphState = null }
+    val origin = origins.originOf(key) ?: return this
+    val enabled = origins.morph?.page == key
+    // Keep the node while covered too, so returning from another page restores its full bounds
+    // before this page starts shrinking back into its card.
+    val state = rememberMorphState(origin, enabled) ?: return this
+    if (enabled) {
+        DisposableEffect(origins, state) {
+            origins.morphState = state
+            onDispose { if (origins.morphState === state) origins.morphState = null }
+        }
     }
-    return morphing(state, LocalNavAnimatedContentScope.current, enabled = true)
+    return morphing(state, LocalNavAnimatedContentScope.current, enabled)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
