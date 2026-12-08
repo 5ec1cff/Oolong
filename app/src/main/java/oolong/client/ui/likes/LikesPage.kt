@@ -49,7 +49,7 @@ import oolong.client.navigation.Navigator
 import oolong.client.navigation.SubPostsKey
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
-import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.components.AuthorName
 import oolong.client.ui.components.ErrorScreen
@@ -151,7 +151,7 @@ fun LikesScreen(
     initialTab: LikesTab = LikesTab.Threads,
 ) {
     val pagerState = rememberPagerState(initialPage = initialTab.ordinal) { LikesTab.entries.size }
-    FullScreenBackPagerAction(pagerState, onBack = onBack)
+    FullScreenBackAction(onBack = onBack)
     val coroutineScope = rememberCoroutineScope()
     GlassScaffold(
         backgroundColor = Color.Transparent,

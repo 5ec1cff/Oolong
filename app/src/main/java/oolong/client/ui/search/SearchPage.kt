@@ -65,7 +65,6 @@ import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.UserProfileKey
 import oolong.client.navigation.transition.FullScreenBackAction
-import oolong.client.navigation.transition.FullScreenBackPagerAction
 import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.components.SearchBox
 import oolong.client.ui.designsystem.Container
@@ -269,10 +268,7 @@ fun SearchScreen(
         ),
     )
     val pagerState = rememberPagerState { pages.size }
-    if (onSwipeBack != null) {
-        if (searching) FullScreenBackPagerAction(pagerState, onBack = onSwipeBack)
-        else FullScreenBackAction(onBack = onSwipeBack)
-    }
+    if (onSwipeBack != null) FullScreenBackAction(onBack = onSwipeBack)
     GlassScaffold(
         modifier = modifier,
         topBar = {

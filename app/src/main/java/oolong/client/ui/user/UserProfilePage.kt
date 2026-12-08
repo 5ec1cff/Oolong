@@ -45,7 +45,7 @@ import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.UserProfileKey
-import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.navigation.transition.openedWithHero
 import oolong.client.navigation.transition.pageHeroTarget
 import oolong.client.navigation.transition.swipeBackAtPagerStart
@@ -346,7 +346,7 @@ private fun UserProfileContentNormal(
     val context = LocalContext.current
     val pages = rememberProfilePages(isSelf, listContent)
     val pagerState = rememberPagerState(initialPage = pages.indexOfFirst { it.tab == openAt }.coerceAtLeast(0)) { pages.size }
-    FullScreenBackPagerAction(pagerState, onBack = onBack)
+    FullScreenBackAction(onBack = onBack)
     val pageScroll = rememberPageScrollState()
     val header = rememberSharedHeaderState(pageScroll)
     // Once the header has gone, the bar's row follows the scroll away and back; the tabs stay
@@ -472,7 +472,7 @@ private fun UserProfileContentExpanded(
                 ) {
                     val pages = rememberProfilePages(isSelf, listContent)
                     val pagerState = rememberPagerState(initialPage = pages.indexOfFirst { it.tab == openAt }.coerceAtLeast(0)) { pages.size }
-                    FullScreenBackPagerAction(pagerState, onBack = onBack)
+                    FullScreenBackAction(onBack = onBack)
 
                     UserProfileHeader(
                         user = user,

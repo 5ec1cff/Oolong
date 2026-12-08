@@ -44,7 +44,7 @@ import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.Settings
 import oolong.client.model.ForumDetail
 import oolong.client.model.ForumTab
-import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.components.FeedCardPlaceholder
 import oolong.client.ui.designsystem.ContentSwap
@@ -111,7 +111,7 @@ private fun ForumContent(
 ) {
     val tabs = state.tabs
     val pagerState = rememberPagerState(initialPage = tabs.indexOf(state.selectedTab).coerceAtLeast(0)) { tabs.size }
-    FullScreenBackPagerAction(pagerState, onBack = { onEvent(ForumEvent.Back) })
+    FullScreenBackAction(onBack = { onEvent(ForumEvent.Back) })
     val currentTabs by rememberUpdatedState(tabs)
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }.collect { page ->

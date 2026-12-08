@@ -55,7 +55,7 @@ import oolong.client.navigation.ForumKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ThreadKey
-import oolong.client.navigation.transition.FullScreenBackPagerAction
+import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.navigation.transition.swipeBackAtPagerStart
 import oolong.client.ui.designsystem.ActionItem
 import oolong.client.ui.designsystem.BackNavigationIcon
@@ -143,7 +143,7 @@ fun HistoryScreen(
     onTurnOnHistory: () -> Unit = {},
 ) {
     val pagerState = rememberPagerState { HistoryTab.entries.size }
-    FullScreenBackPagerAction(pagerState, onBack = onBack)
+    FullScreenBackAction(onBack = onBack)
     val coroutineScope = rememberCoroutineScope()
     val selected = state.selected
     val tab = HistoryTab.entries[pagerState.currentPage]
