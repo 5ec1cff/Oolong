@@ -37,6 +37,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import oolong.client.arch.LoadState
+import oolong.client.model.ForumTab
 import oolong.client.navigation.transition.FramedSinglePaneSceneStrategy
 import oolong.client.navigation.transition.FullScreenBackAction
 import oolong.client.navigation.transition.FullScreenBackPagerAction
@@ -122,7 +123,7 @@ class FullScreenBackTest {
                                     }
                                     when (page) {
                                         "forum", "forum-other" -> ForumScreen(
-                                            ForumPreviewData.loaded.let { if (page == "forum") it.copy(selectedTab = it.tabs.first()) else it },
+                                            ForumPreviewData.loaded.let { if (page == "forum-other") it.copy(selectedTab = ForumTab.Hot) else it },
                                             onEvent = { if (it == ForumEvent.Back) stack.removeAt(stack.lastIndex) },
                                         )
                                         "history" -> HistoryScreen(
@@ -326,13 +327,11 @@ class FullScreenBackTest {
     }
 
     @Test
-    fun `a forum card gives horizontal drags to tabs before back`() {
-        show(page = "forum-other")
+    fun `the default latest tab returns directly when dragging a forum card`() {
+        show(page = "forum")
         composeRule.onNodeWithText("第一个帖子", useUnmergedTree = true).performTouchInput {
             swipe(center, center + Offset(600f, 0f), durationMillis = 600)
         }
-        composeRule.runOnIdle { assertEquals(2, stack.size) }
-        drag(y = 1_500f)
         composeRule.runOnIdle { assertEquals(1, stack.size) }
     }
 

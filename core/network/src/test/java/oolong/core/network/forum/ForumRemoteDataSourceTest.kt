@@ -317,6 +317,20 @@ class ForumRemoteDataSourceTest {
     }
 
     @Test
+    fun `video tabs use the general list with the two row video flag`() = runTest {
+        enqueue(GeneralTabListResponse(data_ = GeneralTabListResponseData()).encode())
+
+        dataSource.generalTabList(forumId = 52, forumName = "测试", tabId = 502, tabName = "视频", tabType = FrsTab.VideoType, page = 1)
+
+        val sent = GeneralTabListRequest.ADAPTER.decode(sentData("/c/f/frs/generalTabList?cmd=309622&format=protobuf")).data_!!
+        assertEquals(502, sent.tab_id)
+        assertEquals("视频", sent.tab_name)
+        assertEquals(FrsTab.VideoType, sent.tab_type)
+        assertEquals(1, sent.is_general_tab)
+        assertEquals(1, sent.is_video_doublerow)
+    }
+
+    @Test
     fun `requests a page of a moderators' tab by number`() = runTest {
         enqueue(GeneralTabListResponse(data_ = GeneralTabListResponseData(has_more = 1)).encode())
 
