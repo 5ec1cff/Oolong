@@ -67,6 +67,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ForumRepositoryTest {
     private val remote = mockk<ForumRemoteDataSource>()
@@ -181,6 +182,9 @@ class ForumRepositoryTest {
                 tab = listOf(
                     FrsTabInfo(tabId = 1, tabType = 13, tabName = "热门"),
                     FrsTabInfo(tabId = 99, tabType = 15, tabName = "吧友互助", isGeneralTab = 1),
+                    FrsTabInfo(tabId = 502, tabType = FrsTab.VideoType, tabName = "视频", isGeneralTab = 1),
+                    FrsTabInfo(tabId = 98, tabType = 15, tabName = "前瞻消息", isGeneralTab = 1),
+                    FrsTabInfo(tabId = 501, tabType = FrsTab.VideoType, tabName = "不显示的非通用标签"),
                     FrsTabInfo(tabId = 507, tabType = 102, tabName = "合辑", isGeneralTab = 1),
                 ),
             ),
@@ -195,7 +199,10 @@ class ForumRepositoryTest {
                 levelName = "七级", score = 30, levelUpScore = 100, signedIn = true, signedDays = 5,
                 todaySignCount = 1_200, hasHead = true, ruleTitle = "吧规",
                 goodClasses = persistentListOf(GoodClass(0, "全部"), GoodClass(3, "攻略")),
-                tabs = persistentListOf(ForumTab.Good, ForumTab.Latest, ForumTab.Hot, ForumTab.Custom(99, "吧友互助", 15)),
+                tabs = persistentListOf(
+                    ForumTab.Latest, ForumTab.Hot, ForumTab.Good,
+                    ForumTab.Custom(502, "视频", FrsTab.VideoType), ForumTab.Custom(99, "吧友互助", 15), ForumTab.Custom(98, "前瞻消息", 15),
+                ),
             ),
             page.forum,
         )
@@ -303,6 +310,22 @@ class ForumRepositoryTest {
         val second = repository.threads("吧名", FORUM_ID, tab, first.next!!).threads
 
         assertEquals(listOf(5L, 6L, 7L), (first.items + second.items).map { it.id })
+        assertNull(second.next)
+    }
+
+    @Test
+    fun `the video tab loads and pages through generalTabList`() = runTest {
+        val tab = ForumTab.Custom(502, "视频", FrsTab.VideoType)
+        coEvery { remote.generalTabList(FORUM_ID, "吧名", 502, "视频", FrsTab.VideoType, 1, any(), any()) } returns
+            GeneralTabListResponseData(general_list = listOf(thread(5, video = true)), has_more = 1)
+        coEvery { remote.generalTabList(FORUM_ID, "吧名", 502, "视频", FrsTab.VideoType, 2, any(), any()) } returns
+            GeneralTabListResponseData(general_list = listOf(thread(6, video = true)), has_more = 0)
+
+        val first = repository.threads("吧名", FORUM_ID, tab, ForumCursor.first(tab)).threads
+        val second = repository.threads("吧名", FORUM_ID, tab, first.next!!).threads
+
+        assertEquals(listOf(5L, 6L), (first.items + second.items).map { it.id })
+        assertTrue((first.items + second.items).all { it.video != null })
         assertNull(second.next)
     }
 

@@ -314,8 +314,8 @@ private const val HotTabType = 13
 private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
     val forum = forum ?: return null
     val signUser = forum.sign_in_info?.user_info
-    val custom = nav_tab_info?.tab.orEmpty()
-        .filter { it.isGeneralTab == 1 && it.tabType == CUSTOM_TAB_TYPE }
+    val general = nav_tab_info?.tab.orEmpty().filter { it.isGeneralTab == 1 }
+    val sections = (general.filter { it.tabType == FrsTab.VideoType } + general.filter { it.tabType == CUSTOM_TAB_TYPE })
         .map { ForumTab.Custom(it.tabId, it.tabName, it.tabType) }
     return ForumDetail(
         id = forum.id,
@@ -336,7 +336,7 @@ private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
         hasHead = forum.has_frs_star == 1 || activity_head?.head_imgs?.isNotEmpty() == true,
         ruleTitle = forum_rule?.takeIf { it.has_forum_rule == 1 }?.title?.takeIf { it.isNotEmpty() },
         goodClasses = forum.good_classify.map { GoodClass(it.class_id, it.class_name) }.toImmutableList(),
-        tabs = (ForumTab.Fixed + custom).toImmutableList(),
+        tabs = (ForumTab.Fixed + sections).toImmutableList(),
     )
 }
 

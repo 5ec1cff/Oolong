@@ -49,12 +49,12 @@ sealed interface ForumTab {
 
     data object Latest : ForumTab
 
-    /** A tab the forum's moderators set up. */
+    /** A general tab from the forum API, such as videos or a section set up by moderators. */
     data class Custom(val id: Int, val name: String, val type: Int) : ForumTab
 
     companion object {
         /** The tabs every forum has, in the order they come before its own. */
-        val Fixed: ImmutableList<ForumTab> = persistentListOf(Good, Latest, Hot)
+        val Fixed: ImmutableList<ForumTab> = persistentListOf(Latest, Hot, Good)
     }
 }
 

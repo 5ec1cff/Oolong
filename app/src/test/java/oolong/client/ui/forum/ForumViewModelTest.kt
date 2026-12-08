@@ -124,7 +124,7 @@ class ForumViewModelTest {
         assertEquals(ForumSort.POST_TIME, state.sortType)
         assertEquals(listOf(1L), state.list(ForumTab.Latest).items.map { it.thread.id })
         assertEquals(
-            listOf(ForumTab.Good, ForumTab.Latest, ForumTab.Hot, ForumTab.Custom(99, "吧友互助", 15)),
+            listOf(ForumTab.Latest, ForumTab.Hot, ForumTab.Good, ForumTab.Custom(99, "吧友互助", 15)),
             state.tabs,
         )
         assertTrue(state.loggedIn)
