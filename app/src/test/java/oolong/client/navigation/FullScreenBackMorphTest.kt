@@ -136,4 +136,118 @@ class FullScreenBackMorphTest {
         assertEquals(false, origins.morph?.opening)
         assertTrue(shared.isMatchFound)
     }
+
+    @Test
+    fun `a full screen drag stays visible after a nested shared edge return`() = checkDragAfterChild(edge = true, complete = false)
+
+    @Test
+    fun `a full screen drag can finish after a nested shared edge return`() = checkDragAfterChild(edge = true, complete = true)
+
+    @Test
+    fun `a full screen drag stays visible after a nested shared button return`() = checkDragAfterChild(edge = false, complete = false)
+
+    private fun checkDragAfterChild(edge: Boolean, complete: Boolean) {
+        val a = Page(MainKey)
+        val b = Page(ForumKey("test"))
+        val c = Page(ThreadKey(1))
+        val stack = NavBackStack<NavKey>(a)
+        val swipe = FullScreenBackState()
+        val peek = PagePeek()
+        lateinit var origins: PageOrigins
+        composeRule.setContent {
+            ScreenshotFrame {
+                CompositionLocalProvider(LocalFullScreenBack provides swipe, LocalPagePeek provides peek) {
+                    PageMorphHost {
+                        origins = LocalPageOrigins.current!!
+                        val overlap = remember { mutableStateOf(true) }
+                        val entries = rememberDecoratedNavEntries(
+                            backStack = stack,
+                            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+                            entryProvider = entryProvider {
+                                entry<Page>(clazzContentKey = { it.id }) { page ->
+                                    when (page) {
+                                        a -> {
+                                            val origin = rememberPageOrigin()
+                                            Box(Modifier.fillMaxSize().background(Color.Red)) {
+                                                Box(Modifier.size(120.dp).pageOrigin(origin).background(Color.Blue).testTag("open-b").clickable {
+                                                    origin.leave()
+                                                    stack.add(b)
+                                                })
+                                            }
+                                        }
+                                        b -> {
+                                            val origin = rememberPageOrigin()
+                                            Box(Modifier.fillMaxSize().background(Color.Blue)) {
+                                                Box(Modifier.size(80.dp).pageOrigin(origin).background(Color.Green).testTag("open-c").clickable {
+                                                    origin.leave()
+                                                    stack.add(c)
+                                                })
+                                            }
+                                        }
+                                        else -> Box(Modifier.fillMaxSize().background(Color.Green))
+                                    }
+                                }
+                            },
+                        )
+                        PageDisplay(
+                            scenes = rememberPageScenes(entries, listOf(FramedSinglePaneSceneStrategy())),
+                            peek = peek,
+                            swipeEnabled = stack.last() == b,
+                            onSwipeBack = { stack.removeAt(stack.lastIndex) },
+                        ) { from, to, peeking ->
+                            PageTransitions.between(from, to, overlap, relayout = false, peek = peeking, origins = origins)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("open-b").performClick()
+        composeRule.onNodeWithTag("open-c").performClick()
+        composeRule.waitForIdle()
+        if (edge) {
+            composeRule.runOnIdle { peek.start(c.id, b.id, NavigationEvent.EDGE_LEFT) }
+            composeRule.waitForIdle()
+            assertTrue(assertNotNull(origins.morphState).isMatchFound)
+            composeRule.runOnIdle { peek.amount = 0.5f }
+        }
+        composeRule.runOnIdle {
+            peek.committed = edge
+            stack.removeAt(stack.lastIndex)
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, stack.size)
+        // C's closing morph remains recorded when B starts its separate full-screen gesture.
+        assertEquals(c.id, origins.morph?.page)
+        composeRule.onRoot().performTouchInput {
+            down(Offset(width * 0.25f, 700f))
+            moveBy(Offset(width * 0.15f, 0f))
+        }
+        val image = composeRule.onRoot().captureToImage()
+        val pixels = image.toPixelMap()
+        assertTrue(pixels[10, 700].red > pixels[10, 700].blue, "A must be revealed behind the drag")
+        val moving = pixels[image.width / 2, 700]
+        assertTrue(moving.blue > moving.red, "B disappeared instead of moving with the finger")
+        if (complete) {
+            composeRule.onRoot().performTouchInput { moveTo(Offset(width * 0.75f, 700f)) }
+        }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onRoot().performTouchInput { up() }
+        repeat(24) { frame ->
+            composeRule.mainClock.advanceTimeByFrame()
+            if (!complete) {
+                val settled = composeRule.onRoot().captureToImage().toPixelMap()[image.width / 2, 700]
+                assertTrue(settled.blue > settled.red, "B disappeared during cancellation at frame $frame")
+            }
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(if (complete) 1 else 2, stack.size)
+        if (!complete) {
+            // Cancelling the full-screen drag must still leave the original shared return ready.
+            composeRule.runOnIdle { peek.start(b.id, a.id, NavigationEvent.EDGE_LEFT) }
+            composeRule.waitForIdle()
+            assertTrue(assertNotNull(origins.morphState).isMatchFound)
+            assertEquals(b.id, origins.morph?.page)
+        }
+    }
 }

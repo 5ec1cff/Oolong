@@ -312,6 +312,7 @@ object PageTransitions {
             null
         }
         val covered = LocalPageCover.current
+        val swipe = LocalFullScreenBack.current
         val origins = if (key != null) LocalPageOrigins.current else null
         val peek = if (key != null) LocalPagePeek.current else null
         if (peek != null) {
@@ -345,7 +346,8 @@ object PageTransitions {
                 .then(
                     if (key != null) {
                         Modifier.graphicsLayer {
-                            alpha = origins?.comebackAlpha(key, transition.targetState == EnterExitState.Visible, covered()) ?: 1f
+                            // Full-screen drags move the page directly, without the previous morph's fade.
+                            alpha = if (swipe?.holding == true) 1f else origins?.comebackAlpha(key, transition.targetState == EnterExitState.Visible, covered()) ?: 1f
                             val amount = if (peek != null && peek.topKey == key && peek.drawsItself) peek.amount else 0f
                             if (amount > 0f) {
                                 val scale = 1f - (1f - PeekScale) * amount
