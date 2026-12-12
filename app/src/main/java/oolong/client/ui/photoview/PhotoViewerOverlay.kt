@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -97,6 +98,7 @@ import com.github.panpf.zoomimage.zoom.ReadMode
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -134,6 +136,8 @@ import oolong.core.designsystem.theme.SmoothCornerShape
 import java.io.File
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private enum class Phase { Opening, Open, Closing }
@@ -343,7 +347,8 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
                                 }
                             }
                         }
-                    },
+                    }
+                    .mousePaging(pagerState, enabled = { phase == Phase.Open && !text.active && zoomStates[pagerState.currentPage].atRest(edge = false) }),
             ) {
                 HorizontalPager(
                     state = pagerState,
@@ -735,6 +740,50 @@ private fun CoilZoomState?.atRest(edge: Boolean = true): Boolean {
     // A long picture scrolled down drags back up first
     return !edge || zoomable.scrollEdge.vertical.let { it == Edge.START || it == Edge.BOTH }
 }
+
+/**
+ * Turns [pager]'s pages by dragging with a mouse, which the pager itself leaves to the wheel; while
+ * [enabled] says not, as when the picture is zoomed in, a drag is left to the picture.
+ */
+private fun Modifier.mousePaging(pager: PagerState, enabled: () -> Boolean): Modifier = pointerInput(pager) {
+    coroutineScope {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (down.type != PointerType.Mouse || !enabled()) return@awaitEachGesture
+            val slop = viewConfiguration.touchSlop
+            val tracker = VelocityTracker()
+            var total = Offset.Zero
+            var active = false
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val delta = change.positionChange()
+                if (!active) {
+                    total += delta
+                    if (abs(total.x) > slop && abs(total.x) > abs(total.y)) active = true else if (abs(total.y) > slop) return@awaitEachGesture
+                }
+                if (active) {
+                    change.consume()
+                    pager.dispatchRawDelta(-delta.x)
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                }
+            }
+            if (!active) return@awaitEachGesture
+            val velocity = tracker.calculateVelocity().x
+            val position = pager.currentPage + pager.currentPageOffsetFraction
+            val fast = MouseFlingVelocity.toPx()
+            val target = when {
+                velocity < -fast -> floor(position).toInt() + 1
+                velocity > fast -> ceil(position).toInt() - 1
+                else -> position.roundToInt()
+            }.coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0))
+            launch { pager.animateScrollToPage(target) }
+        }
+    }
+}
+
+/** How fast a mouse drag let go turns to the next page however little of it shows. */
+private val MouseFlingVelocity = 400.dp
 
 private suspend fun release(from: Offset, to: Offset, velocity: Offset = Offset.Zero, onFrame: (Offset) -> Unit) {
     Animatable(from, Offset.VectorConverter).animateTo(to, Motion.settle(), initialVelocity = velocity) {
