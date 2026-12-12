@@ -21,8 +21,6 @@ import oolong.client.model.PostContent
 import oolong.client.model.TextSpan
 import oolong.client.model.ThreadSummary
 import oolong.client.model.User
-import oolong.client.model.flat
-import oolong.client.model.tests
 import oolong.client.model.wordText
 import java.text.Normalizer
 import java.util.BitSet
@@ -275,16 +273,7 @@ private class CompiledRule(val rule: BlockRule, words: Keywords) {
     // turned around, it would otherwise match everything
     private val test: Test = compile(rule.condition, words)?.test ?: { false }
 
-    // A rule only about forums blocks their threads elsewhere; opening the forum itself shows them
-    private val forumOnly = rule.condition.tests.let { tests -> tests.isNotEmpty() && tests.all { it is Condition.Forum } } &&
-        rule.condition.flat()?.tests?.none { it.negated } == true
-
-    fun matches(subject: Subject): Boolean {
-        val place = subject.item.place
-        if (!rule.scope.covers(place)) return false
-        if (forumOnly && place == BlockPlace.Forum) return false
-        return test(subject)
-    }
+    fun matches(subject: Subject): Boolean = rule.scope.covers(subject.item.place) && test(subject)
 }
 
 /**
