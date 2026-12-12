@@ -56,6 +56,7 @@ import oolong.client.ui.designsystem.trimToCharacters
 import oolong.client.ui.videoview.VideoCover
 import oolong.client.ui.videoview.ViewerVideo
 import oolong.client.util.StringUtil
+import oolong.client.util.bidiIsolated
 import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.SmoothCornerShape
 
@@ -213,11 +214,11 @@ fun List<TextSpan>.toAnnotatedString(
         val accentLink = TextLinkStyles(SpanStyle(color = accent))
         forEach { span ->
             when (span) {
-                is TextSpan.Plain -> append(span.text)
+                is TextSpan.Plain -> append(span.text.bidiIsolated())
                 is TextSpan.Emoticon -> appendInlineContent(emoticonInlineId(span.id), alternateText = span.text)
                 is TextSpan.Link -> {
                     appendInlineContent("link_icon", alternateText = "🔗")
-                    withLink(links.url(span.url, accentLink)) { append(span.text) }
+                    withLink(links.url(span.url, accentLink)) { append(span.text.bidiIsolated()) }
                     span.actualHost?.let { host ->
                         withLink(links.url(span.url, TextLinkStyles(SpanStyle(color = warning)))) {
                             append(actualHostFormat.format(host))
@@ -225,15 +226,15 @@ fun List<TextSpan>.toAnnotatedString(
                     }
                 }
 
-                is TextSpan.Topic -> withLink(links.topic(span.name, accentLink)) { append(span.text) }
+                is TextSpan.Topic -> withLink(links.topic(span.name, accentLink)) { append(span.text.bidiIsolated()) }
 
-                is TextSpan.Mention -> withLink(links.user(span.userId, accentLink)) { append(span.text) }
+                is TextSpan.Mention -> withLink(links.user(span.userId, accentLink)) { append(span.text.bidiIsolated()) }
 
                 is TextSpan.VideoLink -> {
                     appendInlineContent("video_icon", alternateText = "🎥")
                     withLink(links.url(span.url, accentLink)) {
                         append(videoTag)
-                        append(span.text)
+                        append(span.text.bidiIsolated())
                     }
                 }
             }

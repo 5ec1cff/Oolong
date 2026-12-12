@@ -110,12 +110,12 @@ object StringUtil {
         val showBoth = Settings.of(context)[SettingKeys.ShowBothUsernameAndNickname]
         return buildAnnotatedString {
             if (showBoth && !nickname.isNullOrBlank() && username != nickname && username.isNotBlank()) {
-                append(nickname)
+                append(nickname.bidiIsolated())
                 withStyle(SpanStyle(color = color)) {
-                    append("($username)")
+                    append("(${username.bidiIsolated()})")
                 }
             } else {
-                append(nickname?.takeIf { it.isNotBlank() } ?: username)
+                append((nickname?.takeIf { it.isNotBlank() } ?: username).bidiIsolated())
             }
         }
     }
