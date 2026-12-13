@@ -81,9 +81,15 @@ internal class ImConnection(
         try {
             withTimeout(timeoutMillis) { opened.await() }
         } catch (e: Exception) {
-            close()
+            cancel(e)
             throw e
         }
+    }
+
+    private fun cancel(cause: Throwable) {
+        closed = true
+        if (::socket.isInitialized) socket.cancel()
+        fail(cause)
     }
 
     /** Sends [payload] as command [cmd] and waits at most [timeoutMillis] for its answer. */

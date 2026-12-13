@@ -4,7 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import oolong.client.media.image.downloadImage
-import oolong.client.ui.components.pictureName
+import oolong.client.media.pictureName
 import java.io.File
 
 /**

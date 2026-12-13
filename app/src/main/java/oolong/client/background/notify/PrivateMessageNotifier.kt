@@ -65,7 +65,13 @@ class PrivateMessageNotifier @Inject constructor(
     @SuppressLint("MissingPermission") // Checked by areNotificationsEnabled
     private suspend fun notify(manager: NotificationManagerCompat, uid: Long, peer: User, messages: List<PrivateMessage>) {
         val avatar = StringUtil.getAvatarUrl(peer.portrait).takeIf { it.isNotEmpty() }?.let { url ->
-            withTimeoutOrNull(AvatarTimeoutMillis) { context.loadBitmap(url) }
+            withTimeoutOrNull(AvatarTimeoutMillis) {
+                context.loadBitmap(url) {
+                    size(256)
+                    precision(coil3.size.Precision.INEXACT)
+                    memoryCachePolicy(coil3.request.CachePolicy.DISABLED)
+                }
+            }
         }
         val sender = Person.Builder()
             .setKey(peer.id.toString())

@@ -50,6 +50,8 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Where keeping up with the server stands. */
 sealed interface PrivateMessageSync {
@@ -361,10 +363,17 @@ class PrivateMessageRepository @Inject constructor(
                         }
                         catchUp(uid, group.id)
                     }
-                    failures = 0
+                    val connectedAt = TimeSource.Monotonic.markNow()
                     emit(PrivateMessageSync.Live)
                     server.awaitDisconnect()
                     this.coroutineContext.cancelChildren()
+                    if (connectedAt.elapsedNow() >= StableConnectionDuration) {
+                        failures = 0
+                    } else {
+                        failures++
+                        server.close()
+                        delay(RetryDelaysMillis[(failures - 1).coerceAtMost(RetryDelaysMillis.lastIndex)])
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -446,6 +455,9 @@ class PrivateMessageRepository @Inject constructor(
 
         private const val MaxPulls = 50
         private const val FreshSeconds = 7 * 24 * 3600L
+
+        /** How long a session must stay live before a drop resets the reconnect backoff. */
+        private val StableConnectionDuration = 30.seconds
         private val RetryDelaysMillis = longArrayOf(3_000, 10_000, 30_000, 60_000)
     }
 }

@@ -62,7 +62,7 @@ class ReplyViewModelTest {
 
     @Test
     fun `a picture picked again is kept once`() = runTest {
-        val viewModel = ReplyViewModel(repository, mockk(relaxed = true), backgroundScope)
+        val viewModel = ReplyViewModel(repository, mockk(relaxed = true))
         viewModel.addImages(listOf("content://a", "content://b"))
         viewModel.addImages(listOf("content://b", "content://c"))
 

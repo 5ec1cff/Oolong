@@ -285,7 +285,7 @@ object NetworkIdentityModule {
     fun provideImRemoteDataSource(
         commonParams: CommonParams,
         device: DeviceIdentity,
-    ): ImRemoteDataSource = ImRemoteDataSource(commonParams, device)
+    ): ImRemoteDataSource = ImRemoteDataSource(commonParams, device, client = SharedOkHttp.client)
 
     @Provides
     @Singleton

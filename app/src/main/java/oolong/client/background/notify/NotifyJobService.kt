@@ -37,7 +37,7 @@ class NotifyJobService : JobService() {
     lateinit var accounts: AccountRepository
 
     @Inject
-    lateinit var privateMessages: PrivateMessageNotifier
+    lateinit var privateMessages: dagger.Lazy<PrivateMessageNotifier>
 
     private val scope = MainScope()
     private var activeJob: Job? = null
@@ -136,7 +136,7 @@ class NotifyJobService : JobService() {
                 // The count only says some came; what they say comes from the private message server
                 if ((message.pletter?.toIntOrNull() ?: 0) > 0) {
                     try {
-                        privateMessages.pullAndNotify()
+                        privateMessages.get().pullAndNotify()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

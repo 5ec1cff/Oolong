@@ -110,7 +110,8 @@ fun DraftsPage(
             }
             return@GlassScaffold
         }
-        val context = LocalContext.current
+        val keepEditing = stringResource(id = R.string.editor_keep_editing)
+        val deleteLabel = stringResource(id = R.string.title_delete)
         MyLazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
             items(list, key = { it.key }) { draft ->
                 val open = { navigator.navigate(draft.destination()) }
@@ -119,8 +120,8 @@ fun DraftsPage(
                     onOpen = open,
                     menu = {
                         listOf(
-                            ContextMenuItem(Symbols.Edit, context.getString(R.string.editor_keep_editing)) { open() },
-                            ContextMenuItem(Symbols.Delete, context.getString(R.string.title_delete)) {
+                            ContextMenuItem(Symbols.Edit, keepEditing) { open() },
+                            ContextMenuItem(Symbols.Delete, deleteLabel) {
                                 deleting = draft.key
                                 deleteDialog.show()
                             },
