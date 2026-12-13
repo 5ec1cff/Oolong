@@ -1,6 +1,7 @@
 package oolong.client.ui.designsystem
 
 import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,6 +61,12 @@ import kotlin.math.roundToInt
 val LocalChromePadding = staticCompositionLocalOf { PaddingValues(0.dp) }
 
 private val LocalSharedScaffoldGlass = staticCompositionLocalOf<GlassSource?> { null }
+
+/** Z-index of a child [GlassScaffold] participating in its parent's shared Haze source. */
+internal val LocalSharedHazeZIndex = staticCompositionLocalOf { 0f }
+
+/** When true, a child [GlassScaffold] temporarily stops registering its content in the shared Haze source. */
+internal val LocalSuppressSharedHaze = staticCompositionLocalOf { false }
 
 private enum class GlassScaffoldSlot { Content, TopBar, Fab, Snackbar, Floating }
 
@@ -165,7 +172,10 @@ fun GlassScaffold(
     // size stayed, as a row scrolled sideways, under the app's lookahead.
     val bottomBarHeightState = remember { mutableIntStateOf(0) }
     val glassTier = currentGlassTier()
-    val captureContent = sampleContent && glassTier != GlassTier.Solid
+    val sharedZIndex = if (sharedParent != null) LocalSharedHazeZIndex.current else 0f
+    val suppressCapture = sharedParent != null && LocalSuppressSharedHaze.current
+    val captureContent = sampleContent && !suppressCapture && glassTier != GlassTier.Solid
+    val contentDrawsBackground = sharedParent != null && captureContent && backgroundColor.alpha > 0f
     val canHostTopBarBackground = captureContent && wallpaper == null && chromeStyle != ChromeStyle.Classic
     val topBarEdge = remember { GlassTopBarEdge(canHostTopBarBackground) }
     SideEffect { topBarEdge.canHostBackground = canHostTopBarBackground }
@@ -197,7 +207,7 @@ fun GlassScaffold(
                 }
                 // Which way the content is going, for what follows that rather than where it is
                 .nestedScroll(pageScroll.scrollWatcher),
-            color = backgroundColor,
+            color = if (contentDrawsBackground) Color.Transparent else backgroundColor,
             contentColor = contentColor,
         ) {
             SubcomposeLayout { constraints ->
@@ -260,7 +270,14 @@ fun GlassScaffold(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (captureContent) Modifier.hazeSource(hazeState, key = glassSource.key) else Modifier)
+                            .then(
+                                if (captureContent) {
+                                    Modifier.hazeSource(hazeState, zIndex = sharedZIndex, key = glassSource.key)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .then(if (contentDrawsBackground) Modifier.background(backgroundColor) else Modifier)
                     ) {
                         CompositionLocalProvider(LocalSharedScaffoldGlass provides childShared) {
                             page {

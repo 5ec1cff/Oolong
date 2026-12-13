@@ -40,6 +40,8 @@ import oolong.client.ui.designsystem.GlassScaffold
 import oolong.client.ui.designsystem.LazyLoadHorizontalPager
 import oolong.client.ui.designsystem.LocalChromePadding
 import oolong.client.ui.designsystem.LocalNavigationRailShown
+import oolong.client.ui.designsystem.LocalSharedHazeZIndex
+import oolong.client.ui.designsystem.LocalSuppressSharedHaze
 import oolong.client.ui.designsystem.LocalTopBarEnd
 import oolong.client.ui.designsystem.LocalTopBarEndRoom
 import oolong.client.ui.designsystem.MyBackHandler
@@ -93,6 +95,7 @@ fun MainPage(
     val onReselected: (Int) -> Unit = { tabs.reselect(navigationItems[it].id) }
     val search = rememberMainSearchState()
     val searchShown by remember { derivedStateOf { search.progress.value > 0f } }
+    val searchCoversTabs by remember { derivedStateOf { search.progress.value >= 0.5f } }
     var searchActivated by rememberSaveable { mutableStateOf(false) }
     val searchActive = searchActivated || search.open || searchShown
     LaunchedEffect(searchActive) {
@@ -211,46 +214,52 @@ fun MainPage(
                         else -> null
                     }
                 }
-                LazyLoadHorizontalPager(
-                    state = pagerState,
-                    key = { navigationItems[it].id },
-                    // Gives way to search, which on the translucent theme has no ground of its own
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = 1f - search.progress.value },
-                    verticalAlignment = Alignment.Top,
-                    userScrollEnabled = swipeTabs && showBottomNavigation && !search.open,
-                ) { page ->
-                    // Only the tab in view, so the field search opens from is the one that shows
-                    CompositionLocalProvider(
-                        LocalTopBarEnd provides barSearch.takeIf {
-                            page == pagerState.currentPage &&
-                                (!showBottomNavigation || navigationItems[page].id in TopSearchButtonTabs)
-                        },
-                        LocalTopBarEndRoom provides barSearchRoom,
-                    ) {
-                        when (navigationItems[page].id) {
-                            MainTabs.HOME -> HomePage(
-                                canOpenExplore = navigationItems.any { item -> item.id == MainTabs.EXPLORE },
-                                showSearchBox = false,
-                                searchField = if (showBottomNavigation && searchAtTop) {
-                                    { TopSearchField(state = search, onOpen = openSearch) }
-                                } else {
-                                    null
-                                },
-                            ) {
-                                tabs.selected = MainTabs.EXPLORE
-                            }
+                CompositionLocalProvider(LocalSuppressSharedHaze provides searchCoversTabs) {
+                    LazyLoadHorizontalPager(
+                        state = pagerState,
+                        key = { navigationItems[it].id },
+                        // Gives way to search, which on the translucent theme has no ground of its own
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = 1f - search.progress.value },
+                        verticalAlignment = Alignment.Top,
+                        userScrollEnabled = swipeTabs && showBottomNavigation && !search.open,
+                    ) { page ->
+                        // Only the tab in view, so the field search opens from is the one that shows
+                        CompositionLocalProvider(
+                            LocalTopBarEnd provides barSearch.takeIf {
+                                page == pagerState.currentPage &&
+                                    (!showBottomNavigation || navigationItems[page].id in TopSearchButtonTabs)
+                            },
+                            LocalTopBarEndRoom provides barSearchRoom,
+                        ) {
+                            when (navigationItems[page].id) {
+                                MainTabs.HOME -> HomePage(
+                                    canOpenExplore = navigationItems.any { item -> item.id == MainTabs.EXPLORE },
+                                    showSearchBox = false,
+                                    searchField = if (showBottomNavigation && searchAtTop) {
+                                        { TopSearchField(state = search, onOpen = openSearch) }
+                                    } else {
+                                        null
+                                    },
+                                ) {
+                                    tabs.selected = MainTabs.EXPLORE
+                                }
 
-                            MainTabs.EXPLORE -> ExplorePage()
-                            MainTabs.NOTIFICATIONS -> NotificationsTab()
-                            MainTabs.USER -> UserPage()
+                                MainTabs.EXPLORE -> ExplorePage()
+                                MainTabs.NOTIFICATIONS -> NotificationsTab()
+                                MainTabs.USER -> UserPage()
+                            }
                         }
                     }
                 }
                 // From the moment it opens, before it shows, see [MainSearchState.open]
                 if ((search.open || searchShown) && searchViewModel != null && searchUiState != null) {
-                    CompositionLocalProvider(LocalChromePadding provides mainSearchPadding(searchAtTop)) {
+                    CompositionLocalProvider(
+                        LocalChromePadding provides mainSearchPadding(searchAtTop),
+                        LocalSharedHazeZIndex provides 1f,
+                        LocalSuppressSharedHaze provides !searchShown,
+                    ) {
                         Box(modifier = Modifier.graphicsLayer { alpha = search.progress.value }) {
                             MainSearchContent(
                                 state = searchUiState,
