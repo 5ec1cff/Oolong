@@ -59,6 +59,9 @@ class BottomSheetSceneStrategy<T : Any>(private val onBack: () -> Unit) : SceneS
     }
 }
 
+/** Whether [scene] is a bottom sheet, which dims the whole window, chrome and all. */
+fun isBottomSheet(scene: Scene<*>): Boolean = scene is BottomSheetScene<*>
+
 private class BottomSheetScene<T : Any>(
     private val entry: NavEntry<T>,
     override val previousEntries: List<NavEntry<T>>,

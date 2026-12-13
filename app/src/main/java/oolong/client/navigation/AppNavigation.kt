@@ -335,7 +335,7 @@ fun AppNavDisplay(
                                     modifier = Modifier.fillMaxSize(),
                                     onShown = { shown ->
                                         coverShown = shown.any { chrome.covers(it) }
-                                        sheetShown = shown.any { isFormSheet(it) }
+                                        sheetShown = shown.any { isFormSheet(it) || isBottomSheet(it) }
                                     },
                                 ) { from, to, peek ->
                                     PageTransitions.between(from, to, overlap, relayout, peek, pageOrigins, chrome.takeIf { showRail })
