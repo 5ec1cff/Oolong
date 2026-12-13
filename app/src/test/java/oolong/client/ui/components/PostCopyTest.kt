@@ -32,6 +32,23 @@ class PostCopyTest {
     }
 
     @Test
+    fun `all copy modes unwrap check links and compare labels against the original address`() {
+        val url = "https://example.com?a=1&b=2"
+        val check = "https://tieba.baidu.com/mo/q/checkurl?url=https%3A%2F%2Fexample.com%3Fa%3D1%26b%3D2"
+        val content = persistentListOf<PostContent>(PostContent.Text(persistentListOf(
+            TextSpan.Link("网页", check), TextSpan.Plain(" "), TextSpan.Link(url, check),
+            TextSpan.Plain(" "), TextSpan.Link(check, check),
+        )))
+        val expected = "[网页]($url) $url $url"
+        val linkedPost = post.copy(content = content)
+        assertEquals(expected, postCopyText(PostCopyAction.Full, 9000, linkedPost))
+        assertEquals("帖子标题\nhttps://tieba.baidu.com/p/9000?pid=77#77\n$expected", postCopyText(PostCopyAction.FullWithLink, 9000, linkedPost))
+        assertEquals(expected, oolong.client.ui.designsystem.WordPickerState(copyPieces(content)).copied)
+        val comment = SubPost(201, post.author, content, time = 0)
+        assertEquals(expected, postCopyText(PostCopyAction.Full, 9000, post, comment))
+    }
+
+    @Test
     fun `copy text and link includes the title only for the first floor`() {
         assertEquals("帖子标题\nhttps://tieba.baidu.com/p/9000?pid=77#77\n$body", postCopyText(PostCopyAction.FullWithLink, 9000, post))
         assertEquals("https://tieba.baidu.com/p/9000?pid=77#77\n$body", postCopyText(PostCopyAction.FullWithLink, 9000, post.copy(floor = 2)))

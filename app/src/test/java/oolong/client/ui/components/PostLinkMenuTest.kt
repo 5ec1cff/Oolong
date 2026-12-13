@@ -92,6 +92,16 @@ class PostLinkMenuTest {
     }
 
     @Test
+    fun `copying a check link writes the original address`() {
+        open(TextSpan.Link("网页", "https://tieba.baidu.com/mo/q/checkurl?url=https%3A%2F%2Fexample.com%2Freal%3Fpid%3D123&urlrefer=post"))
+        composeRule.onNodeWithTag("body", useUnmergedTree = true).performTouchInput { longClick(linkPosition()) }
+        composeRule.runOnIdle { menus.request!!.items.first().onClick() }
+        val clipboard = composeRule.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(url, clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals(emptyList(), opened)
+    }
+
+    @Test
     fun `video links have the same long press menu`() {
         open(TextSpan.VideoLink("视频", url))
         composeRule.onNodeWithTag("body", useUnmergedTree = true).performTouchInput { longClick(linkPosition()) }

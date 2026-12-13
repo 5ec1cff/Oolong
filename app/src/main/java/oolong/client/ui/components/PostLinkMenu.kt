@@ -23,6 +23,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLayoutResult
 import oolong.client.R
+import oolong.client.data.link.originalLink
 import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.LocalContextMenus
 import oolong.client.ui.designsystem.theme.Symbols
@@ -59,7 +60,7 @@ internal fun Modifier.postLinkMenu(text: AnnotatedString, layout: () -> TextLayo
                 val at = coordinates?.takeIf { it.isAttached }?.localToWindow(down.position) ?: return@awaitEachGesture
                 menus.show(
                     listOf(
-                        ContextMenuItem(Symbols.ContentCopy, copy) { TiebaUtil.copyText(context, link.url) },
+                        ContextMenuItem(Symbols.ContentCopy, copy) { TiebaUtil.copyText(context, originalLink(link.url)) },
                         ContextMenuItem(Symbols.Link, open) { link.linkInteractionListener?.onClick(link) },
                     ),
                     anchor = Rect(at, Size.Zero),
