@@ -51,15 +51,16 @@ class Settings internal constructor(private val store: DataStore<Preferences>) {
     init {
         scope.launch {
             store.data.collect { stored ->
-                synchronized(pending) {
+                val updates = synchronized(pending) {
                     // A write still on its way wins over what the store held before it
                     val next = if (pending.isEmpty()) {
                         stored
                     } else {
                         stored.toMutablePreferences().apply { pending.keys.forEach { copy(it, values.value, this) } }
                     }
-                    updateValues(next)
+                    recordValues(next)
                 }
+                applyStateUpdates(updates)
             }
         }
     }
@@ -71,8 +72,12 @@ class Settings internal constructor(private val store: DataStore<Preferences>) {
 
     /** Shared [State] for [setting], avoiding per-composable Flow/coroutine collectors. */
     @Suppress("UNCHECKED_CAST")
-    internal fun <T> stateOf(setting: Setting<T>): State<T> =
-        states.computeIfAbsent(setting) { mutableStateOf(this[setting]) } as State<T>
+    internal fun <T> stateOf(setting: Setting<T>): State<T> {
+        states[setting]?.let { return it as State<T> }
+        return synchronized(pending) {
+            states.computeIfAbsent(setting) { mutableStateOf(this[setting]) }
+        } as State<T>
+    }
 
     /** The setting's value now and whenever it changes. */
     fun <T> flow(setting: Setting<T>): Flow<T> = values.map { it[setting.key] ?: setting.default }.distinctUntilChanged()
@@ -106,25 +111,31 @@ class Settings internal constructor(private val store: DataStore<Preferences>) {
     @VisibleForTesting
     internal suspend fun clear() {
         write(emptyList()) { it.clear() }.join()
-        updateValues(store.data.first())
+        val stored = store.data.first()
+        val updates = synchronized(pending) { recordValues(stored) }
+        applyStateUpdates(updates)
     }
 
-    private fun updateValues(next: Preferences) {
+    /** Updates [values] under [pending] and collects any tracked [states] whose value changed. */
+    private fun recordValues(next: Preferences): List<Pair<MutableState<Any?>, Any?>> {
         values.value = next
-        if (states.isEmpty()) return
-        var anyChanged = false
+        if (states.isEmpty()) return emptyList()
+        var changed: ArrayList<Pair<MutableState<Any?>, Any?>>? = null
         for ((setting, state) in states) {
             val value = next[setting.key] ?: setting.default
             if (state.value != value) {
-                anyChanged = true
-                break
+                (changed ?: ArrayList<Pair<MutableState<Any?>, Any?>>(4).also { changed = it }).add(state to value)
             }
         }
-        if (!anyChanged) return
+        return changed ?: emptyList()
+    }
+
+    /** Applies [updates] outside the [pending] monitor so snapshot locks never nest inside it. */
+    private fun applyStateUpdates(updates: List<Pair<MutableState<Any?>, Any?>>) {
+        if (updates.isEmpty()) return
         Snapshot.withMutableSnapshot {
-            for ((setting, state) in states) {
-                val value = next[setting.key] ?: setting.default
-                if (state.value != value) state.value = value
+            for ((state, value) in updates) {
+                state.value = value
             }
         }
     }
@@ -132,10 +143,11 @@ class Settings internal constructor(private val store: DataStore<Preferences>) {
     private fun write(key: Preferences.Key<*>, change: (MutablePreferences) -> Unit) = write(listOf(key), change)
 
     private fun write(keys: List<Preferences.Key<*>>, change: (MutablePreferences) -> Unit): Job {
-        synchronized(pending) {
+        val updates = synchronized(pending) {
             keys.forEach { pending[it] = (pending[it] ?: 0) + 1 }
-            updateValues(values.value.toMutablePreferences().apply(change))
+            recordValues(values.value.toMutablePreferences().apply(change))
         }
+        applyStateUpdates(updates)
         return scope.launch(writes) {
             try {
                 store.edit(change)

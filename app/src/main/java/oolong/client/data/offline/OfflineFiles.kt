@@ -1,6 +1,8 @@
 package oolong.client.data.offline
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import oolong.client.ui.components.avatarName
 import oolong.client.ui.components.pictureName
 import java.io.File
@@ -42,20 +44,23 @@ internal object OfflineFiles {
     @Volatile
     private var index: ConcurrentHashMap<String, File>? = null
 
-    /** Whether the saved picture index is already loaded in memory. */
-    val isIndexed: Boolean get() = index != null
-
     /** Builds the saved picture index ahead of time (call from an IO dispatcher). */
     fun warmUp(context: Context) {
         pictures(context)
     }
 
-    /** Fast in-memory lookup when already indexed, without touching the filesystem. */
-    fun pictureIfIndexed(url: String): File? {
-        val map = index ?: return null
-        if (map.isEmpty()) return null
-        val name = nameOf(url) ?: return null
-        return map[name]
+    /**
+     * Returns the saved file for [url], reading directly from memory once indexed and falling back
+     * to [Dispatchers.IO] only on the first unindexed lookup.
+     */
+    suspend fun findPicture(context: Context, url: String): File? {
+        val map = index
+        if (map != null) {
+            if (map.isEmpty()) return null
+            val name = nameOf(url) ?: return null
+            return map[name]
+        }
+        return withContext(Dispatchers.IO) { picture(context, url) }
     }
 
     /** The saved picture the address [url] shows, if one is saved. */

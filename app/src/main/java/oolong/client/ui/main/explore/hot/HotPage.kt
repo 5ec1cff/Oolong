@@ -31,19 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.toImmutableList
@@ -76,10 +71,12 @@ import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.SegmentedControl
 import oolong.client.ui.designsystem.onSecondaryClick
+import oolong.client.ui.designsystem.rememberCoordinatesRef
 import oolong.client.ui.designsystem.states.DefaultLoadingScreen
 import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
+import oolong.client.ui.designsystem.trackCoordinates
 import oolong.client.ui.main.OnTabReselected
 import oolong.client.ui.main.explore.FeedThreadEvents
 import oolong.client.ui.main.explore.rememberFeedThreadEvents
@@ -359,9 +356,9 @@ private fun HotThreadRow(
     val thread = item.ranked.thread
     val menus = LocalContextMenus.current
     val origin = rememberPageOrigin()
+    val coords = rememberCoordinatesRef()
     val holder = remember {
         object {
-            var coordinates: LayoutCoordinates? = null
             var pressAt: Offset = Offset.Zero
             var peeking: Boolean = false
         }
@@ -372,36 +369,28 @@ private fun HotThreadRow(
         modifier = modifier
             .fillMaxWidth()
             .pageOrigin(origin)
-            .onPlaced { holder.coordinates = it }
+            .trackCoordinates(coords)
             .pointerInput(menus) {
                 // The finger that opened the peek can slide onto its actions and lift
                 awaitEachGesture {
                     // Ahead of the row's own handling, so a right click already knows where it landed
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    holder.pressAt = holder.coordinates?.takeIf { it.isAttached }?.localToWindow(down.position) ?: Offset.Zero
+                    holder.pressAt = coords.localToWindow(down.position) ?: Offset.Zero
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull() ?: break
                         if (!change.pressed) {
-                            if (holder.peeking) {
-                                holder.coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)?.let {
-                                    menus?.liftFinger(it)
-                                }
-                            }
+                            if (holder.peeking) coords.localToWindow(change.position)?.let { menus?.liftFinger(it) }
                             holder.peeking = false
                             break
                         }
-                        if (holder.peeking) {
-                            holder.coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)?.let {
-                                menus?.moveFinger(it)
-                            }
-                        }
+                        if (holder.peeking) coords.localToWindow(change.position)?.let { menus?.moveFinger(it) }
                     }
                 }
             }
             .onSecondaryClick(enabled = peek != null) {
-                val layout = holder.coordinates?.takeIf { it.isAttached } ?: return@onSecondaryClick
+                val from = coords.windowRect() ?: return@onSecondaryClick
                 holder.peeking = true
-                peek?.invoke(thread, Rect(layout.positionInWindow(), layout.size.toSize()), holder.pressAt, origin)
+                peek?.invoke(thread, from, holder.pressAt, origin)
             }
             .combinedClickable(
                 onClick = {
@@ -411,9 +400,9 @@ private fun HotThreadRow(
                 onLongClickLabel = stringResource(R.string.btn_preview),
                 onLongClick = peek?.let {
                     {
-                        holder.coordinates?.takeIf { it.isAttached }?.let { layout ->
+                        coords.windowRect()?.let { from ->
                             holder.peeking = true
-                            it(thread, Rect(layout.positionInWindow(), layout.size.toSize()), holder.pressAt, origin)
+                            it(thread, from, holder.pressAt, origin)
                         }
                     }
                 },

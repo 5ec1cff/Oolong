@@ -584,7 +584,7 @@ private data class OpenedFloor(
     val loading: Boolean = false,
     val failed: Boolean = false,
 ) {
-    private val merged: List<SubPost> by lazy(LazyThreadSafetyMode.NONE) {
+    private val merged: List<SubPost> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         (preview + fetched).distinctBy { it.id }
     }
 

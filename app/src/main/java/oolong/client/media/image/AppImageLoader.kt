@@ -8,9 +8,8 @@ import coil3.gif.GifDecoder
 import coil3.intercept.Interceptor
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import oolong.client.data.identity.SharedOkHttp
 import oolong.client.data.offline.OfflineFiles
 
 /**
@@ -25,7 +24,7 @@ import oolong.client.data.offline.OfflineFiles
  * answer counts as a failure instead.
  */
 fun newAppImageLoader(context: Context): ImageLoader {
-    val client = oolong.client.data.identity.SharedOkHttp.client.newBuilder()
+    val client = SharedOkHttp.client.newBuilder()
         .addInterceptor { chain ->
             val agent = System.getProperty("http.agent")
             val request = if (agent.isNullOrEmpty()) chain.request() else chain.request().newBuilder().header("User-Agent", agent).build()
@@ -43,11 +42,7 @@ fun newAppImageLoader(context: Context): ImageLoader {
             add(
                 Interceptor { chain ->
                     val url = chain.request.data as? String
-                    val saved = when {
-                        url == null -> null
-                        OfflineFiles.isIndexed -> OfflineFiles.pictureIfIndexed(url)
-                        else -> withContext(Dispatchers.IO) { OfflineFiles.picture(context, url) }
-                    }
+                    val saved = url?.let { OfflineFiles.findPicture(context, it) }
                     if (saved == null) chain.proceed() else chain.withRequest(chain.request.newBuilder().data(saved).build()).proceed()
                 },
             )

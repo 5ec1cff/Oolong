@@ -188,19 +188,23 @@ object EmoticonManager {
             emoticonMapping.putAll(emoticonCache.mapping)
         }
         // Index already-downloaded emoticon files once on IO so composition never calls File.exists()
-        getEmoticonCacheDir().listFiles()?.forEach { file ->
+        indexEmoticonDir(getEmoticonCacheDir())
+        indexEmoticonDir(getEmoticonDir())
+        if (changed) updateCache()
+        coroutineScope.launch {
+            runCatching { fetchEmoticons(context) }
+        }
+    }
+
+    private fun indexEmoticonDir(dir: File) {
+        dir.listFiles()?.forEach { file ->
             if (file.isFile && file.name.endsWith(".png")) {
                 downloadedFiles[file.name.removeSuffix(".png")] = file
             }
         }
-        if (changed) updateCache()
-        coroutineScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { fetchEmoticons(context) }
-            }
-        }
     }
 
+    @Synchronized
     private fun updateCache() {
         runCatching {
             val emoticonDataCacheFile = File(getEmoticonCacheDir(), "emoticon_data_cache")
@@ -255,12 +259,19 @@ object EmoticonManager {
         val realId = EmoticonUtil.normalizeEmoticonId(id)
         if (getEmoticonResId(context, realId) != 0) return@withContext true
         val kept = File(getEmoticonDir(), "$realId.png")
-        if (kept.exists()) return@withContext true
+        if (kept.exists()) {
+            downloadedFiles[realId] = kept
+            return@withContext true
+        }
         val cached = File(getEmoticonCacheDir(), "$realId.png")
-        if (cached.exists()) return@withContext cached.copyTo(kept, overwrite = true).exists()
+        if (cached.exists()) {
+            val copied = cached.copyTo(kept, overwrite = true).exists()
+            if (copied) downloadedFiles[realId] = kept
+            return@withContext copied
+        }
         val bitmap = context.loadBitmap(emoticonUrl(realId)) ?: return@withContext false
         ImageUtil.bitmapToFile(bitmap, kept, Bitmap.CompressFormat.PNG)
-        kept.exists()
+        kept.exists().also { if (it) downloadedFiles[realId] = kept }
     }
 
     private fun emoticonUrl(id: String) = "http://static.tieba.baidu.com/tb/editor/images/client/$id.png"

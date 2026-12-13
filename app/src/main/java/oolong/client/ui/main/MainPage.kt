@@ -94,10 +94,12 @@ fun MainPage(
     val search = rememberMainSearchState()
     val searchShown by remember { derivedStateOf { search.progress.value > 0f } }
     var searchActivated by rememberSaveable { mutableStateOf(false) }
-    if (search.open || searchShown) searchActivated = true
-    // Lazily create SearchViewModel only once the user opens search, avoiding SearchRepository +
-    // Room search-history Flow startup work on cold launch.
-    val searchViewModel: SearchViewModel? = if (searchActivated) hiltViewModel() else null
+    val searchActive = searchActivated || search.open || searchShown
+    LaunchedEffect(searchActive) {
+        if (searchActive) searchActivated = true
+    }
+    // Lazily create SearchViewModel only once search is opened.
+    val searchViewModel: SearchViewModel? = if (searchActive) hiltViewModel() else null
     val searchUiState = searchViewModel?.state?.collectAsStateWithLifecycle()?.value
     var searchInput by rememberSaveable { mutableStateOf("") }
     val searchKeyword = searchUiState?.keyword.orEmpty()

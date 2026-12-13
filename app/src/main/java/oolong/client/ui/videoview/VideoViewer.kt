@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -30,11 +31,13 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import oolong.client.R
@@ -195,7 +198,7 @@ class VideoViewer internal constructor(private val context: Context) {
 
     internal fun release() {
         releasePlayer()
-        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        scope.cancel()
     }
 
     private fun releasePlayer() {
@@ -208,7 +211,7 @@ class VideoViewer internal constructor(private val context: Context) {
     private fun createPlayer(): ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(VideoCache.dataSource(context)))
         .setLoadControl(
-            androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            DefaultLoadControl.Builder()
                 .setBufferDurationsMs(10_000, 20_000, 1_500, 3_000)
                 .build(),
         )
@@ -350,7 +353,7 @@ val LocalVideoViewer = staticCompositionLocalOf<VideoViewer?> { null }
 @Composable
 internal fun rememberVideoViewer(context: Context): VideoViewer {
     val viewer = remember(context) { VideoViewer(context.applicationContext) }
-    androidx.compose.runtime.DisposableEffect(viewer) {
+    DisposableEffect(viewer) {
         onDispose { viewer.release() }
     }
     return viewer

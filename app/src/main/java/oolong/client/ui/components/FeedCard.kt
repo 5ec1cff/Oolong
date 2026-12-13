@@ -1,5 +1,6 @@
 package oolong.client.ui.components
 
+import androidx.compose.animation.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -30,8 +31,8 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,10 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -62,7 +60,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.fastForEachIndexed
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -101,9 +98,11 @@ import oolong.client.ui.designsystem.onSecondaryClick
 import oolong.client.ui.designsystem.placeholder.PlaceholderHighlight
 import oolong.client.ui.designsystem.placeholder.fade
 import oolong.client.ui.designsystem.placeholder.placeholder
+import oolong.client.ui.designsystem.rememberCoordinatesRef
 import oolong.client.ui.designsystem.theme.CapTextScale
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
+import oolong.client.ui.designsystem.trackCoordinates
 import oolong.client.ui.photoview.LocalPhotoFloors
 import oolong.client.ui.photoview.LocalPhotoViewer
 import oolong.client.ui.photoview.getPhotoViewData
@@ -682,14 +681,18 @@ fun ThreadAgreeBtn(
     val emphasis = ExtendedTheme.colors.emphasis
     val secondary = ExtendedTheme.colors.textSecondary
     val contentColor = if (hasAgree) emphasis else secondary
-    val initialAgree = remember { hasAgree }
-    var animateColor by remember { mutableStateOf(false) }
-    if (hasAgree != initialAgree) animateColor = true
-    val animatedColor = if (!animateColor) {
+    val agreeLatch = remember {
+        object {
+            val initial = hasAgree
+            var animated = false
+        }
+    }
+    if (hasAgree != agreeLatch.initial) agreeLatch.animated = true
+    val animatedColor = if (!agreeLatch.animated) {
         contentColor
     } else {
-        val anim = remember { androidx.compose.animation.Animatable(if (initialAgree) emphasis else secondary) }
-        androidx.compose.runtime.LaunchedEffect(contentColor) {
+        val anim = remember { Animatable(if (agreeLatch.initial) emphasis else secondary) }
+        LaunchedEffect(contentColor) {
             anim.animateTo(contentColor, Motion.snap())
         }
         anim.value
@@ -785,9 +788,9 @@ fun FeedCard(
 ) {
     // A long press opens the card's menu, which the pressing finger can then slide onto and lift
     val menus = LocalContextMenus.current
+    val coords = rememberCoordinatesRef()
     val touchHolder = remember {
         object {
-            var coordinates: LayoutCoordinates? = null
             var pressAt: Offset = Offset.Zero
             var peeking: Boolean = false
         }
@@ -796,21 +799,20 @@ fun FeedCard(
         Modifier
     } else {
         Modifier
-            .onGloballyPositioned { touchHolder.coordinates = it }
+            .trackCoordinates(coords)
             .pointerInput(menus) {
                 awaitEachGesture {
                     // Ahead of the card's own handling, so a right click already knows where it landed
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    touchHolder.pressAt = touchHolder.coordinates?.localToWindow(down.position) ?: Offset.Zero
+                    touchHolder.pressAt = coords.localToWindow(down.position) ?: Offset.Zero
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                        val position = touchHolder.coordinates?.localToWindow(change.position) ?: break
                         if (!change.pressed) {
-                            if (touchHolder.peeking) menus?.liftFinger(position)
+                            if (touchHolder.peeking) coords.localToWindow(change.position)?.let { menus?.liftFinger(it) }
                             touchHolder.peeking = false
                             break
                         }
-                        if (touchHolder.peeking) menus?.moveFinger(position)
+                        if (touchHolder.peeking) coords.localToWindow(change.position)?.let { menus?.moveFinger(it) }
                     }
                 }
             }
@@ -913,9 +915,9 @@ fun FeedCard(
         onLongClickLabel = stringResource(R.string.btn_preview),
         onLongClick = onLongPress?.let { peek ->
             {
-                touchHolder.coordinates?.let {
+                coords.windowRect()?.let { from ->
                     touchHolder.peeking = true
-                    peek(thread, Rect(it.positionInWindow(), it.size.toSize()), touchHolder.pressAt, origin)
+                    peek(thread, from, touchHolder.pressAt, origin)
                 }
             }
         },

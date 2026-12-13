@@ -7,10 +7,7 @@ import androidx.compose.material.LocalContentAlpha
 import androidx.compose.material.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,10 +32,14 @@ fun ToggleIcon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current.copy(alpha = LocalContentAlpha.current),
 ) {
-    val initialChecked = remember { checked }
-    var animating by remember { mutableStateOf(false) }
-    if (checked != initialChecked) animating = true
-    if (!animating) {
+    val latch = remember {
+        object {
+            val initial = checked
+            var animated = false
+        }
+    }
+    if (checked != latch.initial) latch.animated = true
+    if (!latch.animated) {
         Icon(
             imageVector = if (checked) on else off,
             contentDescription = contentDescription,
@@ -47,7 +48,7 @@ fun ToggleIcon(
         )
         return
     }
-    val progress = remember { Animatable(if (initialChecked) 1f else 0f, Motion.ProgressThreshold) }
+    val progress = remember { Animatable(if (latch.initial) 1f else 0f, Motion.ProgressThreshold) }
     LaunchedEffect(checked) {
         progress.animateTo(
             if (checked) 1f else 0f,

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -348,10 +349,6 @@ class QueryClient(
         listScope.launch { entityChangesFor(id).collect { pager.update { items -> latest(items, query.normalize) } } }
     }
 
-    /** Keeps [entities] while [holder] holds them, along with what it held already unless [replace] is true. */
-    internal fun hold(holder: Any, entities: Map<EntityKey, Any>, replace: Boolean = false) =
-        state.update { it.put(entities).holding(holder, entities.keys, replace) }
-
     /** Stores [changed] entities and replaces what [holder] holds with [heldKeys], pruning released entities. */
     internal fun holdKeys(holder: Any, changed: Map<EntityKey, Any>, heldKeys: Set<EntityKey>) =
         state.update { it.put(changed).holding(holder, heldKeys, replace = true) }
@@ -382,13 +379,8 @@ class QueryClient(
         return result ?: items
     }
 
-    /** Emits whenever an entity changes. */
-    internal val entityChanges: Flow<Unit> = state
-        .distinctUntilChanged { old, new -> old.entities === new.entities && old.layers === new.layers }
-        .map { }
-
     /** Emits whenever an entity held by [holder] changes (conflation-safe via per-entity revisions). */
-    internal fun entityChangesFor(holder: Any): Flow<Unit> = kotlinx.coroutines.flow.flow {
+    internal fun entityChangesFor(holder: Any): Flow<Unit> = flow {
         var lastRevision = -1L
         state.collect { snapshot ->
             if (lastRevision < 0L) {
@@ -515,35 +507,29 @@ private data class Snapshot(
 
     fun addLayer(layer: Layer): Snapshot {
         val nextRev = revision + 1
-        val newRevs = entityRevisions.mutate { revs ->
-            layer.changes.forEach { (key, _) -> revs[key] = nextRev }
-        }
-        return copy(layers = layers.add(layer), revision = nextRev, entityRevisions = newRevs)
+        return copy(layers = layers.add(layer), revision = nextRev, entityRevisions = bumpedRevisions(layer, nextRev))
     }
 
     fun removeLayer(layer: Layer): Snapshot {
         val nextRev = revision + 1
-        val newRevs = entityRevisions.mutate { revs ->
-            layer.changes.forEach { (key, _) -> revs[key] = nextRev }
-        }
-        return copy(layers = layers.remove(layer), revision = nextRev, entityRevisions = newRevs)
+        return copy(layers = layers.remove(layer), revision = nextRev, entityRevisions = bumpedRevisions(layer, nextRev))
     }
 
     /** Applies [layer] to the entities, ending it if it is running. */
     fun commit(layer: Layer): Snapshot {
         val nextRev = revision + 1
-        val newRevs = entityRevisions.mutate { revs ->
-            layer.changes.forEach { (key, _) -> revs[key] = nextRev }
-        }
         return copy(
             entities = layer.changes.fold(entities) { result, (key, _) ->
                 result[key]?.let { result.put(key, layer.apply(key, it)) } ?: result
             },
             layers = layers.remove(layer),
             revision = nextRev,
-            entityRevisions = newRevs,
+            entityRevisions = bumpedRevisions(layer, nextRev),
         )
     }
+
+    private fun bumpedRevisions(layer: Layer, rev: Long): PersistentMap<EntityKey, Long> =
+        entityRevisions.mutate { revs -> layer.changes.forEach { (key, _) -> revs[key] = rev } }
 
     /** Drops what [holder] holds, and with it the entities nothing else holds. */
     fun release(holder: Any): Snapshot {

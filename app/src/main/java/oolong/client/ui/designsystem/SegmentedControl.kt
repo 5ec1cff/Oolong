@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,7 +97,7 @@ fun SegmentedControl(
     val inset = with(LocalDensity.current) { TrackInset.toPx() }
     val count = options.size
     // The option under the pill, so the labels follow it while it is dragged
-    val highlighted by remember { androidx.compose.runtime.derivedStateOf { position.value.roundToInt() } }
+    val highlighted by remember { derivedStateOf { position.value.roundToInt() } }
 
     Box(modifier = modifier) {
         Row(

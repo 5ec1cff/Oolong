@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -30,11 +29,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -46,12 +41,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.withTimeoutOrNull
 import oolong.client.R
 import oolong.client.ui.components.ContentImage
 import oolong.client.ui.components.shouldLoadImage
+import oolong.client.ui.designsystem.rememberCoordinatesRef
 import oolong.client.ui.designsystem.theme.Symbols
+import oolong.client.ui.designsystem.trackCoordinates
 import oolong.core.designsystem.theme.Corners
 import kotlin.math.roundToInt
 
@@ -70,22 +66,13 @@ fun VideoCover(
     val viewer = LocalVideoViewer.current
     val context = LocalContext.current
     val current by rememberUpdatedState(video)
-    val boundsHolder = remember {
-        object {
-            var coordinates: LayoutCoordinates? = null
-
-            fun windowRect(): Rect? {
-                val c = coordinates?.takeIf { it.isAttached } ?: return null
-                return Rect(c.positionInWindow(), c.size.toSize())
-            }
-        }
-    }
+    val coords = rememberCoordinatesRef()
     val description = stringResource(id = R.string.desc_video)
     DisposableEffect(viewer, video.key) {
         viewer?.place(video.key) {
-            val c = boundsHolder.coordinates?.takeIf { it.isAttached } ?: return@place null
-            val rect = Rect(c.positionInWindow(), c.size.toSize())
-            VideoThumbnail(rect, visible = c.boundsInWindow().height > rect.height * 0.3f)
+            val rect = coords.windowRect() ?: return@place null
+            val shown = coords.boundsInWindow() ?: return@place null
+            VideoThumbnail(rect, visible = shown.height > rect.height * 0.3f)
         }
         onDispose { viewer?.place(video.key, null) }
     }
@@ -102,7 +89,7 @@ fun VideoCover(
                 val placeable = measurable.measure(Constraints.fixed(w, h))
                 layout(w, h) { placeable.placeRelative(0, 0) }
             }
-            .onPlaced { boundsHolder.coordinates = it }
+            .trackCoordinates(coords)
             .pointerInput(viewer) {
                 if (viewer == null) return@pointerInput
                 detectTapGestures(
@@ -115,14 +102,14 @@ fun VideoCover(
                             if (!tryAwaitRelease()) viewer.cancelPreload(current)
                         }
                     },
-                    onTap = { viewer.open(current, boundsHolder.windowRect()) },
+                    onTap = { viewer.open(current, coords.windowRect()) },
                 )
             }
             .semantics {
                 role = Role.Button
                 contentDescription = description
                 onClick {
-                    viewer?.open(current, boundsHolder.windowRect())
+                    viewer?.open(current, coords.windowRect())
                     true
                 }
             },

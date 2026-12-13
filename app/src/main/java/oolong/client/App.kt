@@ -20,6 +20,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import com.github.gzuliyujiang.oaid.DeviceID
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,7 +94,7 @@ class App : Application(), SingletonImageLoader.Factory, WorkConfiguration.Provi
         // Defer non-critical background housekeeping past first-frame rendering so cold start
         // doesn't contend on CPU cores, Binder IPCs, or Hilt/Room initialization.
         appScope.launch(Dispatchers.IO) {
-            delay(1_500L)
+            delay(STARTUP_DEFER_MILLIS)
             AppIconUtil.setIcon(this@App)
             AppStorage.sweep(this@App)
             WidgetPreviews.publishOnce(this@App, appScope)
@@ -153,7 +154,7 @@ class App : Application(), SingletonImageLoader.Factory, WorkConfiguration.Provi
         @Volatile
         var appLastUpdateTime: Long = 0L
 
-        fun init(context: Context, scope: kotlinx.coroutines.CoroutineScope? = null) {
+        fun init(context: Context, scope: CoroutineScope? = null) {
             if (!inited) {
                 val info = context.packageInfo
                 appFirstInstallTime = info.firstInstallTime
@@ -208,6 +209,7 @@ class App : Application(), SingletonImageLoader.Factory, WorkConfiguration.Provi
 
     companion object {
         const val TAG = "App"
+        internal const val STARTUP_DEFER_MILLIS = 1_500L
 
         private val packageName: String
             get() = INSTANCE.packageName

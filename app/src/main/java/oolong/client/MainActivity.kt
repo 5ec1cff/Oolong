@@ -193,6 +193,7 @@ open class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val newMessageReceiver: BroadcastReceiver = NewMessageReceiver()
     private var messageReceiverRegistered = false
+    private var firstStart = true
 
     private val notificationCountFlow: MutableSharedFlow<Int> =
         MutableSharedFlow(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -280,20 +281,8 @@ open class MainActivity : AppCompatActivity() {
         }
     }
 
-    // A day whose alarm never went off is signed now, while the app can start the signing itself
-    private fun initAutoSign() {
+    private fun syncNotifyJob(loggedIn: Boolean) {
         lifecycleScope.launch(Dispatchers.IO) {
-            delay(1_500L)
-            runCatching {
-                AutoSign.schedule(this@MainActivity)
-                AutoSign.catchUp(this@MainActivity, foreground = true)
-            }
-        }
-    }
-
-    private fun syncNotifyJob(loggedIn: Boolean, defer: Boolean = false) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            if (defer) delay(1_500L)
             runCatching {
                 val jobScheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
                 val jobId = JobServiceUtil.getJobId(this@MainActivity)
@@ -331,7 +320,11 @@ open class MainActivity : AppCompatActivity() {
                 messageReceiverRegistered = true
             }
         }
-        syncNotifyJob(accountRepository.current.value != null, defer = true)
+        if (firstStart) {
+            firstStart = false
+        } else {
+            syncNotifyJob(accountRepository.current.value != null)
+        }
         handler.postDelayed({
             requestNotificationPermission()
         }, 100)
@@ -369,10 +362,17 @@ open class MainActivity : AppCompatActivity() {
         )
         window.decorView.setBackgroundColor(0)
         window.setBackgroundDrawable(0.toDrawable())
-        // Delay DataStore write past first-frame rendering so it never contends with startup reads
+        // Defer non-critical startup housekeeping past first-frame rendering.
         lifecycleScope.launch(Dispatchers.IO) {
-            delay(1_500L)
+            delay(App.STARTUP_DEFER_MILLIS)
             ClientUtils.setActiveTimestamp()
+            if (!alone) {
+                syncNotifyJob(accountRepository.current.value != null)
+                runCatching {
+                    AutoSign.schedule(this@MainActivity)
+                    AutoSign.catchUp(this@MainActivity, foreground = true)
+                }
+            }
         }
         // A recreated activity restores its pages, the linked one among them
         if (savedInstanceState == null) intent?.let { checkIntent(it) }
@@ -382,7 +382,6 @@ open class MainActivity : AppCompatActivity() {
             return
         }
         fetchAccount()
-        initAutoSign()
         // Notifications are about the account's messages, so they are asked for once one logs in
         lifecycleScope.launch {
             accountRepository.current.map { it != null }.distinctUntilChanged().drop(1).collect { loggedIn ->

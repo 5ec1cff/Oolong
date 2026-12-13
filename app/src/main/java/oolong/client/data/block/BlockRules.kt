@@ -3,6 +3,7 @@ package oolong.client.data.block
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -490,7 +491,7 @@ class DatabaseBlockRuleSource @Inject constructor(
             BlockOptions(hideByDefault, lowLevel = (below.toIntOrNull() ?: DefaultLowLevel).takeIf { lowLevelOn })
         },
     ) { rules, options -> blockRulesOf(rules, options, onHit = hits::record) }
-        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .flowOn(Dispatchers.Default)
         .shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
     /**

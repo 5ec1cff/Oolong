@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
@@ -46,22 +44,21 @@ fun <T> Refocus(
     contentKey: (T) -> Any? = { it },
     content: @Composable (T) -> Unit,
 ) {
-    // Untouched scrolling items (e.g. like counts in FeedCard / ThreadFloor) never allocate an
-    // AnimatedContent transition or offscreen blur graphicsLayer until their key actually changes.
+    // Mounts AnimatedContent only once the key actually changes, keeping static items lightweight.
     val initialHolder = remember {
         object {
             var state: T = targetState
-            var key: Any? = contentKey(targetState)
+            val key: Any? = contentKey(targetState)
+            var animated: Boolean = false
         }
     }
-    var animated by remember { mutableStateOf(false) }
     val currentKey = contentKey(targetState)
-    if (!animated && currentKey == initialHolder.key) {
+    if (!initialHolder.animated && currentKey == initialHolder.key) {
         initialHolder.state = targetState
         Box(modifier = modifier, contentAlignment = contentAlignment) { content(targetState) }
         return
     }
-    animated = true
+    initialHolder.animated = true
     // With motion reduced the two only cross-fade
     val reduced = LocalReduceMotion.current
     val transitionState = remember { MutableTransitionState(initialHolder.state) }.apply {

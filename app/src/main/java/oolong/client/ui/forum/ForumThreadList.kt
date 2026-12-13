@@ -31,6 +31,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
@@ -46,7 +48,10 @@ import oolong.client.arch.LoadStatus
 import oolong.client.arch.PagerState
 import oolong.client.model.ForumSort
 import oolong.client.model.ForumTab
+import oolong.client.model.SharedThread
 import oolong.client.model.ThreadSummary
+import oolong.client.model.User
+import oolong.client.navigation.transition.PageOrigin
 import oolong.client.ui.components.BlockableContent
 import oolong.client.ui.components.FeedCard
 import oolong.client.ui.components.LoadMoreEffect
@@ -101,11 +106,11 @@ internal fun ForumThreadList(
     val onOpenThread = remember(onEvent) { { thread: ThreadSummary -> onEvent(ForumEvent.OpenThread(thread)) } }
     val onOpenReplies = remember(onEvent) { { thread: ThreadSummary -> onEvent(ForumEvent.OpenReplies(thread)) } }
     val onAgree = remember(onEvent, tab) { { thread: ThreadSummary -> onEvent(ForumEvent.Agree(tab, thread.id)) } }
-    val onOpenOrigin = remember(onEvent) { { origin: oolong.client.model.SharedThread -> onEvent(ForumEvent.OpenOriginThread(origin)) } }
-    val onOpenUser = remember(onEvent) { { user: oolong.client.model.User -> onEvent(ForumEvent.OpenUser(user.id)) } }
+    val onOpenOrigin = remember(onEvent) { { origin: SharedThread -> onEvent(ForumEvent.OpenOriginThread(origin)) } }
+    val onOpenUser = remember(onEvent) { { user: User -> onEvent(ForumEvent.OpenUser(user.id)) } }
     val onLongPress = remember(peeker) {
         peeker?.let {
-            { thread: ThreadSummary, from: androidx.compose.ui.geometry.Rect, at: androidx.compose.ui.geometry.Offset, origin: oolong.client.navigation.transition.PageOrigin ->
+            { thread: ThreadSummary, from: Rect, at: Offset, origin: PageOrigin ->
                 it.peek(thread, from, at, origin)
             }
         }

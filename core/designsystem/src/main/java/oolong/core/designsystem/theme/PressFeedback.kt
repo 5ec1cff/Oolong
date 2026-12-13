@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.material.LocalContentColor
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -26,6 +28,7 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -79,6 +82,13 @@ private class PressScaleNode(
 
     override fun onAttach() {
         startCollecting()
+    }
+
+    override fun onDetach() {
+        collectJob?.cancel()
+        collectJob = null
+        active = false
+        progress = null
     }
 
     fun update(newSource: InteractionSource) {
@@ -186,11 +196,13 @@ private class PressNode(
     override fun onAttach() {
         coroutineScope.launch {
             var pressing: Job? = null
+            var releasing: Job? = null
             var hovers = 0
             var moving: Job? = null
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
                     is PressInteraction.Press -> {
+                        releasing?.cancel()
                         val anim = progress ?: Animatable(0f, visibilityThreshold = Motion.ProgressThreshold).also { progress = it }
                         pressing = launch { anim.animateTo(1f, Motion.press()) { invalidateDraw() } }
                     }
@@ -198,7 +210,8 @@ private class PressNode(
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
                         val anim = progress ?: return@collect
                         val press = pressing
-                        launch {
+                        releasing?.cancel()
+                        releasing = launch {
                             withTimeoutOrNull(MinPressMillis) { press?.join() }
                             anim.animateTo(0f, Motion.release()) { invalidateDraw() }
                         }
@@ -227,14 +240,26 @@ private class PressNode(
         }
     }
 
-    private var cachedOutlineSize = androidx.compose.ui.geometry.Size.Unspecified
-    private var cachedOutlineDir: androidx.compose.ui.unit.LayoutDirection? = null
+    override fun onDetach() {
+        progress = null
+        hover = null
+        focused = false
+        cachedOutline = null
+        cachedOutlineShape = null
+        cachedOutlineSize = Size.Unspecified
+        cachedOutlineDir = null
+        cachedRingWidth = Float.NaN
+        cachedRingStroke = null
+    }
+
+    private var cachedOutlineSize = Size.Unspecified
+    private var cachedOutlineDir: LayoutDirection? = null
     private var cachedOutlineShape: Shape? = null
-    private var cachedOutline: androidx.compose.ui.graphics.Outline? = null
+    private var cachedOutline: Outline? = null
     private var cachedRingWidth = Float.NaN
     private var cachedRingStroke: Stroke? = null
 
-    private fun ContentDrawScope.outlineFor(target: Shape): androidx.compose.ui.graphics.Outline {
+    private fun ContentDrawScope.outlineFor(target: Shape): Outline {
         val existing = cachedOutline
         if (existing != null && cachedOutlineSize == size && cachedOutlineDir == layoutDirection && cachedOutlineShape == target) {
             return existing

@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -219,33 +220,11 @@ fun GlassTopBar(
                                 // as lensTarget so buttons over it see the bar's blur.
                                 Modifier
                                     .lensTarget()
-                                    .then(
-                                        if (besideRail) {
-                                            // Beside the rail the glass fades in from the rail's edge, rather
-                                            // than starting in a line along it
-                                            Modifier
-                                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                                .drawWithContent {
-                                                    drawContent()
-                                                    val fade = RailEdgeFade.toPx()
-                                                    drawRect(
-                                                        brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
-                                                        blendMode = BlendMode.DstIn,
-                                                    )
-                                                }
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
+                                    .railEdgeFade(besideRail)
                                     .topBarGlass()
                             }
                         )
-                        .then(
-                            if (wash.isSpecified) {
-                                val washBrush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
-                                Modifier.background(washBrush)
-                            } else Modifier
-                        )
+                        .topBarWash(wash)
                 )
             }
             CompositionLocalProvider(LocalOnClassicBar provides classic) {
@@ -343,12 +322,14 @@ fun GlassTopBar(
         val background = if (hostedBackground) {
             null
         } else {
-            val hiddenFrac = hiddenFraction()
-            val hidden = ((foreground.height - statusBarTop) * hiddenFrac).roundToInt()
-            val extend = (extendPx * (if (pinned == null) 1f - hiddenFrac else 1f)).roundToInt()
-            val offset = pinnedOffset().coerceAtLeast(0)
-            val uncovered = minOf(offset, pinned?.height ?: 0)
-            val bgHeight = (height - hidden - uncovered + extend).coerceAtLeast(0)
+            val bgHeight = topBarBackgroundHeight(
+                foregroundHeight = foreground.height,
+                pinnedHeight = pinned?.height ?: 0,
+                statusBarTop = statusBarTop,
+                extendPx = extendPx,
+                hiddenFraction = hiddenFraction(),
+                pinnedOffset = pinnedOffset(),
+            )
             measurables.first { it.layoutId == TopBarLayer.Background }
                 .measure(Constraints.fixed(foreground.width, bgHeight))
         }
@@ -380,51 +361,68 @@ internal fun HostedTopBarBackground(edge: GlassTopBarEdge) {
     val besideRail = edge.besideRail
     val wash = edge.wash
     val scrollEdge = LocalPageScroll.current
+    val blurred by remember(scrollEdge) {
+        derivedStateOf { (scrollEdge?.blended { it.toFloat() } ?: 1f) > 0f }
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
-                val fgHeight = edge.height
-                val pinnedHeight = edge.pinnedHeight
-                val totalHeight = fgHeight + pinnedHeight
-                val hiddenFrac = edge.hiddenFraction()
-                val hidden = ((fgHeight - edge.statusBarTop) * hiddenFrac).roundToInt()
-                val extend = (TopBarEdgeExtend.toPx() * (if (pinnedHeight == 0) 1f - hiddenFrac else 1f)).roundToInt()
-                val offset = edge.pinnedOffset().coerceAtLeast(0)
-                val uncovered = minOf(offset, pinnedHeight)
-                val h = (totalHeight - hidden - uncovered + extend).coerceAtLeast(0)
+                val h = topBarBackgroundHeight(
+                    foregroundHeight = edge.height.coerceAtLeast(0),
+                    pinnedHeight = edge.pinnedHeight,
+                    statusBarTop = edge.statusBarTop,
+                    extendPx = TopBarEdgeExtend.toPx(),
+                    hiddenFraction = edge.hiddenFraction(),
+                    pinnedOffset = edge.pinnedOffset(),
+                )
                 val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, h))
                 layout(placeable.width, h) { placeable.place(0, 0) }
             }
-            // Cache the blurred top bar in its own offscreen layer while scrolled so multiple
-            // floating glass pieces in the top bar reuse one rasterized blur instead of re-running
-            // the 12dp progressive blur pass once per button.
+            // Cache the blurred top bar in one offscreen layer while scrolled so multiple top-bar
+            // glass buttons reuse a single rasterized blur pass.
             .graphicsLayer {
-                val blurred = (scrollEdge?.blended { it.toFloat() } ?: 1f) > 0f
                 compositingStrategy = if (blurred || besideRail) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             }
-            .then(
-                if (besideRail) {
-                    Modifier.drawWithContent {
-                        drawContent()
-                        val fade = RailEdgeFade.toPx()
-                        drawRect(
-                            brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
-                } else {
-                    Modifier
-                }
-            )
+            .railEdgeFade(besideRail, offscreen = false)
             .topBarGlass()
-            .then(
-                if (wash.isSpecified) {
-                    val washBrush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
-                    Modifier.background(washBrush)
-                } else Modifier
-            ),
+            .topBarWash(wash),
     )
+}
+
+private fun topBarBackgroundHeight(
+    foregroundHeight: Int,
+    pinnedHeight: Int,
+    statusBarTop: Int,
+    extendPx: Float,
+    hiddenFraction: Float,
+    pinnedOffset: Int,
+): Int {
+    val totalHeight = foregroundHeight + pinnedHeight
+    val hidden = ((foregroundHeight - statusBarTop) * hiddenFraction).roundToInt()
+    val extend = (extendPx * (if (pinnedHeight == 0) 1f - hiddenFraction else 1f)).roundToInt()
+    val uncovered = minOf(pinnedOffset.coerceAtLeast(0), pinnedHeight)
+    return (totalHeight - hidden - uncovered + extend).coerceAtLeast(0)
+}
+
+private fun Modifier.railEdgeFade(besideRail: Boolean, offscreen: Boolean = true): Modifier {
+    if (!besideRail) return this
+    val layer = if (offscreen) graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else this
+    return layer.drawWithContent {
+        drawContent()
+        val fade = RailEdgeFade.toPx()
+        drawRect(
+            brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+}
+
+@Composable
+private fun Modifier.topBarWash(wash: Color): Modifier {
+    if (!wash.isSpecified) return this
+    val brush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
+    return background(brush)
 }
 
 /**

@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -31,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import oolong.client.ui.components.ErrorScreen
 import oolong.client.ui.components.FeedCard
 import oolong.client.ui.components.ListInLayout
 import oolong.client.ui.components.LoadMoreEffect
+import oolong.client.ui.components.feedContentType
 import oolong.client.ui.components.listInLayout
 import oolong.client.ui.components.loadMoreFooter
 import oolong.client.ui.designsystem.Container
@@ -227,15 +229,7 @@ private fun LazyListScope.feedItems(
     itemsIndexed(
         items = items,
         key = { _, item -> "${item.feed.thread.id}" },
-        contentType = { _, item ->
-            val thread = item.feed.thread
-            when {
-                thread.video != null -> "Video"
-                thread.images.size == 1 -> "SingleMedia"
-                thread.images.size > 1 -> "MultiMedia"
-                else -> "PlainText"
-            }
-        }
+        contentType = { _, item -> item.feed.thread.feedContentType() },
     ) { index, (feed, dislikeOptions) ->
         val (item, blocked) = feed
         val threadId = item.id
@@ -245,12 +239,15 @@ private fun LazyListScope.feedItems(
         // The tip's words, kept for it to fold away with once it can no longer be taken back
         val tip = remember { arrayOfNulls<String>(1) }
         if (isUndoable) tip[0] = undoable[threadId]
-        // Only allocate AnimatedVisibility + AnimatedContent transitions once this card is actually
-        // disliked; normal scrolling cards render directly with zero transition overhead.
-        val initialHidden = remember { isHidden }
-        val initialUndo = remember { isUndoable || isHidden }
-        var animatingDislike by remember { mutableStateOf(initialHidden || initialUndo) }
-        if (isHidden || isUndoable) animatingDislike = true
+        // Mount dislike transitions only once this card is actually disliked.
+        val dislikeLatch = remember {
+            object {
+                val initialHidden = isHidden
+                val initialUndo = isUndoable || isHidden
+                var active = initialHidden || initialUndo
+            }
+        }
+        if (isHidden || isUndoable) dislikeLatch.active = true
         val cardContent: @Composable () -> Unit = {
             BlockableContent(
                 block = blocked,
@@ -291,10 +288,10 @@ private fun LazyListScope.feedItems(
             }
         }
         Container {
-            if (!animatingDislike) {
+            if (!dislikeLatch.active) {
                 cardContent()
             } else {
-                val visibilityState = remember { androidx.compose.animation.core.MutableTransitionState(!initialHidden) }.apply {
+                val visibilityState = remember { MutableTransitionState(!dislikeLatch.initialHidden) }.apply {
                     targetState = !isHidden
                 }
                 AnimatedVisibility(
@@ -304,10 +301,10 @@ private fun LazyListScope.feedItems(
                     exit = fadeOut(Motion.fadeOut()) + shrinkVertically(Motion.dismiss(), shrinkTowards = Alignment.Top),
                 ) {
                     Column {
-                        val contentState = remember { androidx.compose.animation.core.MutableTransitionState(initialUndo) }.apply {
+                        val contentState = remember { MutableTransitionState(dislikeLatch.initialUndo) }.apply {
                             targetState = isUndoable || isHidden
                         }
-                        val contentTransition = androidx.compose.animation.core.rememberTransition(contentState, label = "dislike")
+                        val contentTransition = rememberTransition(contentState, label = "dislike")
                         contentTransition.AnimatedContent(
                             transitionSpec = { fadeIn(Motion.fadeIn()) togetherWith fadeOut(Motion.fadeOut()) using SizeTransform(clip = true) { _, _ -> Motion.settle(IntSize.VisibilityThreshold) } },
                         ) { undo ->
