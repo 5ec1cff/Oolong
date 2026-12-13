@@ -626,6 +626,10 @@
     <string name="rule_conditions">" of these conditions"</string>
     <string name="rule_and">" and "</string>
     <string name="rule_or">" or "</string>
+    <string name="rule_value_or">" or "</string>
+    <string name="rule_word_and">" and "</string>
+    <string name="rule_add_alternative">or</string>
+    <string name="rule_add_alternative_description">Add another value; either one matches</string>
     <string name="rule_not">"not "</string>
     <string name="rule_field_title_or_body">Title or body</string>
     <string name="rule_field_title">Title</string>
@@ -659,7 +663,7 @@
     <string name="rule_op_only">has only</string>
     <string name="rule_op_not_only">has more than</string>
     <string name="rule_hint_ip">Region</string>
-    <string name="rule_hint_name">Words in the name, separated by spaces</string>
+    <string name="rule_hint_name">Words the name has together, separated by spaces</string>
     <string name="rule_length_unit">characters</string>
     <string name="rule_level_down">One level lower</string>
     <string name="rule_level_up">One level higher</string>
@@ -705,7 +709,7 @@
     <string name="title_new_rule">New rule</string>
     <string name="title_edit_rule">Edit rule</string>
     <string name="rule_field_rule">Rule</string>
-    <string name="rule_hint_keyword">Keywords, separated by spaces</string>
+    <string name="rule_hint_keyword">Words that appear together, separated by spaces</string>
     <string name="rule_hint_regex">Regular expression</string>
     <string name="rule_hint_user">Username or nickname</string>
     <string name="rule_hint_forum">Forum name, without “吧”</string>

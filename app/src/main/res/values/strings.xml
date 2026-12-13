@@ -621,6 +621,10 @@
     <string name="rule_conditions">条件的内容</string>
     <string name="rule_and">" 且 "</string>
     <string name="rule_or">" 或 "</string>
+    <string name="rule_value_or">或</string>
+    <string name="rule_word_and">和</string>
+    <string name="rule_add_alternative">或</string>
+    <string name="rule_add_alternative_description">添加另一个值，满足任一即可</string>
     <string name="rule_not">不满足</string>
     <string name="rule_field_title_or_body">标题或正文</string>
     <string name="rule_field_title">标题</string>
@@ -654,7 +658,7 @@
     <string name="rule_op_only">只有</string>
     <string name="rule_op_not_only">不只有</string>
     <string name="rule_hint_ip">地区</string>
-    <string name="rule_hint_name">名字中的词，多个用空格分开</string>
+    <string name="rule_hint_name">名字中同时有的词用空格分开</string>
     <string name="rule_length_unit">字</string>
     <string name="rule_level_down">低一级</string>
     <string name="rule_level_up">高一级</string>
@@ -697,7 +701,7 @@
     <string name="title_new_rule">新建规则</string>
     <string name="title_edit_rule">编辑规则</string>
     <string name="rule_field_rule">规则</string>
-    <string name="rule_hint_keyword">关键词，多个用空格分开</string>
+    <string name="rule_hint_keyword">同时出现的词用空格分开</string>
     <string name="rule_hint_regex">正则表达式</string>
     <string name="rule_hint_user">用户名或昵称</string>
     <string name="rule_hint_forum">吧名，不含“吧”字</string>
