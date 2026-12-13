@@ -143,14 +143,32 @@ class PageScrollState internal constructor() {
      * holding until the very end of the swipe and then dropping.
      */
     fun blended(of: (Int) -> Float): Float? {
-        val near = sources.sortedBy { abs(it.start) }
-        val a = near.getOrNull(0) ?: return null
-        val b = near.getOrNull(1)
-        val aValue = of(a.scrolled())
-        if (b == null || a.start == 0f) return aValue
-        val span = abs(a.start) + abs(b.start)
+        val count = sources.size
+        if (count == 0) return null
+        if (count == 1) return of(sources[0].scrolled())
+        var a: Source? = null
+        var aAbs = Float.POSITIVE_INFINITY
+        var b: Source? = null
+        var bAbs = Float.POSITIVE_INFINITY
+        for (i in 0 until count) {
+            val s = sources[i]
+            val d = abs(s.start)
+            if (d < aAbs) {
+                b = a
+                bAbs = aAbs
+                a = s
+                aAbs = d
+            } else if (d < bAbs) {
+                b = s
+                bAbs = d
+            }
+        }
+        val first = a ?: return null
+        val aValue = of(first.scrolled())
+        if (b == null || first.start == 0f) return aValue
+        val span = aAbs + bAbs
         if (span <= 0f) return aValue
-        return lerp(aValue, of(b.scrolled()), abs(a.start) / span)
+        return lerp(aValue, of(b.scrolled()), aAbs / span)
     }
 
     /**

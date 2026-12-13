@@ -115,7 +115,7 @@ fun rememberSharedHeaderState(page: PageScrollState): SharedHeaderState = rememb
 fun Modifier.sharedHeaderPinned(state: SharedHeaderState): Modifier = onSizeChanged { state.pinnedHeight = it.height }
 
 /** The page of a [SharedHeaderPager] that content is on, which its list registers with. */
-private class SharedHeaderPage(val state: SharedHeaderState, val index: Int)
+private data class SharedHeaderPage(val state: SharedHeaderState, val index: Int)
 
 private val LocalSharedHeaderPage = staticCompositionLocalOf<SharedHeaderPage?> { null }
 

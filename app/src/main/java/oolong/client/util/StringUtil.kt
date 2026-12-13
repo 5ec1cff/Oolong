@@ -170,10 +170,21 @@ object StringUtil {
         return toLong().getShortNumString()
     }
 
+    private val compactFormatCache = ThreadLocal<Pair<Locale, CompactDecimalFormat>>()
+
     /** A count for running text: in full below 10,000, then as 1.2万 or 1.2亿, worded for the language. */
     fun Long.getShortNumString(): String {
         if (this < 10_000) return "$this"
-        return CompactDecimalFormat.getInstance(Locale.getDefault(), CompactDecimalFormat.CompactStyle.SHORT).format(this)
+        val locale = Locale.getDefault()
+        val cached = compactFormatCache.get()
+        val formatter = if (cached != null && cached.first == locale) {
+            cached.second
+        } else {
+            CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT).also {
+                compactFormatCache.set(locale to it)
+            }
+        }
+        return formatter.format(this)
     }
 
     fun Int.getShortNumeralString(): String {

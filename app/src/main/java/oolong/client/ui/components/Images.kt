@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,7 +36,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,6 +57,7 @@ import coil3.decode.DataSource
 import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import kotlinx.coroutines.launch
 import oolong.client.R
 import oolong.client.data.settings.SettingKeys
@@ -166,26 +165,28 @@ fun ContentImage(
     val placeholderColor = (placeholder as ColorPainter).color
     val name = remember(imageUri) { pictureName(imageUri) }
     // In a shape: the still picture drawn, the stand-in from the memory cache until it is in
-    var shown by remember(imageUri, shape != null) {
-        mutableStateOf(
-            if (shape == null) {
-                null
-            } else {
+    val shownState = if (shape != null) {
+        remember(imageUri) {
+            mutableStateOf(
                 name?.let { ShownPictures[it] }?.let { (SingletonImageLoader.get(context).memoryCache?.get(it)?.image as? BitmapImage)?.bitmap }
-            }
-        )
-    }
-    var animated by remember(imageUri) { mutableStateOf(false) }
+            )
+        }
+    } else null
+    val animatedState = if (shape != null) remember(imageUri) { mutableStateOf(false) } else null
     // A picture fetched rather than already in memory fades in, as Coil's own crossfade does
-    val appear = remember(imageUri) { Animatable(1f) }
-    val appearScope = rememberCoroutineScope()
-    val request = remember(imageUri, load, placeholderColor) {
+    val appear = if (shape != null) remember(imageUri) { Animatable(1f) } else null
+    val appearScope = if (shape != null) rememberCoroutineScope() else null
+    val request = remember(imageUri, load, placeholderColor, shape != null) {
         ImageRequest.Builder(context)
             .data(imageUri)
             // Another size of the same picture, drawn before, shows until this one is in
             .placeholderMemoryCacheKey(name?.let { ShownPictures[it] })
             .placeholder(ColorDrawable(placeholderColor.toArgb()).asImage())
-            .apply { if (!load) networkCachePolicy(CachePolicy.DISABLED) }
+            // Shaped images fade in via appear Animatable, so skip Coil's redundant crossfade tick
+            .apply {
+                if (shape != null) crossfade(false)
+                if (!load) networkCachePolicy(CachePolicy.DISABLED)
+            }
             .build()
     }
     AsyncImage(
@@ -194,31 +195,31 @@ fun ContentImage(
         error = placeholder,
         onSuccess = { state ->
             name?.let { ShownPictures[it] = state.result.memoryCacheKey }
-            if (shape != null) {
+            if (shownState != null && animatedState != null && appear != null && appearScope != null) {
                 val image = state.result.image
-                if (shown == null && state.result.dataSource != DataSource.MEMORY_CACHE) {
+                if (shownState.value == null && state.result.dataSource != DataSource.MEMORY_CACHE) {
                     appearScope.launch {
                         appear.snapTo(0f)
                         appear.animateTo(1f, Motion.fadeIn())
                     }
                 }
-                shown = (image as? BitmapImage)?.bitmap
-                animated = image !is BitmapImage
+                shownState.value = (image as? BitmapImage)?.bitmap
+                animatedState.value = image !is BitmapImage
             }
             onSuccess?.invoke(state)
         },
-        onError = if (shape != null) {
-            { shown = null }
+        onError = if (shownState != null) {
+            { shownState.value = null }
         } else {
             null
         },
         colorFilter = if (darken) DarkenFilter else null,
         contentScale = contentScale,
-        modifier = if (shape == null) {
+        modifier = if (shape == null || shownState == null || animatedState == null || appear == null) {
             modifier
         } else {
             modifier.shapedPicture(shape, contentScale, if (darken) DarkenFilter else null, appear = { appear.value }) {
-                ShapedPicture(shown, animated, placeholderColor)
+                ShapedPicture(shownState.value, animatedState.value, placeholderColor)
             }
         },
     )
@@ -239,12 +240,17 @@ fun NetworkImage(
     var shouldLoad by remember { mutableStateOf(shouldLoadImage(context, skipNetworkCheck)) }
     val enableClick = remember(photoViewData, shouldLoad) { photoViewData != null || !shouldLoad }
 
-    var layoutSize by remember { mutableStateOf(IntSize.Zero) }
-
-    var layoutOffset by remember { mutableStateOf(Offset.Zero) }
-
-    var imageAspectRatio by remember { mutableFloatStateOf(0f) }
-    var memoryCacheKey by remember { mutableStateOf<MemoryCache.Key?>(null) }
+    val layoutHolder = remember {
+        object {
+            var size: IntSize = IntSize.Zero
+            var offset: Offset = Offset.Zero
+            var aspectRatio: Float = 0f
+            var memoryCacheKey: MemoryCache.Key? = null
+            var menuOpen: Boolean = false
+            var pressedAt: Offset = Offset.Zero
+            var dragShadow: Bitmap? = null
+        }
+    }
 
     // The viewer opens out of this picture and closes back into it
     val viewer = LocalPhotoViewer.current
@@ -256,15 +262,8 @@ fun NetworkImage(
     val menus = LocalContextMenus.current
     val originUrl = photoViewData?.picItems?.getOrNull(photoViewData.index)?.originUrl
     val menuItems = originUrl?.let { photoMenuItems(it) }
-    // After a long press, the picture's menu follows this finger until it lifts
-    var menuOpen by remember { mutableStateOf(false) }
-    // Where the long press landed, in the window: moved far enough from there, and not into the
-    // menu, the finger drags the picture out instead
-    var pressedAt by remember { mutableStateOf(Offset.Zero) }
-    var dragShadow by remember { mutableStateOf<Bitmap?>(null) }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    var boxOffset by remember { mutableStateOf(Offset.Zero) }
     val floors = LocalPhotoFloors.current
     // Loads the picture if it waits for a tap, then opens it in the viewer
     val open = {
@@ -273,9 +272,9 @@ fun NetworkImage(
         } else if (photoViewData != null) {
             viewer?.open(
                 data = photoViewData,
-                from = Rect(layoutOffset, layoutSize.toSize()),
-                thumbnail = memoryCacheKey,
-                aspect = imageAspectRatio,
+                from = Rect(layoutHolder.offset, layoutHolder.size.toSize()),
+                thumbnail = layoutHolder.memoryCacheKey,
+                aspect = layoutHolder.aspectRatio,
                 floors = floors,
             )
         }
@@ -291,18 +290,19 @@ fun NetworkImage(
                             { offset ->
                                 if (shouldLoad) {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    menuOpen = true
-                                    pressedAt = boxOffset + offset
+                                    layoutHolder.menuOpen = true
+                                    layoutHolder.pressedAt = layoutHolder.offset + offset
                                     // What a drag would carry under the finger, from the cache only: a
                                     // long press that never drags costs no traffic
-                                    dragShadow = null
+                                    layoutHolder.dragShadow = null
                                     scope.launch {
-                                        dragShadow = context.loadBitmap(imageUri) {
+                                        val loaded = context.loadBitmap(imageUri) {
                                             size(DragShadowPixels)
                                             networkCachePolicy(CachePolicy.DISABLED)
                                         }
+                                        if (layoutHolder.menuOpen) layoutHolder.dragShadow = loaded
                                     }
-                                    menus.show(menuItems, anchor = Rect(boxOffset + offset, Size.Zero))
+                                    menus.show(menuItems, anchor = Rect(layoutHolder.offset + offset, Size.Zero))
                                 }
                             }
                         } else {
@@ -314,7 +314,7 @@ fun NetworkImage(
             }
             // A right click opens the menu where it lands; with no finger held, nothing drags out
             .onSecondaryClick(enabled = enableClick && menus != null && menuItems != null && shouldLoad) { at ->
-                if (menus != null && menuItems != null) menus.show(menuItems, anchor = Rect(boxOffset + at, Size.Zero))
+                if (menus != null && menuItems != null) menus.show(menuItems, anchor = Rect(layoutHolder.offset + at, Size.Zero))
             }
             // The taps above, for screen readers too; the menu opens at the picture's middle
             .semantics {
@@ -325,8 +325,8 @@ fun NetworkImage(
                     }
                     if (menus != null && menuItems != null && shouldLoad) {
                         onLongClick(label = moreLabel) {
-                            val middle = Offset(layoutSize.width / 2f, layoutSize.height / 2f)
-                            menus.show(menuItems, anchor = Rect(boxOffset + middle, Size.Zero))
+                            val middle = Offset(layoutHolder.size.width / 2f, layoutHolder.size.height / 2f)
+                            menus.show(menuItems, anchor = Rect(layoutHolder.offset + middle, Size.Zero))
                             true
                         }
                     }
@@ -340,27 +340,29 @@ fun NetworkImage(
                     awaitFirstDown(requireUnconsumed = false)
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                        val position = boxOffset + change.position
+                        val position = layoutHolder.offset + change.position
                         if (!change.pressed) {
-                            if (menuOpen) menus.liftFinger(position)
-                            menuOpen = false
+                            if (layoutHolder.menuOpen) menus.liftFinger(position)
+                            layoutHolder.menuOpen = false
+                            layoutHolder.dragShadow = null
                             break
                         }
-                        if (!menuOpen) continue
+                        if (!layoutHolder.menuOpen) continue
                         // Away from the press and not toward the menu, the finger lifts the picture
                         // itself: the menu goes and the picture drags out, for an app beside this one
                         val overMenu = menus.bounds?.inflate(menuMargin)?.contains(position) == true
-                        if (originUrl != null && !overMenu && (position - pressedAt).getDistance() > dragDistance) {
-                            menuOpen = false
+                        if (originUrl != null && !overMenu && (position - layoutHolder.pressedAt).getDistance() > dragDistance) {
+                            val shadow = layoutHolder.dragShadow
+                            layoutHolder.menuOpen = false
+                            layoutHolder.dragShadow = null
                             menus.dismiss()
-                            view.startPictureDrag(original = originUrl, shownUrl = imageUri, shown = dragShadow)
+                            view.startPictureDrag(original = originUrl, shownUrl = imageUri, shown = shadow)
                             break
                         }
                         menus.moveFinger(position)
                     }
                 }
             }
-            .onGloballyPositioned { boxOffset = it.positionInWindow() }
             .then(modifier)
     ) {
         ContentImage(
@@ -368,21 +370,20 @@ fun NetworkImage(
             load = shouldLoad,
             shape = shape,
             onSuccess = {
-                imageAspectRatio = it.result.image.height.toFloat() / it.result.image.width
-                memoryCacheKey = it.result.memoryCacheKey
+                layoutHolder.aspectRatio = it.result.image.height.toFloat() / it.result.image.width
+                layoutHolder.memoryCacheKey = it.result.memoryCacheKey
             },
             modifier = Modifier
                 .fillMaxSize()
-                .onSizeChanged {
-                    layoutSize = it
-                }
                 .onGloballyPositioned {
-                    layoutOffset = it.positionInWindow()
+                    val pos = it.positionInWindow()
+                    layoutHolder.offset = pos
+                    layoutHolder.size = it.size
                     if (viewer != null && picId != null) {
                         val shown = it.boundsInWindow()
                         viewer.place(
                             picId = picId,
-                            bounds = Rect(layoutOffset, it.size.toSize()),
+                            bounds = Rect(pos, it.size.toSize()),
                             visible = shown.height >= it.size.height / 2f && shown.width >= it.size.width / 2f,
                         )
                     }

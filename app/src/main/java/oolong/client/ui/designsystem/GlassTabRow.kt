@@ -191,11 +191,17 @@ fun GlassTabRow(
                 .fillMaxHeight()
                 .then(if (fill) Modifier.fillMaxWidth() else Modifier)
                 // What the lens sees, with what is behind the capsule: the capsule, its tabs and the
-                // bubble, which fades from under it
-                .floatingGlass(TabCapsule, barButton = false, lensTarget = true)
+                // bubble, which fades from under it. Only register as a lensTarget hazeSource while
+                // held; insideLensTarget keeps the capsule sampling belowLensTargets identically.
+                .floatingGlass(
+                    TabCapsule,
+                    barButton = false,
+                    lensTarget = glassAvailable && (holding || held > 0f),
+                    insideLensTarget = true,
+                )
                 .maskTo(TabCapsule)
-                // The same outside floating chrome, without what is behind
-                .hazeSource(glassState),
+                // The same outside floating chrome, without what is behind — only capture while held
+                .then(if (glassAvailable && (holding || held > 0f)) Modifier.hazeSource(glassState) else Modifier),
             contentAlignment = Alignment.CenterStart,
         ) {
             CompositionLocalProvider(LocalTabLens provides glassAvailable) {

@@ -118,11 +118,12 @@ object AppToast {
                 }
             }
         }
+        var toastShown by remember { mutableStateOf(false) }
+        val captureGlass = (visible || toastShown) && currentGlassTier() != GlassTier.Solid
         Box(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.fillMaxSize().hazeSource(glass, key = AppToastKey)) {
+            Box(modifier = Modifier.fillMaxSize().then(if (captureGlass) Modifier.hazeSource(glass, key = AppToastKey) else Modifier)) {
                 CompositionLocalProvider(LocalToastFloors provides floors, content = content)
             }
-            val floor = with(LocalDensity.current) { floors.highest.toDp() }
             CompositionLocalProvider(LocalGlassSource provides source) {
                 GlassToast(
                     visible = visible,
@@ -133,9 +134,10 @@ object AppToast {
                         visible = false
                     },
                     onClick = { visible = false },
+                    onShownChanged = { toastShown = it },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = floor + FloorGap),
+                        .padding(bottom = with(LocalDensity.current) { floors.highest.toDp() } + FloorGap),
                 )
             }
         }

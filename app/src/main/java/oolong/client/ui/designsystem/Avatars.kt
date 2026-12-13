@@ -173,36 +173,34 @@ fun Avatar(
     }
     // A smooth shape takes the picture as a paint, as ContentImage does; a circle stays a clip
     val shaped = shape is SmoothCornerShape
-    var shown by remember(data, shaped) {
-        mutableStateOf(
-            if (shaped) {
+    val shownState = if (shaped) {
+        remember(data) {
+            mutableStateOf(
                 name?.let { ShownPictures[it] }?.let { (SingletonImageLoader.get(context).memoryCache?.get(it)?.image as? BitmapImage)?.bitmap }
-            } else {
-                null
-            }
-        )
-    }
-    var animated by remember(data) { mutableStateOf(false) }
+            )
+        }
+    } else null
+    val animatedState = if (shaped) remember(data) { mutableStateOf(false) } else null
     AsyncImage(
         model = model,
         error = placeholder,
         onSuccess = { state ->
             name?.let { ShownPictures[it] = state.result.memoryCacheKey }
-            if (shaped) {
+            if (shownState != null && animatedState != null) {
                 val image = state.result.image
-                shown = (image as? BitmapImage)?.bitmap
-                animated = image !is BitmapImage
+                shownState.value = (image as? BitmapImage)?.bitmap
+                animatedState.value = image !is BitmapImage
             }
         },
-        onError = if (shaped) {
-            { shown = null }
+        onError = if (shownState != null) {
+            { shownState.value = null }
         } else {
             null
         },
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
-        modifier = if (shaped) {
-            modifier.shapedPicture(shape, ContentScale.Crop, null) { ShapedPicture(shown, animated, placeholderColor) }
+        modifier = if (shownState != null && animatedState != null) {
+            modifier.shapedPicture(shape, ContentScale.Crop, null) { ShapedPicture(shownState.value, animatedState.value, placeholderColor) }
         } else {
             modifier.clip(shape)
         },

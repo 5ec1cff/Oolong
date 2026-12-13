@@ -59,6 +59,7 @@ import oolong.client.ui.components.MetaText
 import oolong.client.ui.components.PbContentText
 import oolong.client.ui.components.ThreadAgreeBtn
 import oolong.client.ui.components.UserHeader
+import oolong.client.ui.components.feedContentType
 import oolong.client.ui.components.listInLayout
 import oolong.client.ui.components.loadMoreFooter
 import oolong.client.ui.components.relativeTime
@@ -202,7 +203,11 @@ fun LikesScreen(
                         onRefresh = { onRefresh(tab) },
                         onLoadMore = { onLoadMore(tab) },
                     ) { threads ->
-                        itemsIndexed(items = threads, key = { _, thread -> thread.id }) { index, thread ->
+                        itemsIndexed(
+                            items = threads,
+                            key = { _, thread -> thread.id },
+                            contentType = { _, thread -> thread.feedContentType() },
+                        ) { index, thread ->
                             Container {
                                 Column {
                                     FeedCard(

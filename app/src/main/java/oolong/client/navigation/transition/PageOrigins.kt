@@ -238,9 +238,14 @@ fun rememberPageOrigin(): PageOrigin {
 @Composable
 fun Modifier.pageOrigin(origin: PageOrigin): Modifier {
     if (LocalPageSharedTransitionScope.current == null) return this
+    val origins = LocalPageOrigins.current
     val visibility = LocalNavAnimatedContentScope.current
     SideEffect { origin.visibility = visibility }
-    val enabled = !origin.standIn && currentMorph()?.origin == origin.key
+    val enabled by remember(origins, origin) {
+        androidx.compose.runtime.derivedStateOf {
+            !origin.standIn && origins?.morph?.origin == origin.key
+        }
+    }
     val state = rememberMorphState(origin.key, enabled) ?: return this
     // Lifted out of the page it shows on, it takes that page's ground along
     return morphing(state, visibility, enabled)
@@ -298,7 +303,10 @@ fun openedWithHero(): PageHero? {
 @Composable
 fun Modifier.pageHero(source: PageHeroSource): Modifier {
     val origins = LocalPageOrigins.current ?: return this
-    return heroing(source.key, enabled = origins.flies(source.key))
+    val enabled by remember(origins, source.key) {
+        androidx.compose.runtime.derivedStateOf { origins.flies(source.key) }
+    }
+    return heroing(source.key, enabled = enabled)
 }
 
 /** Where the image the page around here was opened with lands; nothing if it was opened without one. */

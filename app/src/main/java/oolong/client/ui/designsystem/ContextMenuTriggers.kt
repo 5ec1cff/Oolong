@@ -45,15 +45,19 @@ fun MenuIconButton(
     tint: Color = LocalContentColor.current.copy(alpha = LocalContentAlpha.current),
 ) {
     val menus = LocalContextMenus.current
-    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val boundsHolder = remember {
+        object {
+            var bounds: Rect = Rect.Zero
+        }
+    }
     var menuId by remember { mutableStateOf<Long?>(null) }
     val open = menus?.isShowing(menuId) == true
     IconButton(
         onClick = {
             val list = items()
-            if (menus != null && list.isNotEmpty()) menuId = menus.show(list, anchor = bounds, icon = icon, iconTint = tint)
+            if (menus != null && list.isNotEmpty()) menuId = menus.show(list, anchor = boundsHolder.bounds, icon = icon, iconTint = tint)
         },
-        modifier = modifier.onGloballyPositioned { bounds = it.boundsInWindow() },
+        modifier = modifier.onGloballyPositioned { boundsHolder.bounds = it.boundsInWindow() },
     ) {
         Icon(
             imageVector = icon,
@@ -96,12 +100,16 @@ fun Modifier.clickMenu(
 ): Modifier {
     val menus = LocalContextMenus.current ?: return this
     state.menus = menus
-    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val boundsHolder = remember {
+        object {
+            var bounds: Rect = Rect.Zero
+        }
+    }
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    return onGloballyPositioned { bounds = it.boundsInWindow() }
+    return onGloballyPositioned { boundsHolder.bounds = it.boundsInWindow() }
         .clickable(interactionSource = interaction, indication = indication, enabled = enabled) {
             val list = items()
-            if (list.isNotEmpty()) state.id = menus.show(list, anchor = state.anchor ?: bounds)
+            if (list.isNotEmpty()) state.id = menus.show(list, anchor = state.anchor ?: boundsHolder.bounds)
         }
 }
 
@@ -120,34 +128,37 @@ fun Modifier.longPressMenu(
     interactionSource: MutableInteractionSource? = null,
 ): Modifier {
     val menus = LocalContextMenus.current
-    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var pressAt by remember { mutableStateOf(Offset.Zero) }
-    // From the long press until the finger lifts, the menu follows it
-    var holding by remember { mutableStateOf(false) }
+    val holder = remember {
+        object {
+            var coordinates: LayoutCoordinates? = null
+            var pressAt: Offset = Offset.Zero
+            var holding: Boolean = false
+        }
+    }
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    return onGloballyPositioned { coordinates = it }
+    return onGloballyPositioned { holder.coordinates = it }
         // A right click opens the same menu where it lands, with no finger to follow
         .onSecondaryClick(enabled = enabled && menus != null) { at ->
             val list = items()
             if (menus != null && list.isNotEmpty()) {
-                val whole = coordinates?.takeIf { fromWhole && it.isAttached }?.boundsInWindow()
-                menus.show(list, anchor = whole ?: Rect(coordinates?.localToWindow(at) ?: at, Size.Zero))
+                val whole = holder.coordinates?.takeIf { fromWhole && it.isAttached }?.boundsInWindow()
+                menus.show(list, anchor = whole ?: Rect(holder.coordinates?.localToWindow(at) ?: at, Size.Zero))
             }
         }
         .pointerInput(menus) {
             if (menus == null) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                pressAt = coordinates?.localToWindow(down.position) ?: Offset.Zero
+                holder.pressAt = holder.coordinates?.localToWindow(down.position) ?: Offset.Zero
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                    val position = coordinates?.localToWindow(change.position) ?: break
+                    val position = holder.coordinates?.localToWindow(change.position) ?: break
                     if (!change.pressed) {
-                        if (holding) menus.liftFinger(position)
-                        holding = false
+                        if (holder.holding) menus.liftFinger(position)
+                        holder.holding = false
                         break
                     }
-                    if (holding) menus.moveFinger(position)
+                    if (holder.holding) menus.moveFinger(position)
                 }
             }
         }
@@ -160,9 +171,9 @@ fun Modifier.longPressMenu(
                 {
                     val list = items()
                     if (list.isNotEmpty()) {
-                        holding = true
-                        val whole = coordinates?.takeIf { fromWhole && it.isAttached }?.boundsInWindow()
-                        menus.show(list, anchor = whole ?: Rect(pressAt, Size.Zero))
+                        holder.holding = true
+                        val whole = holder.coordinates?.takeIf { fromWhole && it.isAttached }?.boundsInWindow()
+                        menus.show(list, anchor = whole ?: Rect(holder.pressAt, Size.Zero))
                     }
                 }
             },

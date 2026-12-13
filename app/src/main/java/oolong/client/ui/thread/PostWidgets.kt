@@ -93,35 +93,55 @@ fun UserNameText(
     isLz: Boolean = false,
     bawuType: String? = null,
 ) {
-    val text = buildAnnotatedString {
-        append(userName)
-        append(" ")
-        if (userLevel > 0) appendInlineContent("Level", alternateText = "$userLevel")
-        if (!bawuType.isNullOrBlank()) {
+    val hasBawu = !bawuType.isNullOrBlank()
+    val hasLevel = userLevel > 0
+    val text = androidx.compose.runtime.remember(userName, userLevel, bawuType, isLz) {
+        buildAnnotatedString {
+            append(userName)
             append(" ")
-            appendInlineContent("Bawu", alternateText = bawuType)
+            if (hasLevel) appendInlineContent("Level", alternateText = "$userLevel")
+            if (hasBawu) {
+                append(" ")
+                appendInlineContent("Bawu", alternateText = bawuType)
+            }
+            if (isLz) {
+                append(" ")
+                appendInlineContent("Lz")
+            }
         }
-        if (isLz) {
-            append(" ")
-            appendInlineContent("Lz")
+    }
+    val hasAnyInline = hasLevel || hasBawu || isLz
+    val levelChip = if (hasLevel) {
+        val levelColor = Color(getIconColorByLevel("$userLevel"))
+        buildChipInlineContent(
+            "18",
+            color = levelColor,
+            backgroundColor = levelColor.copy(alpha = 0.25f),
+        )
+    } else null
+    val bawuChip = if (hasBawu) {
+        buildChipInlineContent(
+            bawuType,
+            color = ExtendedTheme.colors.emphasis,
+            backgroundColor = ExtendedTheme.colors.emphasis.copy(alpha = 0.1f),
+        )
+    } else null
+    val lzChip = if (isLz) buildChipInlineContent(stringResource(id = R.string.tip_lz)) else null
+    val inlineContent = androidx.compose.runtime.remember(levelChip, bawuChip, lzChip) {
+        if (!hasAnyInline) {
+            emptyMap()
+        } else {
+            buildMap(3) {
+                levelChip?.let { put("Level", it) }
+                bawuChip?.let { put("Bawu", it) }
+                lzChip?.let { put("Lz", it) }
+            }
         }
     }
     Text(
         text = text,
-        inlineContent = mapOf(
-            "Level" to buildChipInlineContent(
-                "18",
-                color = Color(getIconColorByLevel("$userLevel")),
-                backgroundColor = Color(getIconColorByLevel("$userLevel")).copy(alpha = 0.25f)
-            ),
-            "Bawu" to buildChipInlineContent(
-                bawuType ?: "",
-                color = ExtendedTheme.colors.emphasis,
-                backgroundColor = ExtendedTheme.colors.emphasis.copy(alpha = 0.1f)
-            ),
-            "Lz" to buildChipInlineContent(stringResource(id = R.string.tip_lz)),
-        ),
-        modifier = modifier.inlineContentSafe()
+        inlineContent = inlineContent,
+        modifier = if (hasAnyInline) modifier.inlineContentSafe() else modifier,
     )
 }
 

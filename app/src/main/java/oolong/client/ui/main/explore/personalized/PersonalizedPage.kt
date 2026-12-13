@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -235,62 +236,80 @@ private fun LazyListScope.feedItems(
         val (item, blocked) = feed
         val threadId = item.id
         val isHidden = threadId in disliked
+        val isUndoable = threadId in undoable
         val showDivider = !isHidden && index < items.size - 1
         // The tip's words, kept for it to fold away with once it can no longer be taken back
         val tip = remember { arrayOfNulls<String>(1) }
-        if (threadId in undoable) tip[0] = undoable[threadId]
-        Container {
-            AnimatedVisibility(
-                visible = !isHidden,
-                enter = EnterTransition.None,
-                // The tip fades, then its gap closes from below, the threads after it moving up
-                exit = fadeOut(Motion.fadeOut()) + shrinkVertically(Motion.dismiss(), shrinkTowards = Alignment.Top),
+        if (isUndoable) tip[0] = undoable[threadId]
+        // Only allocate AnimatedVisibility + AnimatedContent transitions once this card is actually
+        // disliked; normal scrolling cards render directly with zero transition overhead.
+        val initialHidden = remember { isHidden }
+        val initialUndo = remember { isUndoable || isHidden }
+        var animatingDislike by remember { mutableStateOf(initialHidden || initialUndo) }
+        if (isHidden || isUndoable) animatingDislike = true
+        val cardContent: @Composable () -> Unit = {
+            BlockableContent(
+                block = blocked,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp, horizontal = 16.dp)
             ) {
                 Column {
-                    AnimatedContent(
-                        // Once hidden it stays the tip, not the thread, while it folds away
-                        targetState = threadId in undoable || isHidden,
-                        transitionSpec = { fadeIn(Motion.fadeIn()) togetherWith fadeOut(Motion.fadeOut()) using SizeTransform(clip = true) { _, _ -> Motion.settle(IntSize.VisibilityThreshold) } },
-                        label = "dislike",
-                    ) { undo ->
-                        if (undo) {
-                            UndoDislikeRow(text = tip[0], onUndo = { onUndoDislike(threadId) })
-                        } else {
-                            BlockableContent(
-                                block = blocked,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp, horizontal = 16.dp)
-                            ) {
-                                Column {
-                                    FeedCard(
-                                        thread = item,
-                                        showReplyTime = true,
-                                        onClick = events.onOpen,
-                                        onClickReply = events.onOpenReplies,
-                                        onAgree = events.onAgree,
-                                        onClickForum = events.onOpenForum,
-                                        onClickUser = events.onOpenUser,
-                                        onClickShared = events.onOpenOrigin,
-                                        onClickFeedReply = events.onOpenFeedReply,
-                                        onLongPress = peeker?.let { peeker ->
-                                            { thread, from, at, origin ->
-                                                peeker.peek(thread, from, at, origin, dislikeOptions) { clickTime, reasons ->
-                                                    onDislike(thread, reasons, clickTime)
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        FeedMenu(
-                                            thread = item,
-                                            options = dislikeOptions,
-                                            onDislike = { clickTime, reasons -> onDislike(item, reasons, clickTime) },
-                                        )
-                                    }
-                                    if (showDivider) {
-                                        VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                    }
+                    FeedCard(
+                        thread = item,
+                        showReplyTime = true,
+                        onClick = events.onOpen,
+                        onClickReply = events.onOpenReplies,
+                        onAgree = events.onAgree,
+                        onClickForum = events.onOpenForum,
+                        onClickUser = events.onOpenUser,
+                        onClickShared = events.onOpenOrigin,
+                        onClickFeedReply = events.onOpenFeedReply,
+                        onLongPress = peeker?.let { peeker ->
+                            { thread, from, at, origin ->
+                                peeker.peek(thread, from, at, origin, dislikeOptions) { clickTime, reasons ->
+                                    onDislike(thread, reasons, clickTime)
                                 }
+                            }
+                        },
+                    ) {
+                        FeedMenu(
+                            thread = item,
+                            options = dislikeOptions,
+                            onDislike = { clickTime, reasons -> onDislike(item, reasons, clickTime) },
+                        )
+                    }
+                    if (showDivider) {
+                        VerticalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+            }
+        }
+        Container {
+            if (!animatingDislike) {
+                cardContent()
+            } else {
+                val visibilityState = remember { androidx.compose.animation.core.MutableTransitionState(!initialHidden) }.apply {
+                    targetState = !isHidden
+                }
+                AnimatedVisibility(
+                    visibleState = visibilityState,
+                    enter = EnterTransition.None,
+                    // The tip fades, then its gap closes from below, the threads after it moving up
+                    exit = fadeOut(Motion.fadeOut()) + shrinkVertically(Motion.dismiss(), shrinkTowards = Alignment.Top),
+                ) {
+                    Column {
+                        val contentState = remember { androidx.compose.animation.core.MutableTransitionState(initialUndo) }.apply {
+                            targetState = isUndoable || isHidden
+                        }
+                        val contentTransition = androidx.compose.animation.core.rememberTransition(contentState, label = "dislike")
+                        contentTransition.AnimatedContent(
+                            transitionSpec = { fadeIn(Motion.fadeIn()) togetherWith fadeOut(Motion.fadeOut()) using SizeTransform(clip = true) { _, _ -> Motion.settle(IntSize.VisibilityThreshold) } },
+                        ) { undo ->
+                            if (undo) {
+                                UndoDislikeRow(text = tip[0], onUndo = { onUndoDislike(threadId) })
+                            } else {
+                                cardContent()
                             }
                         }
                     }

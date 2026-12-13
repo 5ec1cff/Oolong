@@ -57,6 +57,8 @@ import kotlin.math.roundToInt
  */
 val LocalChromePadding = staticCompositionLocalOf { PaddingValues(0.dp) }
 
+private val LocalSharedScaffoldGlass = staticCompositionLocalOf<GlassSource?> { null }
+
 private enum class GlassScaffoldSlot { Content, TopBar, Fab, Snackbar, Floating }
 
 /**
@@ -107,6 +109,7 @@ fun GlassScaffold(
     contentColor: Color = contentColorFor(backgroundColor),
     overlay: @Composable () -> Unit = {},
     sampleContent: Boolean = true,
+    shareContentHaze: Boolean = false,
     largeTitle: Boolean = false,
     pageScroll: PageScrollState = rememberPageScrollState(),
     content: @Composable (PaddingValues) -> Unit,
@@ -143,12 +146,17 @@ fun GlassScaffold(
         CompositionLocalProvider(LocalLargeTitle provides null, LocalPageScroll provides null, content = slot)
     }
     // On the translucent theme the page joins the wallpaper's state, under its own key, so the
-    // chrome blurs the wallpaper too but not the other pages sharing that state
+    // chrome blurs the wallpaper too but not the other pages sharing that state. Inside a parent
+    // scaffold that shares its haze (e.g. MainPage -> tab scaffolds), reuse the parent's HazeState
+    // so the scrolling feed is captured once instead of twice into two full-screen offscreen layers.
+    val sharedParent = LocalSharedScaffoldGlass.current
     val wallpaper = LocalWallpaperGlass.current
     val ownState = rememberHazeState()
-    val hazeState = wallpaper ?: ownState
+    val hazeState = sharedParent?.state ?: wallpaper ?: ownState
     val sourceKey = remember { Any() }
-    val glassSource = remember(hazeState) { GlassSource(hazeState, sourceKey.takeIf { wallpaper != null }) }
+    val glassSource = remember(hazeState, sharedParent, wallpaper) {
+        sharedParent ?: GlassSource(hazeState, sourceKey.takeIf { wallpaper != null })
+    }
     val padding = remember { ScaffoldPadding() }
     // The bottom bar's height, as the floating group that holds it with the overlay measured it.
     // Not an alignment line: one read from the group stopped what is in it from moving while its
@@ -237,14 +245,18 @@ fun GlassScaffold(
                 padding.bottom = bottom.toDp()
 
                 val contentPlaceables = subcompose(GlassScaffoldSlot.Content) {
+                    val captureContent = sampleContent && currentGlassTier() != GlassTier.Solid
+                    val childShared = if (shareContentHaze) glassSource else null
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (sampleContent) Modifier.hazeSource(hazeState, key = glassSource.key) else Modifier)
+                            .then(if (captureContent) Modifier.hazeSource(hazeState, key = glassSource.key) else Modifier)
                     ) {
-                        page {
-                            content(padding)
-                            if (largeTitleState != null) LargeTitleAnchorBox(largeTitleState, pageScroll, padding)
+                        CompositionLocalProvider(LocalSharedScaffoldGlass provides childShared) {
+                            page {
+                                content(padding)
+                                if (largeTitleState != null) LargeTitleAnchorBox(largeTitleState, pageScroll, padding)
+                            }
                         }
                     }
                 }.map { it.measure(constraints) }

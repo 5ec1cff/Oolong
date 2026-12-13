@@ -3,7 +3,9 @@ package oolong.client.ui.designsystem
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
@@ -41,10 +46,29 @@ fun <T> Refocus(
     contentKey: (T) -> Any? = { it },
     content: @Composable (T) -> Unit,
 ) {
+    // Untouched scrolling items (e.g. like counts in FeedCard / ThreadFloor) never allocate an
+    // AnimatedContent transition or offscreen blur graphicsLayer until their key actually changes.
+    val initialHolder = remember {
+        object {
+            var state: T = targetState
+            var key: Any? = contentKey(targetState)
+        }
+    }
+    var animated by remember { mutableStateOf(false) }
+    val currentKey = contentKey(targetState)
+    if (!animated && currentKey == initialHolder.key) {
+        initialHolder.state = targetState
+        Box(modifier = modifier, contentAlignment = contentAlignment) { content(targetState) }
+        return
+    }
+    animated = true
     // With motion reduced the two only cross-fade
     val reduced = LocalReduceMotion.current
-    AnimatedContent(
-        targetState = targetState,
+    val transitionState = remember { MutableTransitionState(initialHolder.state) }.apply {
+        this.targetState = targetState
+    }
+    val transition = rememberTransition(transitionState, label = "Refocus")
+    transition.AnimatedContent(
         modifier = modifier,
         contentAlignment = contentAlignment,
         contentKey = contentKey,
@@ -52,9 +76,8 @@ fun <T> Refocus(
             val enter = if (reduced) fadeIn(Motion.fadeIn()) else fadeIn(Motion.fadeIn()) + scaleIn(Motion.settle(), initialScale = 0.92f)
             enter togetherWith fadeOut(Motion.fadeOut()) using SizeTransform(clip = false) { _, _ -> Motion.settle() }
         },
-        label = "Refocus",
     ) { state ->
-        val blur by transition.animateFloat(transitionSpec = { Motion.settle() }, label = "RefocusBlur") {
+        val blur by this.transition.animateFloat(transitionSpec = { Motion.settle() }, label = "RefocusBlur") {
             if (it == EnterExitState.Visible || reduced) 0f else 1f
         }
         Box(modifier = Modifier.blurred({ blur })) { content(state) }

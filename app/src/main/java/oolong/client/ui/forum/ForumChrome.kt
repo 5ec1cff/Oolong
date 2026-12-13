@@ -1,6 +1,5 @@
 package oolong.client.ui.forum
 
-import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
@@ -39,7 +38,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -358,10 +356,7 @@ private fun ForumLevel(forum: ForumDetail, accent: Color, modifier: Modifier = M
 }
 
 @Composable
-private fun rememberNumerals(): FontFamily {
-    val context = LocalContext.current
-    return remember { FontFamily(Typeface.createFromAsset(context.assets, "bebas.ttf")) }
-}
+private fun rememberNumerals(): FontFamily = oolong.client.ui.designsystem.rememberNumeralFontFamily()
 
 private val ForumAvatarSize = 64.dp
 

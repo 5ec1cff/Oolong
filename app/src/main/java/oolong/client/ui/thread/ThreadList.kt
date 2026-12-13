@@ -490,6 +490,7 @@ internal fun ThreadFilterSwitches(
 ) {
     val colors = ExtendedTheme.colors
     val visible by remember { derivedStateOf { shown() > 0.05f } }
+    val drawn by remember { derivedStateOf { shown() > 0f } }
     Row(
         modifier = Modifier
             .graphicsLayer {
@@ -504,7 +505,7 @@ internal fun ThreadFilterSwitches(
                 transformOrigin = TransformOrigin(1f, 0.5f)
             }
             .height(GlassTopBarItemHeight)
-            .floatingGlass(SmoothCornerShape.Capsule, pressable = true)
+            .then(if (drawn) Modifier.floatingGlass(SmoothCornerShape.Capsule, pressable = true) else Modifier)
             .padding(SwitchInset)
             // Hidden, they take no taps, nor a screen reader's attention
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics {}),

@@ -2,6 +2,9 @@ package oolong.client.ui.designsystem
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
@@ -26,6 +29,10 @@ fun Modifier.condense(
     scale: Float = 1f,
     fadeFaster: Float = 1f,
 ): Modifier {
+    val settled by remember(progress) {
+        derivedStateOf { progress() >= 1f }
+    }
+    if (settled) return this
     // With motion reduced it only fades
     if (LocalReduceMotion.current) return graphicsLayer { alpha = (progress() * fadeFaster).coerceIn(0f, 1f) }
     return condensing(progress, blur, rise, scale, fadeFaster)

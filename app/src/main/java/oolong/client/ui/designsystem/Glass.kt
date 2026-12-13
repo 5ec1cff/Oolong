@@ -30,6 +30,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -815,7 +816,11 @@ fun Modifier.classicBarGlass(top: Boolean): Modifier {
     val revealPx = with(LocalDensity.current) { TopBarEdgeReveal.toPx() }
     val line = colors.divider
     // A page that doesn't say how far it has scrolled keeps its bar
-    val shown: () -> Float = { if (!top) 1f else scrollEdge?.blended { (it / revealPx).coerceIn(0f, 1f) } ?: 1f }
+    val shown: () -> Float = remember(top, scrollEdge, revealPx) {
+        { if (!top) 1f else scrollEdge?.blended { (it / revealPx).coerceIn(0f, 1f) } ?: 1f }
+    }
+    val clear by remember(shown) { derivedStateOf { shown() == 0f } }
+    if (clear) return this
     val edged = graphicsLayer { alpha = shown() }.drawWithContent {
         drawContent()
         val y = if (top) size.height - ClassicBarLine.toPx() / 2 else ClassicBarLine.toPx() / 2
@@ -894,7 +899,10 @@ fun Modifier.glassLens(shape: Shape, optics: GlassOptics = UnblurredClearOptics)
     if (source == null || currentGlassTier() != GlassTier.Glass) {
         // Without glass to look through, a veil the lens's shape follows the finger instead
         val veil = ExtendedTheme.colors.text.copy(alpha = PressVeil)
-        return drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), veil) }
+        return drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            onDrawBehind { drawOutline(outline, veil) }
+        }
     }
     val background = ExtendedTheme.colors.background
     val style = remember(shape, background, optics) {
@@ -950,12 +958,13 @@ fun isGlassAvailable(): Boolean = currentGlassTier() == GlassTier.Glass
 @Composable
 fun Modifier.controlLens(state: HazeState, shape: Shape, alpha: Float, optics: GlassOptics = ControlLensOptics): Modifier {
     if (alpha <= 0f || currentGlassTier() != GlassTier.Glass) return this
-    val style = remember(shape, alpha, optics) {
+    val currentAlpha by androidx.compose.runtime.rememberUpdatedState(alpha)
+    val style = remember(shape, optics) {
         GlassStyle.clear.then {
             shape(shape.glassShape())
             backgroundColor(Color.Transparent)
             optics(optics)
-            alpha(alpha)
+            alpha(currentAlpha)
         }
     }
     return maskToSmooth(shape).hazeGlass(input = HazeInput.Sources(state), style = style, performanceMode = HazePerformanceMode.Quality)
@@ -973,12 +982,13 @@ fun Modifier.chromeControlLens(fallback: HazeState, shape: Shape, alpha: Float, 
     if (alpha <= 0f || currentGlassTier() != GlassTier.Glass) return this
     val source = currentGlassSource() ?: return controlLens(fallback, shape, alpha, optics)
     val background = ExtendedTheme.colors.background
-    val style = remember(shape, alpha, optics, background) {
+    val currentAlpha by androidx.compose.runtime.rememberUpdatedState(alpha)
+    val style = remember(shape, optics, background) {
         GlassStyle.clear.then {
             shape(shape.glassShape())
             backgroundColor(background)
             optics(optics)
-            alpha(alpha)
+            alpha(currentAlpha)
         }
     }
     return maskToSmooth(shape).hazeGlass(input = source.input, style = style, performanceMode = HazePerformanceMode.Quality)

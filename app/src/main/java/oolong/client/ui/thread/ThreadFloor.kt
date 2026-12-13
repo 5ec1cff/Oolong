@@ -1,7 +1,6 @@
 package oolong.client.ui.thread
 
 import android.content.Context
-import android.graphics.Typeface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -11,7 +10,6 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +32,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -53,7 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -90,6 +89,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import oolong.client.R
+import oolong.client.data.emoticon.EmoticonUtil
 import oolong.client.media.ImageUtil
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PicItem
@@ -113,6 +113,7 @@ import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.condense
 import oolong.client.ui.designsystem.longPressMenu
+import oolong.client.ui.designsystem.rememberNumeralFontFamily
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.designsystem.trimToCharacters
@@ -260,25 +261,35 @@ fun ThreadFloor(
         ) {
             // The classic style keeps replies in a block of their own, with no rule to hang them off
             if (style == SubPostStyle.Timeline) {
-                Canvas(modifier = Modifier.matchParentSize()) {
-                    val x = (GutterStart + Gutter / 2).toPx()
-                    val top = if (startsRule) (FloorTop + FloorAvatarSize / 2).toPx() else 0f
-                    val floor = floorCoordinates
-                    // One path, so a branch leaving the rule doesn't paint over it a second time
-                    val path = Path().apply {
-                        moveTo(x, top)
-                        lineTo(x, size.height)
-                        if (floor != null && floor.isAttached) {
-                            branches.values.forEach { reply ->
-                                if (reply.isAttached) {
-                                    val y = floor.localPositionOf(reply, Offset.Zero).y + replyCenter.toPx()
-                                    branch(x, y, (GutterStart + Gutter).toPx(), BranchRadius.toPx())
+                Spacer(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithCache {
+                            val path = Path()
+                            val stroke = Stroke(RuleWidth.toPx())
+                            val x = (GutterStart + Gutter / 2).toPx()
+                            val endX = (GutterStart + Gutter).toPx()
+                            val radius = BranchRadius.toPx()
+                            val replyCenterPx = replyCenter.toPx()
+                            onDrawBehind {
+                                val top = if (startsRule) (FloorTop + FloorAvatarSize / 2).toPx() else 0f
+                                val floor = floorCoordinates
+                                // One path, so a branch leaving the rule doesn't paint over it a second time
+                                path.reset()
+                                path.moveTo(x, top)
+                                path.lineTo(x, size.height)
+                                if (floor != null && floor.isAttached) {
+                                    branches.values.forEach { reply ->
+                                        if (reply.isAttached) {
+                                            val y = floor.localPositionOf(reply, Offset.Zero).y + replyCenterPx
+                                            path.branch(x, y, endX, radius)
+                                        }
+                                    }
                                 }
+                                drawPath(path, rule, style = stroke)
                             }
-                        }
-                    }
-                    drawPath(path, rule, style = Stroke(RuleWidth.toPx()))
-                }
+                        },
+                )
             }
             Column(modifier = Modifier.padding(start = GutterStart, end = 16.dp)) {
                 Box(
@@ -734,6 +745,7 @@ private fun ClassicSubPostLine(
             withStyle(SpanStyle(color = colors.textSecondary, fontSize = TextStyles.footnote.fontSize)) { append("  " + time.replace(' ', '\u00A0')) }
         }
     }
+    val lzInline = rememberLzInline(paragraph)
     Box(modifier = Modifier.fillMaxWidth().longPressMenu(items = menuItems, onClick = onClick)) {
         PbContentText(
             text = paragraph,
@@ -741,9 +753,19 @@ private fun ClassicSubPostLine(
             emoticonSize = 0.9f,
             overflow = TextOverflow.Ellipsis,
             maxLines = ClassicReplyLines,
-            inlineContent = mapOf("Lz" to lzChip()),
+            inlineContent = lzInline,
         )
     }
+}
+
+@Composable
+private fun rememberLzInline(text: AnnotatedString): Map<String, InlineTextContent> {
+    val hasLz = remember(text) {
+        text.getStringAnnotations(EmoticonUtil.INLINE_CONTENT_TAG, 0, text.length).any { it.item == "Lz" }
+    }
+    if (!hasLz) return emptyMap()
+    val chip = lzChip()
+    return remember(chip) { mapOf("Lz" to chip) }
 }
 
 @Composable
@@ -786,19 +808,23 @@ fun SubPostBranch(
     val replyCenter = replyLineCenter()
     // Drawn behind the row rather than as a part of it, so the row is as tall as the reply
     Row(
-        modifier = modifier.drawBehind {
-            rule ?: return@drawBehind
+        modifier = modifier.drawWithCache {
+            val path = Path()
+            val stroke = Stroke(RuleWidth.toPx())
             val x = Gutter.toPx() / 2
+            val endX = Gutter.toPx()
             val y = replyCenter.toPx()
             val r = BranchRadius.toPx()
-            val path = Path().apply {
+            onDrawBehind {
+                rule ?: return@onDrawBehind
+                path.reset()
                 if (rail) {
-                    moveTo(x, 0f)
-                    lineTo(x, if (last) y - r else size.height)
+                    path.moveTo(x, 0f)
+                    path.lineTo(x, if (last) y - r else size.height)
                 }
-                branch(x, y, Gutter.toPx(), r)
+                path.branch(x, y, endX, r)
+                drawPath(path, rule, style = stroke)
             }
-            drawPath(path, rule, style = Stroke(RuleWidth.toPx()))
         },
     ) {
         Spacer(modifier = Modifier.width(Gutter))
@@ -924,28 +950,32 @@ private fun FoldingReplyText(text: AnnotatedString, fold: Boolean, key: Long, mo
     var unfolded by rememberSaveable(key) { mutableStateOf(false) }
     // Where the paragraph is cut, found from a layout of it in full; null while it isn't cut
     var cut by remember(text) { mutableStateOf<Int?>(null) }
-    var measured by remember(text) { mutableStateOf(false) }
+    val checked = remember(text) { BooleanArray(1) }
     val folding = fold && !unfolded
     val more = stringResource(id = R.string.button_expand_reply)
-    val shown = cut?.takeIf { folding }?.let { end ->
-        buildAnnotatedString {
-            append(text.subSequence(0, end))
-            append("…")
-            // Styled as the link, which is otherwise underlined
-            val style = TextLinkStyles(SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold))
-            withLink(LinkAnnotation.Clickable("expand", style) { unfolded = true }) { append(more) }
-        }
-    } ?: text
+    val shown = remember(text, cut, folding, colors.accent, more) {
+        cut?.takeIf { folding }?.let { end ->
+            buildAnnotatedString {
+                append(text.subSequence(0, end))
+                append("…")
+                // Styled as the link, which is otherwise underlined
+                val style = TextLinkStyles(SpanStyle(color = colors.accent, fontWeight = FontWeight.SemiBold))
+                withLink(LinkAnnotation.Clickable("expand", style) { unfolded = true }) { append(more) }
+            }
+        } ?: text
+    }
+    val lzInline = rememberLzInline(shown)
     val moreWidth = with(LocalDensity.current) { (TextStyles.reply.fontSize * (more.length + 1.5f)).toPx() }
     PbContentText(
         text = shown,
         style = TextStyles.reply.copy(color = colors.text),
         emoticonSize = 0.9f,
-        // Laid out once past the fold to tell whether it folds at all
-        maxLines = if (folding && !measured) FoldOverLines + 1 else Int.MAX_VALUE,
+        // Laid out once past the fold to tell whether it folds at all; texts <= FoldOverLines
+        // fit within FoldOverLines + 1 without needing a second recomposition or layout pass
+        maxLines = if (folding && cut == null) FoldOverLines + 1 else Int.MAX_VALUE,
         onTextLayout = { layout ->
-            if (folding && !measured) {
-                measured = true
+            if (folding && !checked[0]) {
+                checked[0] = true
                 if (layout.lineCount > FoldOverLines) {
                     val line = FoldToLines - 1
                     val y = (layout.getLineTop(line) + layout.getLineBottom(line)) / 2
@@ -954,7 +984,7 @@ private fun FoldingReplyText(text: AnnotatedString, fold: Boolean, key: Long, mo
                 }
             }
         },
-        inlineContent = mapOf("Lz" to lzChip()),
+        inlineContent = lzInline,
         modifier = modifier.trimToCharacters(TextStyles.reply.fontSize),
     )
 }
@@ -1137,13 +1167,7 @@ private fun ActionPill(icon: ImageVector, text: String, active: Boolean, activeI
 
 /** The narrow display face the app uses for figures. */
 @Composable
-private fun rememberNumeralFamily(): FontFamily {
-    val context = LocalContext.current
-    return numeralFamily ?: FontFamily(Typeface.createFromAsset(context.assets, "bebas.ttf")).also { numeralFamily = it }
-}
-
-/** Loaded once for every floor: loading it took about a millisecond each time a floor came in. */
-private var numeralFamily: FontFamily? = null
+private fun rememberNumeralFamily(): FontFamily = rememberNumeralFontFamily()
 
 /** A reply's picture alone in the viewer: the thread's picture list doesn't have the replies' pictures. */
 internal fun replyPhotoViewData(context: Context, post: Post, image: PostContent.Image) = PhotoViewData(

@@ -159,6 +159,26 @@ private class PressNode(
         }
     }
 
+    private var cachedOutlineSize = androidx.compose.ui.geometry.Size.Unspecified
+    private var cachedOutlineDir: androidx.compose.ui.unit.LayoutDirection? = null
+    private var cachedOutlineShape: Shape? = null
+    private var cachedOutline: androidx.compose.ui.graphics.Outline? = null
+    private var cachedRingWidth = Float.NaN
+    private var cachedRingStroke: Stroke? = null
+
+    private fun ContentDrawScope.outlineFor(target: Shape): androidx.compose.ui.graphics.Outline {
+        val existing = cachedOutline
+        if (existing != null && cachedOutlineSize == size && cachedOutlineDir == layoutDirection && cachedOutlineShape == target) {
+            return existing
+        }
+        return target.createOutline(size, layoutDirection, this).also {
+            cachedOutlineSize = size
+            cachedOutlineDir = layoutDirection
+            cachedOutlineShape = target
+            cachedOutline = it
+        }
+    }
+
     override fun ContentDrawScope.draw() {
         drawContent()
         val pressed = (PressedOverlayAlpha * progress.value).coerceIn(0f, PressedOverlayAlpha)
@@ -166,13 +186,18 @@ private class PressNode(
         val content = currentValueOf(LocalContentColor)
         if (alpha > 0f) {
             val color = content.copy(alpha = alpha)
-            if (shape == null) drawRect(color) else drawOutline(shape.createOutline(size, layoutDirection, this), color)
+            if (shape == null) drawRect(color) else drawOutline(outlineFor(shape), color)
         }
         if (focused) {
-            val ring = Stroke(FocusRingWidth.toPx())
+            val widthPx = FocusRingWidth.toPx()
+            val ring = cachedRingStroke?.takeIf { cachedRingWidth == widthPx }
+                ?: Stroke(widthPx).also {
+                    cachedRingWidth = widthPx
+                    cachedRingStroke = it
+                }
             val color = content.copy(alpha = FocusRingAlpha)
             // Where the press veil fills the bounds, the ring still rounds their corners a little
-            val outline = (shape ?: FocusRingShape).createOutline(size, layoutDirection, this)
+            val outline = outlineFor(shape ?: FocusRingShape)
             drawOutline(outline, color, style = ring)
         }
     }

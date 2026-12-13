@@ -172,25 +172,31 @@ fun GlassTopBar(
                             // own layer, which the buttons reuse instead of blurring the content again.
                             Modifier
                                 .lensTarget()
-                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                // Beside the rail the glass fades in from the rail's edge, rather
-                                // than starting in a line along it
-                                .drawWithContent {
-                                    drawContent()
+                                .then(
                                     if (besideRail) {
-                                        val fade = RailEdgeFade.toPx()
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
-                                            blendMode = BlendMode.DstIn,
-                                        )
+                                        // Beside the rail the glass fades in from the rail's edge, rather
+                                        // than starting in a line along it
+                                        Modifier
+                                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                            .drawWithContent {
+                                                drawContent()
+                                                val fade = RailEdgeFade.toPx()
+                                                drawRect(
+                                                    brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
+                                                    blendMode = BlendMode.DstIn,
+                                                )
+                                            }
+                                    } else {
+                                        Modifier
                                     }
-                                }
+                                )
                                 .topBarGlass()
                         }
                     )
                     .then(
                         if (wash.isSpecified) {
-                            Modifier.background(Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))))
+                            val washBrush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
+                            Modifier.background(washBrush)
                         } else Modifier
                     )
             )

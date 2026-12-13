@@ -419,7 +419,11 @@ fun FloatingNavBar(
     val items by rememberUpdatedState(navigationItems)
     // The gesture outlives recompositions, so it reads the shown tab through this
     val shown by rememberUpdatedState(currentPosition)
-    var pill by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val pillHolder = remember {
+        object {
+            var coordinates: LayoutCoordinates? = null
+        }
+    }
     val itemBounds = remember { mutableMapOf<Int, Rect>() }
     val select by rememberUpdatedState { index: Int ->
         if (index == currentPosition) {
@@ -454,7 +458,8 @@ fun FloatingNavBar(
         // gesture reads it rather than restarting on it
         val gestureItemWidthPx by rememberUpdatedState(itemWidthPx)
         // The item under the indicator, so colours follow it while it is dragged.
-        val highlighted = lens.value.roundToInt()
+        val highlighted by remember { androidx.compose.runtime.derivedStateOf { lens.value.roundToInt() } }
+        val lensCapturing by remember { androidx.compose.runtime.derivedStateOf { indicatorDragged || lens.pressProgress > 0f } }
         val swellPx = with(density) { PillSwell.toPx() }
         val maxOverdragPx = with(density) { MaxOverdrag.toPx() }
         val padPx = with(density) { NavPillPadding.toPx() }
@@ -472,7 +477,7 @@ fun FloatingNavBar(
                         IntOffset(shift.roundToInt(), 0)
                     },
             ) {
-                Box(modifier = if (!searching) Modifier.lensTarget() else Modifier) {
+                Box(modifier = if (!searching && lensCapturing) Modifier.lensTarget() else Modifier) {
                     // The pill's glass, laid out apart from what is on it, so it alone swells while
                     // pressed. By layout rather
                     // than a layer scale, so what the lens sees of it is where it is drawn.
@@ -500,7 +505,7 @@ fun FloatingNavBar(
                     Box(
                         modifier = Modifier
                             .padding(NavPillPadding)
-                            .onGloballyPositioned { pill = it }
+                            .onGloballyPositioned { pillHolder.coordinates = it }
                             .pointerInput(navigationItems.size, menus) {
                                 val last = navigationItems.size - 1
                                 fun indexAt(x: Float) = (x / gestureItemWidthPx).toInt().coerceIn(0, last)
@@ -572,7 +577,7 @@ fun FloatingNavBar(
                                             lens.glideTo(shown.toFloat())
                                             lens.release()
                                             settle()
-                                            val coordinates = pill ?: return@awaitEachGesture
+                                            val coordinates = pillHolder.coordinates ?: return@awaitEachGesture
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             // Out of the item held, as from the rail
                                             val item = itemBounds[indexAt(down.position.x)] ?: Rect(coordinates.localToWindow(down.position), Size.Zero)

@@ -1,6 +1,5 @@
 package oolong.client.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -9,7 +8,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,6 +45,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -118,6 +118,7 @@ import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.SmoothCornerShape
 import oolong.core.designsystem.theme.pressScale
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** The size of [image] to show in a card, as the image loading setting picks it. */
 @Composable
@@ -170,13 +171,17 @@ fun UserHeader(
             )
         },
         name = {
+            val context = LocalContext.current
+            val contentColor = LocalContentColor.current
             AuthorName(
-                text = StringUtil.getUsernameAnnotatedString(
-                    context = LocalContext.current,
-                    username = name,
-                    nickname = nameShow,
-                    color = LocalContentColor.current
-                )
+                text = remember(name, nameShow, contentColor) {
+                    StringUtil.getUsernameAnnotatedString(
+                        context = context,
+                        username = name,
+                        nickname = nameShow,
+                        color = contentColor,
+                    )
+                },
             )
         },
         onClick = {
@@ -602,19 +607,23 @@ private fun SinglePhoto(
         val height = media.height.toFloat()
         if (width > 0f && height > 0f && !media.isLong) width / height else 3f / 4
     }
-    BoxWithConstraints(modifier = modifier) {
-        val wide = ratio >= 1f
-        val width = if (wide) maxWidth else maxWidth * TallPhotoWidthFraction
-        val height = if (wide) minOf(width / ratio, SinglePhotoMaxHeight) else minOf(width / ratio, width * 4 / 3)
-        NetworkImage(
-            imageUri = rememberUrl(media),
-            contentDescription = null,
-            modifier = Modifier.size(width, height),
-            shape = MediaShape,
-            photoViewData = photoViewData,
-            contentScale = ContentScale.Crop
-        )
-    }
+    NetworkImage(
+        imageUri = rememberUrl(media),
+        contentDescription = null,
+        modifier = modifier.layout { measurable, constraints ->
+            val maxW = constraints.maxWidth.toFloat()
+            val wide = ratio >= 1f
+            val width = if (wide) maxW else maxW * TallPhotoWidthFraction
+            val height = if (wide) minOf(width / ratio, SinglePhotoMaxHeight.toPx()) else minOf(width / ratio, width * 4f / 3f)
+            val w = width.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+            val h = height.roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+            val placeable = measurable.measure(Constraints.fixed(w, h))
+            layout(w, h) { placeable.placeRelative(0, 0) }
+        },
+        shape = MediaShape,
+        photoViewData = photoViewData,
+        contentScale = ContentScale.Crop,
+    )
 }
 
 private val MediaShape = Corners.sm
@@ -670,9 +679,21 @@ fun ThreadAgreeBtn(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val contentColor =
-        if (hasAgree) ExtendedTheme.colors.emphasis else ExtendedTheme.colors.textSecondary
-    val animatedColor by animateColorAsState(contentColor, Motion.snap(), label = "agreeBtnContentColor")
+    val emphasis = ExtendedTheme.colors.emphasis
+    val secondary = ExtendedTheme.colors.textSecondary
+    val contentColor = if (hasAgree) emphasis else secondary
+    val initialAgree = remember { hasAgree }
+    var animateColor by remember { mutableStateOf(false) }
+    if (hasAgree != initialAgree) animateColor = true
+    val animatedColor = if (!animateColor) {
+        contentColor
+    } else {
+        val anim = remember { androidx.compose.animation.Animatable(if (initialAgree) emphasis else secondary) }
+        androidx.compose.runtime.LaunchedEffect(contentColor) {
+            anim.animateTo(contentColor, Motion.snap())
+        }
+        anim.value
+    }
 
     ActionBtn(
         icon = {
@@ -724,6 +745,14 @@ fun ThreadShareBtn(
     )
 }
 
+/** Stable lazy-list item type grouping threads by their media layout for composition reuse. */
+fun ThreadSummary.feedContentType(): String = when {
+    video != null -> "Video"
+    images.size == 1 -> "SingleMedia"
+    images.size > 1 -> "MultiMedia"
+    else -> "PlainText"
+}
+
 /**
  * A thread in a list: its author and when, its title and abstract, its pictures or video, the
  * thread it shares, then its forum, shares, replies and likes.
@@ -756,28 +785,32 @@ fun FeedCard(
 ) {
     // A long press opens the card's menu, which the pressing finger can then slide onto and lift
     val menus = LocalContextMenus.current
-    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var pressAt by remember { mutableStateOf(Offset.Zero) }
-    var peeking by remember { mutableStateOf(false) }
+    val touchHolder = remember {
+        object {
+            var coordinates: LayoutCoordinates? = null
+            var pressAt: Offset = Offset.Zero
+            var peeking: Boolean = false
+        }
+    }
     val pressTracking = if (onLongPress == null) {
         Modifier
     } else {
         Modifier
-            .onGloballyPositioned { coordinates = it }
+            .onGloballyPositioned { touchHolder.coordinates = it }
             .pointerInput(menus) {
                 awaitEachGesture {
                     // Ahead of the card's own handling, so a right click already knows where it landed
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    pressAt = coordinates?.localToWindow(down.position) ?: Offset.Zero
+                    touchHolder.pressAt = touchHolder.coordinates?.localToWindow(down.position) ?: Offset.Zero
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                        val position = coordinates?.localToWindow(change.position) ?: break
+                        val position = touchHolder.coordinates?.localToWindow(change.position) ?: break
                         if (!change.pressed) {
-                            if (peeking) menus?.liftFinger(position)
-                            peeking = false
+                            if (touchHolder.peeking) menus?.liftFinger(position)
+                            touchHolder.peeking = false
                             break
                         }
-                        if (peeking) menus?.moveFinger(position)
+                        if (touchHolder.peeking) menus?.moveFinger(position)
                     }
                 }
             }
@@ -880,9 +913,9 @@ fun FeedCard(
         onLongClickLabel = stringResource(R.string.btn_preview),
         onLongClick = onLongPress?.let { peek ->
             {
-                coordinates?.let {
-                    peeking = true
-                    peek(thread, Rect(it.positionInWindow(), it.size.toSize()), pressAt, origin)
+                touchHolder.coordinates?.let {
+                    touchHolder.peeking = true
+                    peek(thread, Rect(it.positionInWindow(), it.size.toSize()), touchHolder.pressAt, origin)
                 }
             }
         },
@@ -933,13 +966,16 @@ private fun FeedReplyBlock(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Avatar(data = StringUtil.getAvatarUrl(reply.author.portrait), size = ReplyAvatarSize, contentDescription = null)
+                val contentColor = LocalContentColor.current
                 AuthorName(
-                    text = StringUtil.getUsernameAnnotatedString(
-                        context = context,
-                        username = reply.author.name,
-                        nickname = reply.author.nameShow,
-                        color = LocalContentColor.current,
-                    )
+                    text = remember(reply.author.name, reply.author.nameShow, contentColor) {
+                        StringUtil.getUsernameAnnotatedString(
+                            context = context,
+                            username = reply.author.name,
+                            nickname = reply.author.nameShow,
+                            color = contentColor,
+                        )
+                    },
                 )
                 MetaText(text = relativeTime(reply.time))
             }

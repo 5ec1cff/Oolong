@@ -132,6 +132,8 @@ fun MainPage(
         GlassScaffold(
             backgroundColor = Color.Transparent,
             pageScroll = page,
+            sampleContent = false,
+            shareContentHaze = true,
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
                 // Its labels keep their size, as the bar's height does not grow
@@ -192,12 +194,14 @@ fun MainPage(
                 // Beside the rail, the field stands at the end of the top bar of the tab in view
                 // One size on every tab, however much room each tab's title leaves it
                 val barSearchRoom = remember { TopBarEndRoom() }
-                val barSearch: (@Composable (Dp) -> Unit)? = when {
-                    !showBottomNavigation -> { room -> TopBarSearchField(state = search, room = room, onOpen = openSearch) }
-                    // Kept at the top on a phone, it is a round button at the end of the feeds' and
-                    // the messages' bars; the home page has its field under its title
-                    searchAtTop -> { _ -> TopSearchField(state = search, onOpen = openSearch, compact = true) }
-                    else -> null
+                val barSearch: (@Composable (Dp) -> Unit)? = remember(showBottomNavigation, searchAtTop, search) {
+                    when {
+                        !showBottomNavigation -> { room -> TopBarSearchField(state = search, room = room, onOpen = openSearch) }
+                        // Kept at the top on a phone, it is a round button at the end of the feeds' and
+                        // the messages' bars; the home page has its field under its title
+                        searchAtTop -> { _ -> TopSearchField(state = search, onOpen = openSearch, compact = true) }
+                        else -> null
+                    }
                 }
                 LazyLoadHorizontalPager(
                     state = pagerState,

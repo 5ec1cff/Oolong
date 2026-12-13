@@ -161,11 +161,16 @@ fun EmoticonText(
             letterSpacing = letterSpacing
         )
     )
-    val sizePx = calcLineHeightPx(mergedStyle)
+    val density = LocalDensity.current
+    val emoticonIds = remember(text) { EmoticonUtil.emoticonIds(text) }
+    val sizePx = if (emoticonIds.isNotEmpty() || (!lineHeight.isSpecified && !mergedStyle.fontSize.isSpecified)) {
+        calcLineHeightPx(mergedStyle)
+    } else {
+        0
+    }
     // A set multiple of the font size, not the font's own height, so lines are as far apart
     // whatever font the system has. In em: back in sp it would be scaled up again where large
     // text grows less than small text
-    val density = LocalDensity.current
     val spacingLineHeight = remember(lineHeight, sizePx, lineSpacing, density, mergedStyle.fontSize) {
         when {
             lineHeight.isSpecified -> lineHeight
@@ -175,8 +180,17 @@ fun EmoticonText(
             else -> with(density) { (sizePx + lineSpacing.toPx()).toSp() }
         }
     }
-    val emoticonInlineContent = remember(text, sizePx, emoticonSize, density) {
-        EmoticonManager.getEmoticonInlineContent(EmoticonUtil.emoticonIds(text), sizePx * emoticonSize, density)
+    val mergedInline = if (emoticonIds.isEmpty()) {
+        inlineContent
+    } else {
+        val emoticonInlineContent = remember(emoticonIds, sizePx, emoticonSize, density) {
+            EmoticonManager.getEmoticonInlineContent(emoticonIds, sizePx * emoticonSize, density)
+        }
+        if (inlineContent.isEmpty()) {
+            emoticonInlineContent
+        } else {
+            remember(emoticonInlineContent, inlineContent) { emoticonInlineContent + inlineContent }
+        }
     }
     IconText(
         text,
@@ -194,11 +208,13 @@ fun EmoticonText(
         softWrap,
         maxLines,
         minLines,
-        emoticonInlineContent + inlineContent,
+        mergedInline,
         onTextLayout,
         style
     )
 }
+
+private val InlineIconIds = setOf("link_icon", "video_icon", "photo_icon", "user_icon")
 
 @Composable
 fun IconText(
@@ -221,95 +237,110 @@ fun IconText(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current
 ) {
-    val textColor = color.takeOrElse {
-        style.color.takeOrElse {
-            LocalContentColor.current.copy(alpha = LocalContentAlpha.current)
+    val hasInlineTag = remember(text) {
+        text.hasStringAnnotations(EmoticonUtil.INLINE_CONTENT_TAG, 0, text.length)
+    }
+    val hasIconTag = remember(text, hasInlineTag) {
+        hasInlineTag && text.getStringAnnotations(EmoticonUtil.INLINE_CONTENT_TAG, 0, text.length).any { it.item in InlineIconIds }
+    }
+    val resolvedInline = if (!hasIconTag) {
+        if (hasInlineTag) inlineContent else emptyMap()
+    } else {
+        val textColor = color.takeOrElse {
+            style.color.takeOrElse {
+                LocalContentColor.current.copy(alpha = LocalContentAlpha.current)
+            }
+        }
+        val mergedStyle = style.merge(
+            TextStyle(
+                color = textColor,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                textAlign = textAlign ?: TextAlign.Unspecified,
+                lineHeight = lineHeight,
+                fontFamily = fontFamily,
+                textDecoration = textDecoration,
+                fontStyle = fontStyle,
+                letterSpacing = letterSpacing
+            )
+        )
+        val sizePx = calcLineHeightPx(mergedStyle) * 9 / 10
+        val sizeSp = sizePx.pxToSp(LocalContext.current).sp
+        val sizeDp = sizePx.pxToDp().dp
+        val iconInlineContent =
+            remember(sizeSp) {
+                mapOf(
+                    "link_icon" to InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Symbols.Link,
+                                contentDescription = stringResource(id = R.string.link),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    ),
+                    "video_icon" to InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Symbols.SlowMotionVideo,
+                                contentDescription = stringResource(id = R.string.desc_video),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    ),
+                    "photo_icon" to InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Symbols.Photo,
+                                contentDescription = stringResource(id = R.string.desc_photo),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    ),
+                    "user_icon" to InlineTextContent(
+                        placeholder = Placeholder(
+                            width = sizeSp,
+                            height = sizeSp,
+                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                        ),
+                        children = {
+                            Icon(
+                                Symbols.AccountCircle,
+                                contentDescription = stringResource(id = R.string.user),
+                                modifier = Modifier.size(sizeDp),
+                                tint = ExtendedTheme.colors.accent,
+                            )
+                        }
+                    ),
+                )
+            }
+        if (inlineContent.isEmpty()) {
+            iconInlineContent
+        } else {
+            remember(iconInlineContent, inlineContent) { iconInlineContent + inlineContent }
         }
     }
-    val mergedStyle = style.merge(
-        TextStyle(
-            color = textColor,
-            fontSize = fontSize,
-            fontWeight = fontWeight,
-            textAlign = textAlign ?: TextAlign.Unspecified,
-            lineHeight = lineHeight,
-            fontFamily = fontFamily,
-            textDecoration = textDecoration,
-            fontStyle = fontStyle,
-            letterSpacing = letterSpacing
-        )
-    )
-    val sizePx = calcLineHeightPx(mergedStyle) * 9 / 10
-    val sizeSp = sizePx.pxToSp(LocalContext.current).sp
-    val sizeDp = sizePx.pxToDp().dp
-    val iconInlineContent =
-        remember(sizeSp) {
-            mapOf(
-                "link_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Symbols.Link,
-                            contentDescription = stringResource(id = R.string.link),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-                "video_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Symbols.SlowMotionVideo,
-                            contentDescription = stringResource(id = R.string.desc_video),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-                "photo_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Symbols.Photo,
-                            contentDescription = stringResource(id = R.string.desc_photo),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-                "user_icon" to InlineTextContent(
-                    placeholder = Placeholder(
-                        width = sizeSp,
-                        height = sizeSp,
-                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                    ),
-                    children = {
-                        Icon(
-                            Symbols.AccountCircle,
-                            contentDescription = stringResource(id = R.string.user),
-                            modifier = Modifier.size(sizeDp),
-                            tint = ExtendedTheme.colors.accent,
-                        )
-                    }
-                ),
-            )
-        }
     Text(
         text,
-        modifier.inlineContentSafe(),
+        if (resolvedInline.isEmpty()) modifier else modifier.inlineContentSafe(),
         color,
         fontSize,
         fontStyle,
@@ -323,7 +354,7 @@ fun IconText(
         softWrap,
         maxLines,
         minLines,
-        iconInlineContent + inlineContent,
+        resolvedInline,
         onTextLayout,
         style
     )
