@@ -332,7 +332,7 @@ internal fun PbPageResponseData.toThreadPage(sort: ThreadSort, emoticons: Emotic
             items = posts,
             next = when {
                 !hasMore -> null
-                sort == ThreadSort.NewestFirst -> ThreadCursor.Anchor(posts.last().id)
+                sort == ThreadSort.NewestFirst -> posts.lastOrNull()?.let { ThreadCursor.Anchor(it.id) }
                 else -> ThreadCursor.Number(page.current_page + 1)
             },
             prev = when {

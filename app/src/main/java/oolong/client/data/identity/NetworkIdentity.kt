@@ -162,10 +162,9 @@ class AccountSessionProvider @Inject constructor(
     }
 
     override fun updateTbs(tbs: String) {
-        val account = accounts.get().current.value?.copy() ?: return
+        val account = accounts.get().current.value ?: return
         if (account.tbs == tbs) return
-        account.tbs = tbs
-        accounts.get().saveAsync(account)
+        accounts.get().saveAsync(account.copy(tbs = tbs))
     }
 }
 

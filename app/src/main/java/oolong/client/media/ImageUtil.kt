@@ -18,6 +18,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.text.TextUtils
 import android.util.Base64
+import android.util.Log
 import android.webkit.URLUtil
 import android.widget.ImageView
 import androidx.annotation.IntDef
@@ -57,7 +58,6 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.nio.channels.FileChannel
 
 object ImageUtil {
     /**
@@ -149,19 +149,13 @@ object ImageUtil {
         output: File,
         format: CompressFormat = CompressFormat.JPEG
     ): File {
-        val baos = ByteArrayOutputStream()
-        bitmap.compress(format, 100, baos)
         try {
-            val fos = FileOutputStream(output)
-            try {
-                fos.write(baos.toByteArray())
+            FileOutputStream(output).use { fos ->
+                bitmap.compress(format, 100, fos)
                 fos.flush()
-                fos.close()
-            } catch (e: IOException) {
-                e.printStackTrace()
             }
-        } catch (e: FileNotFoundException) {
-            e.printStackTrace()
+        } catch (e: IOException) {
+            Log.w("ImageUtil", "bitmapToFile failed", e)
         }
         return output
     }
@@ -181,54 +175,43 @@ object ImageUtil {
         if (src == null || dest == null) {
             return false
         }
-        val srcChannel: FileChannel?
-        val dstChannel: FileChannel?
-        try {
-            srcChannel = src.channel
-            dstChannel = dest.channel
-            srcChannel.transferTo(0, srcChannel.size(), dstChannel)
+        return try {
+            src.use { input ->
+                dest.use { output ->
+                    input.channel.use { srcChannel ->
+                        output.channel.use { dstChannel ->
+                            srcChannel.transferTo(0, srcChannel.size(), dstChannel)
+                        }
+                    }
+                }
+            }
+            true
         } catch (e: IOException) {
-            e.printStackTrace()
-            return false
+            Log.w("ImageUtil", "copyFile stream failed", e)
+            false
         }
-        try {
-            srcChannel.close()
-            dstChannel.close()
-        } catch (e: IOException) {
-            e.printStackTrace()
-        }
-        return true
     }
 
     fun copyFile(src: File?, dest: File?): Boolean {
         if (src == null || dest == null) {
             return false
         }
-        if (dest.exists()) {
-            dest.delete()
-        }
-        try {
-            dest.createNewFile()
+        return try {
+            if (dest.exists()) dest.delete()
+            FileInputStream(src).use { input ->
+                FileOutputStream(dest).use { output ->
+                    input.channel.use { srcChannel ->
+                        output.channel.use { dstChannel ->
+                            srcChannel.transferTo(0, srcChannel.size(), dstChannel)
+                        }
+                    }
+                }
+            }
+            true
         } catch (e: IOException) {
-            e.printStackTrace()
+            Log.w("ImageUtil", "copyFile failed", e)
+            false
         }
-        val srcChannel: FileChannel?
-        val dstChannel: FileChannel?
-        try {
-            srcChannel = FileInputStream(src).channel
-            dstChannel = FileOutputStream(dest).channel
-            srcChannel.transferTo(0, srcChannel.size(), dstChannel)
-        } catch (e: IOException) {
-            e.printStackTrace()
-            return false
-        }
-        try {
-            srcChannel.close()
-            dstChannel.close()
-        } catch (e: IOException) {
-            e.printStackTrace()
-        }
-        return true
     }
 
     private fun changeBrightness(imageView: ImageView, brightness: Int) {
@@ -299,7 +282,9 @@ object ImageUtil {
     fun saveToGallery(context: Context, file: File) {
         val save = {
             CoroutineScope(Dispatchers.IO).launch {
-                writeToGallery(context, file.readBytes(), file.name, "image/jpeg")
+                val bytes = file.readBytes()
+                val mime = PictureFormat.of(bytes)?.mimeType ?: "image/jpeg"
+                writeToGallery(context, bytes, file.name, mime)
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

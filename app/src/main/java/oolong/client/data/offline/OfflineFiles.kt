@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import oolong.client.ui.components.avatarName
 import oolong.client.ui.components.pictureName
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -22,7 +23,8 @@ internal object OfflineFiles {
 
     fun threadDir(context: Context, threadId: Long) = File(root(context), threadId.toString())
 
-    fun pageFile(context: Context, threadId: Long, page: Int) = File(File(threadDir(context, threadId), Pages), "%04d.bin".format(page))
+    fun pageFile(context: Context, threadId: Long, page: Int) =
+        File(File(threadDir(context, threadId), Pages), String.format(Locale.ROOT, "%04d.bin", page))
 
     /** The saved pages of [threadId] in order. */
     fun pageFiles(context: Context, threadId: Long): List<File> =

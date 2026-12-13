@@ -233,7 +233,8 @@ fun AppNavDisplay(
             FramedSinglePaneSceneStrategy()
     }
 
-    val navigator = remember(backStack) { BackStackNavigator(backStack) }
+    val existingNavigator = LocalNavigator.current as? BackStackNavigator
+    val navigator = existingNavigator ?: remember(backStack) { BackStackNavigator(backStack) }
     SideEffect { navigator.twoPane = twoPane }
     val overlap = PageTransitions.rememberOverlap()
     val ids = backStack.map { (it as Page).id }

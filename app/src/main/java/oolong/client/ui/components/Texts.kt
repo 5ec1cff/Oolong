@@ -30,7 +30,6 @@ import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -67,7 +66,6 @@ import oolong.client.ui.components.PbContentText
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.util.pxToDp
-import oolong.client.util.pxToSp
 import oolong.core.designsystem.theme.Corners
 import java.util.regex.Pattern
 
@@ -265,10 +263,9 @@ fun IconText(
             )
         )
         val sizePx = calcLineHeightPx(mergedStyle) * 9 / 10
-        val sizeSp = sizePx.pxToSp(LocalContext.current).sp
-        val sizeDp = sizePx.pxToDp().dp
+        val (sizeSp, sizeDp) = with(LocalDensity.current) { sizePx.toSp() to sizePx.toDp() }
         val iconInlineContent =
-            remember(sizeSp) {
+            remember(sizeSp, sizeDp) {
                 mapOf(
                     "link_icon" to InlineTextContent(
                         placeholder = Placeholder(

@@ -13,6 +13,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -206,6 +207,8 @@ class UpdateRepository @Inject constructor(
                 UpdateCheck.Done(fetch(channel.first())).also {
                     settings[LastCheck] = System.currentTimeMillis()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 UpdateCheck.Failed(e)
             }
@@ -253,6 +256,8 @@ class UpdateRepository @Inject constructor(
             _download.value = UpdateDownload.Running(release, 0f)
             _download.value = try {
                 UpdateDownload.Ready(release, fetchApk(release))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 UpdateDownload.Failed(release, e)
             }

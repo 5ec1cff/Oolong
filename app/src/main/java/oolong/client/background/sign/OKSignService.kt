@@ -6,6 +6,8 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.ui.graphics.toArgb
@@ -53,6 +55,8 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
     private var job: Job = Job()
     override val coroutineContext: CoroutineContext
         get() = Dispatchers.Main + job
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var lastSignData: SignDataBean? = null
 
@@ -234,11 +238,11 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
         SignProgress.total(total)
         updateProgress(getString(R.string.title_start_sign), null, 0, total)
         // Where the progress shows on screen, it says the signing began
-        if (total > 0 && !SignProgress.watched) Toast.makeText(
-            this,
-            R.string.toast_oksign_start,
-            Toast.LENGTH_SHORT
-        ).show()
+        if (total > 0 && !SignProgress.watched) {
+            mainHandler.post {
+                Toast.makeText(this, R.string.toast_oksign_start, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onMSigned(forumIds: List<Long>, done: Int) {
@@ -246,7 +250,8 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
     }
 
     override fun onMSignRefused(reason: String) {
-        Toast.makeText(this, getString(R.string.toast_msign_refused, reason), Toast.LENGTH_LONG).show()
+        val message = getString(R.string.toast_msign_refused, reason)
+        mainHandler.post { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     }
 
     override fun onDestroy() {
@@ -308,7 +313,7 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
         } else {
             updateNotification(getString(R.string.title_oksign_finish), getString(R.string.text_oksign_no_signable), launch)
         }
-        sendBroadcast(Intent(ACTION_SIGN_SUCCESS_ALL))
+        sendBroadcast(Intent(ACTION_SIGN_SUCCESS_ALL).setPackage(packageName))
     }
 
     override fun onFailure(current: Int, total: Int, errorCode: Int, errorMsg: String) {

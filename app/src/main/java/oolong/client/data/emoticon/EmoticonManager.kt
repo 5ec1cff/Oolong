@@ -101,7 +101,6 @@ object EmoticonManager {
         "大拇指" to "image_emoticon48",
         "弱" to "image_emoticon49",
         "OK" to "image_emoticon50",
-        "生气" to "image_emoticon61",
         "沙发" to "image_emoticon77",
         "手纸" to "image_emoticon78",
         "香蕉" to "image_emoticon79",
