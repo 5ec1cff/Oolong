@@ -26,7 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import oolong.client.R
 
@@ -45,9 +45,9 @@ fun MenuIconButton(
     tint: Color = LocalContentColor.current.copy(alpha = LocalContentAlpha.current),
 ) {
     val menus = LocalContextMenus.current
-    val boundsHolder = remember {
+    val coordsHolder = remember {
         object {
-            var bounds: Rect = Rect.Zero
+            var coordinates: LayoutCoordinates? = null
         }
     }
     var menuId by remember { mutableStateOf<Long?>(null) }
@@ -55,9 +55,12 @@ fun MenuIconButton(
     IconButton(
         onClick = {
             val list = items()
-            if (menus != null && list.isNotEmpty()) menuId = menus.show(list, anchor = boundsHolder.bounds, icon = icon, iconTint = tint)
+            if (menus != null && list.isNotEmpty()) {
+                val bounds = coordsHolder.coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+                menuId = menus.show(list, anchor = bounds, icon = icon, iconTint = tint)
+            }
         },
-        modifier = modifier.onGloballyPositioned { boundsHolder.bounds = it.boundsInWindow() },
+        modifier = modifier.onPlaced { coordsHolder.coordinates = it },
     ) {
         Icon(
             imageVector = icon,
@@ -75,13 +78,15 @@ class MenuTriggerState internal constructor() {
     internal var id by mutableStateOf<Long?>(null)
 
     /** Where in the window the menu grows out of, when not the whole of what opens it. */
-    internal var anchor: Rect? = null
+    internal var anchorCoordinates: LayoutCoordinates? = null
+
+    internal fun anchorBounds(): Rect? = anchorCoordinates?.takeIf { it.isAttached }?.boundsInWindow()
 
     val open: Boolean get() = menus?.isShowing(id) == true
 }
 
 /** Makes this what [state]'s menu grows out of, such as the value of a setting rather than its row. */
-fun Modifier.menuAnchor(state: MenuTriggerState): Modifier = onGloballyPositioned { state.anchor = it.boundsInWindow() }
+fun Modifier.menuAnchor(state: MenuTriggerState): Modifier = onPlaced { state.anchorCoordinates = it }
 
 @Composable
 fun rememberMenuTriggerState() = remember { MenuTriggerState() }
@@ -100,16 +105,19 @@ fun Modifier.clickMenu(
 ): Modifier {
     val menus = LocalContextMenus.current ?: return this
     state.menus = menus
-    val boundsHolder = remember {
+    val coordsHolder = remember {
         object {
-            var bounds: Rect = Rect.Zero
+            var coordinates: LayoutCoordinates? = null
         }
     }
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    return onGloballyPositioned { boundsHolder.bounds = it.boundsInWindow() }
+    return onPlaced { coordsHolder.coordinates = it }
         .clickable(interactionSource = interaction, indication = indication, enabled = enabled) {
             val list = items()
-            if (list.isNotEmpty()) state.id = menus.show(list, anchor = state.anchor ?: boundsHolder.bounds)
+            if (list.isNotEmpty()) {
+                val anchor = state.anchorBounds() ?: coordsHolder.coordinates?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
+                state.id = menus.show(list, anchor = anchor)
+            }
         }
 }
 
@@ -136,29 +144,37 @@ fun Modifier.longPressMenu(
         }
     }
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
-    return onGloballyPositioned { holder.coordinates = it }
+    return onPlaced { holder.coordinates = it }
         // A right click opens the same menu where it lands, with no finger to follow
         .onSecondaryClick(enabled = enabled && menus != null) { at ->
             val list = items()
             if (menus != null && list.isNotEmpty()) {
-                val whole = holder.coordinates?.takeIf { fromWhole && it.isAttached }?.boundsInWindow()
-                menus.show(list, anchor = whole ?: Rect(holder.coordinates?.localToWindow(at) ?: at, Size.Zero))
+                val attached = holder.coordinates?.takeIf { it.isAttached }
+                val whole = attached?.takeIf { fromWhole }?.boundsInWindow()
+                menus.show(list, anchor = whole ?: Rect(attached?.localToWindow(at) ?: at, Size.Zero))
             }
         }
         .pointerInput(menus) {
             if (menus == null) return@pointerInput
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                holder.pressAt = holder.coordinates?.localToWindow(down.position) ?: Offset.Zero
+                holder.pressAt = holder.coordinates?.takeIf { it.isAttached }?.localToWindow(down.position) ?: Offset.Zero
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                    val position = holder.coordinates?.localToWindow(change.position) ?: break
                     if (!change.pressed) {
-                        if (holder.holding) menus.liftFinger(position)
+                        if (holder.holding) {
+                            holder.coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)?.let {
+                                menus.liftFinger(it)
+                            }
+                        }
                         holder.holding = false
                         break
                     }
-                    if (holder.holding) menus.moveFinger(position)
+                    if (holder.holding) {
+                        holder.coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)?.let {
+                            menus.moveFinger(it)
+                        }
+                    }
                 }
             }
         }

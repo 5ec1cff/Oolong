@@ -240,7 +240,7 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
             val picId = picture?.picId ?: openedItem?.picId
             val shown = currentZoom?.displayIn(container)?.takeIf { !it.isEmpty } ?: far
             far = shown.dragged(drag, dragScale, container)
-            near = picId?.let { viewer.thumbnails[it] }?.takeIf { it.visible && !reduced }?.bounds?.translate(-origin)
+            near = picId?.let { viewer.thumbnail(it) }?.takeIf { it.visible && !reduced }?.bounds?.translate(-origin)
             val placeholder = picId?.let { loadedKeys[it] } ?: opening.thumbnail.takeIf { picId == openedItem?.picId }
             flying = (picture?.originUrl ?: openedItem?.originUrl)?.let { request(context, it, placeholder) }
             flyingCrops = true

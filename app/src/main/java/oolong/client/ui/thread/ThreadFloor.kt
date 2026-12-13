@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -80,7 +81,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -236,8 +236,7 @@ fun ThreadFloor(
     var badgeHeight by remember { mutableIntStateOf(0) }
     // Where the replies sit, for the branches to reach them, by reply id
     var floorCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val ownScope = rememberCoroutineScope()
-    val coroutineScope = listScope ?: ownScope
+    val coroutineScope = listScope ?: rememberCoroutineScope()
     val branches = remember { mutableStateMapOf<Long, LayoutCoordinates>() }
     val replyCenter = replyLineCenter()
     val hasReplies = post.subPostCount > 0 && post.subPosts.isNotEmpty()
@@ -367,10 +366,10 @@ fun ThreadFloor(
                 modifier = Modifier
                     .padding(start = GutterStart, top = FloorTop)
                     .width(Gutter)
-                    .offset {
+                    .graphicsLayer {
                         val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-                        val room = floorHeight - badgeHeight - StickyEndGap.roundToPx()
-                        IntOffset(0, if (info == null) 0 else (stickBelow() - info.offset).coerceIn(0, room.coerceAtLeast(0)))
+                        val room = (floorHeight - badgeHeight - StickyEndGap.roundToPx()).coerceAtLeast(0)
+                        translationY = if (info == null) 0f else (stickBelow() - info.offset).coerceIn(0, room).toFloat()
                     }
                     .onSizeChanged { badgeHeight = it.height },
             )
@@ -423,7 +422,11 @@ private fun FloorBadge(post: Post, onClick: () -> Unit, modifier: Modifier = Mod
                         lineHeight = 14.sp,
                     ),
                     maxLines = 1,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+                    autoSize = if (post.floor >= 1000) {
+                        TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 0.5.sp)
+                    } else {
+                        null
+                    },
                 )
             }
         }

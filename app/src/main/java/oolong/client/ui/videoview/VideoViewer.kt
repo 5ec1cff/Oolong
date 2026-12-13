@@ -88,7 +88,8 @@ class VideoViewer internal constructor(private val context: Context) {
     internal var opening by mutableStateOf<VideoOpening?>(null)
         private set
 
-    internal val thumbnails = mutableStateMapOf<String, VideoThumbnail>()
+    /** Live cover bounds providers by video key, queried lazily only when closing the viewer. */
+    private val thumbnailProviders = HashMap<String, () -> VideoThumbnail?>()
 
     /** How far into each video it was left, as a fraction, for its cover to show. */
     internal val watched = mutableStateMapOf<String, Float>()
@@ -125,10 +126,12 @@ class VideoViewer internal constructor(private val context: Context) {
         opening = VideoOpening(video, from, ++opened)
     }
 
-    /** Notes where [key]'s cover is; [bounds] null when it leaves the screen. */
-    fun place(key: String, bounds: Rect?, visible: Boolean = true) {
-        if (bounds == null) thumbnails.remove(key) else thumbnails[key] = VideoThumbnail(bounds, visible)
+    /** Registers a lazy bounds [provider] for [key]'s cover; null removes it. */
+    internal fun place(key: String, provider: (() -> VideoThumbnail?)?) {
+        if (provider == null) thumbnailProviders.remove(key) else thumbnailProviders[key] = provider
     }
+
+    internal fun thumbnail(key: String): VideoThumbnail? = thumbnailProviders[key]?.invoke()
 
     /** Keeps where [key] was left, [position] of [duration]; a video seen to the end starts over. */
     internal fun leave(key: String, position: Long, duration: Long) {

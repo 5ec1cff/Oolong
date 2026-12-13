@@ -149,22 +149,33 @@ fun SharedHeaderPager(
     val listPadding = remember(contentPadding, density) {
         PaddingAbove(contentPadding) { with(density) { (state.headerHeight + state.pinnedHeight).toDp() } }
     }
-    // Every other list is kept in line with the header as the open one scrolls. Lists not laid out
-    // yet are put in place too, and load there.
+    // Sync off-screen tabs with the header when vertical scrolling settles or as soon as a
+    // horizontal swipe starts, avoiding per-frame layout work on invisible tabs while scrolling.
     LaunchedEffect(state, pagerState) {
         var wasScrolling = false
+        var syncedPage = -1
+        var syncedMoved = Int.MIN_VALUE
         snapshotFlow {
-            val scrolling = state.lists[pagerState.currentPage]?.isScrollInProgress == true
-            scrolling to state.moved
-        }.collect { (scrolling, moved) ->
-            // While scrolling, and once more as it stops, for where it stopped; not when a list
-            // that has just loaded reports its top
-            val follow = scrolling || wasScrolling
+            val current = pagerState.currentPage
+            val scrolling = state.lists[current]?.isScrollInProgress == true
+            val swiping = pagerState.isScrollInProgress || pagerState.currentPageOffsetFraction != 0f
+            Triple(current, scrolling to swiping, state.moved)
+        }.collect { (current, motion, moved) ->
+            val (scrolling, swiping) = motion
+            val stopped = !scrolling && wasScrolling
             wasScrolling = scrolling
-            if (!follow || pagerState.isScrollInProgress) return@collect
+            if (scrolling && !swiping) {
+                state.held = moved
+                return@collect
+            }
+            if (!stopped && !swiping) return@collect
             state.held = moved
+            if (current == syncedPage && moved == syncedMoved) return@collect
+            syncedPage = current
+            syncedMoved = moved
+            val away = state.headerHeight + state.clearance
             state.lists.forEach { (index, list) ->
-                if (index != pagerState.currentPage) list.alignWithHeader(moved, state.headerHeight + state.clearance)
+                if (index != current) list.alignWithHeader(moved, away)
             }
         }
     }

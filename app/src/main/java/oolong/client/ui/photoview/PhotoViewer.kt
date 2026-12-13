@@ -1,5 +1,6 @@
 package oolong.client.ui.photoview
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -8,7 +9,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import coil3.memory.MemoryCache
 import oolong.client.R
 import oolong.client.media.ImageUtil
@@ -88,8 +87,8 @@ class PhotoViewer internal constructor() {
     internal var opening by mutableStateOf<PhotoOpening?>(null)
         private set
 
-    /** The thumbnails on screen, by picture id. */
-    internal val thumbnails = mutableStateMapOf<String, PhotoThumbnail>()
+    /** Live thumbnail bounds providers by picture id, queried lazily only when closing the viewer. */
+    private val thumbnailProviders = HashMap<String, () -> PhotoThumbnail?>()
 
     private var opened = 0L
 
@@ -110,10 +109,12 @@ class PhotoViewer internal constructor() {
         opening = PhotoOpening(data, from, thumbnail, aspect, ++opened, floors)
     }
 
-    /** Notes where picture [picId]'s thumbnail is; [bounds] null when it leaves the screen. */
-    fun place(picId: String, bounds: Rect?, visible: Boolean = true) {
-        if (bounds == null) thumbnails.remove(picId) else thumbnails[picId] = PhotoThumbnail(bounds, visible)
+    /** Registers a lazy bounds [provider] for picture [picId]'s thumbnail; null removes it. */
+    internal fun place(picId: String, provider: (() -> PhotoThumbnail?)?) {
+        if (provider == null) thumbnailProviders.remove(picId) else thumbnailProviders[picId] = provider
     }
+
+    internal fun thumbnail(picId: String): PhotoThumbnail? = thumbnailProviders[picId]?.invoke()
 
     internal fun closed() {
         opening = null
@@ -150,17 +151,8 @@ fun PhotoViewerHost(content: @Composable () -> Unit) {
 }
 
 /** What a long press on the picture at [url], its original, offers: saving, sharing or copying its link. */
-@Composable
-fun photoMenuItems(url: String): List<ContextMenuItem> {
-    val context = LocalContext.current
-    val download = stringResource(id = R.string.desc_download_pic)
-    val shareLabel = stringResource(id = R.string.title_share_pic)
-    val copyLink = stringResource(id = R.string.title_copy_link)
-    return remember(url, download, shareLabel, copyLink) {
-        listOf(
-            ContextMenuItem(Symbols.Download, download) { ImageUtil.download(context, url) },
-            ContextMenuItem(Symbols.Share, shareLabel) { share(context, url) },
-            ContextMenuItem(Symbols.Link, copyLink) { TiebaUtil.copyText(context, url) },
-        )
-    }
-}
+fun photoMenuItems(context: Context, url: String): List<ContextMenuItem> = listOf(
+    ContextMenuItem(Symbols.Download, context.getString(R.string.desc_download_pic)) { ImageUtil.download(context, url) },
+    ContextMenuItem(Symbols.Share, context.getString(R.string.title_share_pic)) { share(context, url) },
+    ContextMenuItem(Symbols.Link, context.getString(R.string.title_copy_link)) { TiebaUtil.copyText(context, url) },
+)

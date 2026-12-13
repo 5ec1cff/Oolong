@@ -30,9 +30,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -71,11 +72,21 @@ fun VideoCover(
     val current by rememberUpdatedState(video)
     val boundsHolder = remember {
         object {
-            var rect: Rect? = null
+            var coordinates: LayoutCoordinates? = null
+
+            fun windowRect(): Rect? {
+                val c = coordinates?.takeIf { it.isAttached } ?: return null
+                return Rect(c.positionInWindow(), c.size.toSize())
+            }
         }
     }
     val description = stringResource(id = R.string.desc_video)
     DisposableEffect(viewer, video.key) {
+        viewer?.place(video.key) {
+            val c = boundsHolder.coordinates?.takeIf { it.isAttached } ?: return@place null
+            val rect = Rect(c.positionInWindow(), c.size.toSize())
+            VideoThumbnail(rect, visible = c.boundsInWindow().height > rect.height * 0.3f)
+        }
         onDispose { viewer?.place(video.key, null) }
     }
     val ratio = video.aspect.takeIf { it > 0f }?.let { 1f / it } ?: (16f / 9)
@@ -91,11 +102,7 @@ fun VideoCover(
                 val placeable = measurable.measure(Constraints.fixed(w, h))
                 layout(w, h) { placeable.placeRelative(0, 0) }
             }
-            .onGloballyPositioned {
-                val rect = Rect(it.positionInWindow(), it.size.toSize())
-                boundsHolder.rect = rect
-                viewer?.place(current.key, rect, visible = it.boundsInWindow().height > rect.height * 0.3f)
-            }
+            .onPlaced { boundsHolder.coordinates = it }
             .pointerInput(viewer) {
                 if (viewer == null) return@pointerInput
                 detectTapGestures(
@@ -108,14 +115,14 @@ fun VideoCover(
                             if (!tryAwaitRelease()) viewer.cancelPreload(current)
                         }
                     },
-                    onTap = { viewer.open(current, boundsHolder.rect) },
+                    onTap = { viewer.open(current, boundsHolder.windowRect()) },
                 )
             }
             .semantics {
                 role = Role.Button
                 contentDescription = description
                 onClick {
-                    viewer?.open(current, boundsHolder.rect)
+                    viewer?.open(current, boundsHolder.windowRect())
                     true
                 }
             },

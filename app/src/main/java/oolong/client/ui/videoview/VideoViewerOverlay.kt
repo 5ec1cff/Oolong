@@ -384,7 +384,7 @@ internal fun VideoViewerOverlay(viewer: VideoViewer, opening: VideoOpening, orig
             player.pause()
             far = fitted.dragged(drag, dragScale, container)
             // Turned sideways, the cover is no longer where it was: fade out in place instead
-            near = viewer.thumbnails[video.key]?.takeIf { it.visible && !landscape && !reduced }?.bounds?.translate(-origin)
+            near = viewer.thumbnail(video.key)?.takeIf { it.visible && !landscape && !reduced }?.bounds?.translate(-origin)
             closingFade = dragFade
             drag = Offset.Zero
             dragging = false

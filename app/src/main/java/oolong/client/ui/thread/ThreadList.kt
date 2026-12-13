@@ -232,6 +232,18 @@ private fun ThreadPosts(
             itemsIndexed(
                 items = posts.items,
                 key = { _, it -> "$POST_KEY_PREFIX${it.post.id}" },
+                contentType = { _, it ->
+                    val post = it.post
+                    val hasReplies = post.subPostCount > 0 && post.subPosts.isNotEmpty()
+                    val hasMedia = post.content.any { block -> block !is PostContent.Text }
+                    when {
+                        it.block != null -> "Blocked"
+                        hasMedia && hasReplies -> "MediaWithReplies"
+                        hasMedia -> "Media"
+                        hasReplies -> "PlainWithReplies"
+                        else -> "PlainText"
+                    }
+                },
             ) { index, item ->
                 // Floors come and go by fading, as on switching to the author's or the other order;
                 // they don't glide, as their heights change all the time with pictures and replies
@@ -427,13 +439,19 @@ private fun TrackReadPosition(listState: LazyListState, firstPostId: Long?, onEv
     val currentFirstPostId by rememberUpdatedState(firstPostId)
     LaunchedEffect(listState) {
         snapshotFlow {
-            listState.layoutInfo.visibleItemsInfo
-                .lastOrNull { (it.key as? String)?.startsWith(POST_KEY_PREFIX) == true }
-                ?.let { (it.key as String).removePrefix(POST_KEY_PREFIX).toLongOrNull() }
-                ?: currentFirstPostId?.takeIf { it != 0L }
+            val visible = listState.layoutInfo.visibleItemsInfo
+            for (i in visible.lastIndex downTo 0) {
+                val k = visible[i].key as? String
+                if (k != null && k.startsWith(POST_KEY_PREFIX)) return@snapshotFlow k
+            }
+            null
         }
             .distinctUntilChanged()
-            .collect { postId -> if (postId != null) currentOnEvent(ThreadEvent.ReadUpTo(postId)) }
+            .collect { key ->
+                val postId = key?.removePrefix(POST_KEY_PREFIX)?.toLongOrNull()
+                    ?: currentFirstPostId?.takeIf { it != 0L }
+                if (postId != null) currentOnEvent(ThreadEvent.ReadUpTo(postId))
+            }
     }
 }
 
@@ -489,8 +507,8 @@ internal fun ThreadFilterSwitches(
     shown: () -> Float,
 ) {
     val colors = ExtendedTheme.colors
-    val visible by remember { derivedStateOf { shown() > 0.05f } }
-    val drawn by remember { derivedStateOf { shown() > 0f } }
+    val visible by remember(shown) { derivedStateOf { shown() > 0.05f } }
+    val drawn by remember(shown) { derivedStateOf { shown() > 0f } }
     Row(
         modifier = Modifier
             .graphicsLayer {

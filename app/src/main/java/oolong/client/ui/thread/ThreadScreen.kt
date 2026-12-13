@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +69,6 @@ fun ThreadScreen(
     chrome: ReplyChromeState = rememberReplyChromeState(),
     reply: ReplyComposer? = null,
 ) {
-    val coroutineScope = rememberCoroutineScope()
     val jumpDialog = rememberDialogState()
     val deleteDialog = rememberDialogState()
     var deleting by remember { mutableStateOf<Post?>(null) }
@@ -79,16 +77,18 @@ fun ThreadScreen(
     val context = LocalContext.current
     val offlineEntry by rememberOfflineEntry(state.query.threadId)
 
-    val handleEvent: (ThreadEvent) -> Unit = { event ->
-        when (event) {
-            ThreadEvent.OpenMenu -> chrome.openMenu()
+    val handleEvent: (ThreadEvent) -> Unit = remember(onEvent, chrome, deleteDialog) {
+        { event ->
+            when (event) {
+                ThreadEvent.OpenMenu -> chrome.openMenu()
 
-            is ThreadEvent.DeletePost -> {
-                deleting = event.post
-                deleteDialog.show()
+                is ThreadEvent.DeletePost -> {
+                    deleting = event.post
+                    deleteDialog.show()
+                }
+
+                else -> onEvent(event)
             }
-
-            else -> onEvent(event)
         }
     }
 
@@ -109,14 +109,18 @@ fun ThreadScreen(
         // The bar's switches come as the reply header goes under the bar. Off screen, the header
         // is past when the list starts after it, as when the thread opened at a later floor
         val headerUnderBar = rememberScrollProgress(ReplyHeader, page = page)
-        val filterShown: () -> Float = {
-            val headerShown = listState.layoutInfo.visibleItemsInfo.any { it.index == THREAD_HEADER_INDEX }
-            when {
-                headerShown -> headerUnderBar.value
-                listState.firstVisibleItemIndex > THREAD_HEADER_INDEX -> 1f
-                else -> 0f
+        val filterShownState = remember(listState, headerUnderBar) {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > THREAD_HEADER_INDEX) {
+                    1f
+                } else if (listState.layoutInfo.visibleItemsInfo.any { it.index == THREAD_HEADER_INDEX }) {
+                    headerUnderBar.value
+                } else {
+                    0f
+                }
             }
         }
+        val filterShown: () -> Float = remember(filterShownState) { { filterShownState.value } }
         GlassScaffold(
             pageScroll = page,
             scaffoldState = scaffoldState,

@@ -37,7 +37,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -359,38 +359,49 @@ private fun HotThreadRow(
     val thread = item.ranked.thread
     val menus = LocalContextMenus.current
     val origin = rememberPageOrigin()
-    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var pressAt by remember { mutableStateOf(Offset.Zero) }
-    var peeking by remember { mutableStateOf(false) }
+    val holder = remember {
+        object {
+            var coordinates: LayoutCoordinates? = null
+            var pressAt: Offset = Offset.Zero
+            var peeking: Boolean = false
+        }
+    }
     val peek = events.onPeek
     Row(
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         modifier = modifier
             .fillMaxWidth()
             .pageOrigin(origin)
-            .onGloballyPositioned { coordinates = it }
+            .onPlaced { holder.coordinates = it }
             .pointerInput(menus) {
                 // The finger that opened the peek can slide onto its actions and lift
                 awaitEachGesture {
                     // Ahead of the row's own handling, so a right click already knows where it landed
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    pressAt = coordinates?.localToWindow(down.position) ?: Offset.Zero
+                    holder.pressAt = holder.coordinates?.takeIf { it.isAttached }?.localToWindow(down.position) ?: Offset.Zero
                     while (true) {
                         val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                        val position = coordinates?.localToWindow(change.position) ?: break
                         if (!change.pressed) {
-                            if (peeking) menus?.liftFinger(position)
-                            peeking = false
+                            if (holder.peeking) {
+                                holder.coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)?.let {
+                                    menus?.liftFinger(it)
+                                }
+                            }
+                            holder.peeking = false
                             break
                         }
-                        if (peeking) menus?.moveFinger(position)
+                        if (holder.peeking) {
+                            holder.coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)?.let {
+                                menus?.moveFinger(it)
+                            }
+                        }
                     }
                 }
             }
             .onSecondaryClick(enabled = peek != null) {
-                val layout = coordinates ?: return@onSecondaryClick
-                peeking = true
-                peek?.invoke(thread, Rect(layout.positionInWindow(), layout.size.toSize()), pressAt, origin)
+                val layout = holder.coordinates?.takeIf { it.isAttached } ?: return@onSecondaryClick
+                holder.peeking = true
+                peek?.invoke(thread, Rect(layout.positionInWindow(), layout.size.toSize()), holder.pressAt, origin)
             }
             .combinedClickable(
                 onClick = {
@@ -400,9 +411,9 @@ private fun HotThreadRow(
                 onLongClickLabel = stringResource(R.string.btn_preview),
                 onLongClick = peek?.let {
                     {
-                        coordinates?.let { layout ->
-                            peeking = true
-                            it(thread, Rect(layout.positionInWindow(), layout.size.toSize()), pressAt, origin)
+                        holder.coordinates?.takeIf { it.isAttached }?.let { layout ->
+                            holder.peeking = true
+                            it(thread, Rect(layout.positionInWindow(), layout.size.toSize()), holder.pressAt, origin)
                         }
                     }
                 },

@@ -107,15 +107,20 @@ class GlassTopBarEdge {
     /** True while an active [GlassTopBar] delegates its background to [GlassScaffold]. */
     internal var hosted by mutableStateOf(false)
 
-    /** Current pixel height of the hosted background (read only in layout phase to avoid recomposition). */
-    internal var backgroundHeight by mutableIntStateOf(0)
+    internal var pinnedHeight by mutableIntStateOf(0)
+    internal var statusBarTop by mutableIntStateOf(0)
+    internal var hiddenFraction: () -> Float = { 0f }
+    internal var pinnedOffset: () -> Int = { 0 }
 
     internal var wash by mutableStateOf(Color.Unspecified)
     internal var besideRail by mutableStateOf(false)
 
     internal fun clearHosted() {
         hosted = false
-        backgroundHeight = 0
+        pinnedHeight = 0
+        statusBarTop = 0
+        hiddenFraction = { 0f }
+        pinnedOffset = { 0 }
         wash = Color.Unspecified
         besideRail = false
     }
@@ -193,6 +198,8 @@ fun GlassTopBar(
         if (hostedBackground) {
             edge.wash = wash
             edge.besideRail = besideRail
+            edge.hiddenFraction = hiddenFraction
+            edge.pinnedOffset = pinnedOffset
         }
         DisposableEffect(edge) {
             onDispose { edge.clearHosted() }
@@ -329,31 +336,35 @@ fun GlassTopBar(
         val foreground = measurables.first { it.layoutId == TopBarLayer.Foreground }.measure(loose)
         val pinned = measurables.firstOrNull { it.layoutId == TopBarLayer.Pinned }?.measure(loose)
         val height = foreground.height + (pinned?.height ?: 0)
-        // Hiding slides away the rows below the status bar, and the pinned rows move up after
-        // them. The glass shrinks rather than slides, so it still covers the status bar and the
-        // pinned rows and fades out at their bottom edge.
-        val hidden = ((foreground.height - statusBar.getTop(this)) * hiddenFraction()).roundToInt()
-        // The edge reaches a little past the bar, over the content, so the blur comes in before
-        // the bar's edge instead of ending in a line there. It shows only once content is under it.
-        // Hiding, it draws back with the rows, so only the status bar is left on glass, as on a
-        // page without a bar; pinned rows keep it, to fade out below them
-        val extend = if (classic) 0 else (TopBarEdgeExtend.toPx() * (if (pinned == null) 1f - hiddenFraction() else 1f)).roundToInt()
-        val offset = pinnedOffset().coerceAtLeast(0)
-        val uncovered = minOf(offset, pinned?.height ?: 0)
-        val bgHeight = (height - hidden - uncovered + extend).coerceAtLeast(0)
+        val statusBarTop = statusBar.getTop(this)
+        val extendPx = if (classic) 0f else TopBarEdgeExtend.toPx()
+        // When hosted, hiddenFraction() and pinnedOffset() are read only in placement so
+        // scrolling never re-measures foreground (TitleRow's SubcomposeLayout) or pinned tabs.
         val background = if (hostedBackground) {
-            edge.backgroundHeight = bgHeight
             null
         } else {
+            val hiddenFrac = hiddenFraction()
+            val hidden = ((foreground.height - statusBarTop) * hiddenFrac).roundToInt()
+            val extend = (extendPx * (if (pinned == null) 1f - hiddenFrac else 1f)).roundToInt()
+            val offset = pinnedOffset().coerceAtLeast(0)
+            val uncovered = minOf(offset, pinned?.height ?: 0)
+            val bgHeight = (height - hidden - uncovered + extend).coerceAtLeast(0)
             measurables.first { it.layoutId == TopBarLayer.Background }
                 .measure(Constraints.fixed(foreground.width, bgHeight))
         }
         edge?.height = foreground.height
+        if (hostedBackground) {
+            edge.pinnedHeight = pinned?.height ?: 0
+            edge.statusBarTop = statusBarTop
+        }
         layout(foreground.width, height) {
+            val hiddenFrac = hiddenFraction()
+            val hidden = ((foreground.height - statusBarTop) * hiddenFrac).roundToInt()
+            val offset = pinnedOffset().coerceAtLeast(0)
             background?.place(0, 0)
             // Hidden all the way, it is not placed at all: faded out, its buttons' glass would still
             // sample the page on every frame
-            if (hiddenFraction() < 1f) foreground.placeWithLayer(0, -hidden) { alpha = 1f - hiddenFraction() }
+            if (hiddenFrac < 1f) foreground.placeWithLayer(0, -hidden) { alpha = 1f - hiddenFrac }
             pinned?.place(0, foreground.height - hidden + offset)
         }
     }
@@ -373,7 +384,15 @@ internal fun HostedTopBarBackground(edge: GlassTopBarEdge) {
         modifier = Modifier
             .fillMaxWidth()
             .layout { measurable, constraints ->
-                val h = edge.backgroundHeight.coerceAtLeast(0)
+                val fgHeight = edge.height
+                val pinnedHeight = edge.pinnedHeight
+                val totalHeight = fgHeight + pinnedHeight
+                val hiddenFrac = edge.hiddenFraction()
+                val hidden = ((fgHeight - edge.statusBarTop) * hiddenFrac).roundToInt()
+                val extend = (TopBarEdgeExtend.toPx() * (if (pinnedHeight == 0) 1f - hiddenFrac else 1f)).roundToInt()
+                val offset = edge.pinnedOffset().coerceAtLeast(0)
+                val uncovered = minOf(offset, pinnedHeight)
+                val h = (totalHeight - hidden - uncovered + extend).coerceAtLeast(0)
                 val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, h))
                 layout(placeable.width, h) { placeable.place(0, 0) }
             }
