@@ -60,12 +60,15 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.GlassStyleScope
 import dev.chrisbanes.haze.glass.GlassTransformTarget
 import dev.chrisbanes.haze.glass.OpticalSizeValue
 import dev.chrisbanes.haze.glass.RefractionProfile
 import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.glass.hazeGlassContainer
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -334,7 +337,7 @@ private fun Modifier.scrollEdgeGlass(top: Boolean, shown: () -> Float): Modifier
     // older phone's GPU, and on a phone's screen the edge where it fades out looks the same.
     // It leaves out lens targets, as a top bar is one itself
     return measured.hazeBlur(
-        input = source!!.belowLensTargets,
+        input = source.belowLensTargets,
         style = style,
         performanceMode = HazePerformanceMode.Performance,
     )
@@ -481,10 +484,11 @@ private fun Modifier.floatingGlassOf(
         // page does without glass. The layer stays: under the app's lookahead, a part without one that only moves, as the
         // keyboard moves a search field, is moved in the lookahead pass but left where it was drawn.
         if (tier == GlassTier.Glass) {
-            // Cuts the glass, drawn with plain round corners, and what is on it, such as a
-            // press's veil, to the shape. A mask rather than a clip: some GPUs leave the edge of
-            // a clip to a path jagged
-            then(swell).maskTo(shape)
+            // Haze 2.2 natively renders ContinuousRoundedCornerShape in the glass shader (mask,
+            // refraction, rim highlight, outline), so no outer CompositingStrategy.Offscreen
+            // maskTo FBO is needed. Keep a plain graphicsLayer so lookahead-moved chrome (such as
+            // the search field lifted by the keyboard) updates its draw position cleanly.
+            then(swell).graphicsLayer {}
         } else {
             // Faded by a layer that is always there: one added only while fading would change the
             // modifiers around the blur as it updates, which froze the page
@@ -532,12 +536,26 @@ private fun Modifier.floatingGlassOf(
     }
     return when (tier) {
         GlassTier.Glass -> {
-            val style = remember(shape, colors.background, frost, bar, answers, touchLight != null, alpha, shown) {
-                // Regular is the built-in material for surfaces that carry labels.
+            val style = remember(shape, colors.background, colors.isNightMode, frost, bar, answers, touchLight != null, alpha, shown) {
+                // Regular is the built-in material for surfaces that carry labels (design-system.md §2.3).
+                // Tuned to Apple HIG Liquid Glass & design-system.md §2.5/§3: continuous corners,
+                // crisp translucent depth (avoiding Haze 2.2's milky -0.31 dark contrast), hairline
+                // 0.5dp glassEdge outline, and soft rim highlight rather than a heavy black stroke.
                 GlassStyle.regular.then {
-                    shape(shape.glassShape())
+                    applyGlassShape(shape)
                     backgroundColor(colors.background)
                     lightPosition(LightAbove)
+                    if (colors.isNightMode) {
+                        contrast(0.06f)
+                        whitePoint(-0.20f)
+                        chromaMultiplier(1.15f)
+                        specularIntensity(0.42f)
+                        edgeOutline(Color.White.copy(alpha = 0.10f), 0.5.dp, 0f)
+                        rimHighlight(0.22f, 1.dp, 0f)
+                    } else {
+                        edgeOutline(Color.Black.copy(alpha = 0.08f), 0.5.dp, 0f)
+                        rimHighlight(0.32f, 1.dp, 0f)
+                    }
                     // Regular blurs a compact control only partly, keeping the content under it
                     // sharp; here all of it is frosted, evenly
                     optics { copy(depth = OpticalSizeValue.Fixed(1f), blurRadius = OpticalSizeValue.Fixed(FloatingBlur * frost)) }
@@ -620,10 +638,11 @@ fun Modifier.mediaGlass(shape: Shape, pressable: Boolean = false): Modifier {
     val press = rememberGlassPress()
     val style = remember(shape, pressable) {
         GlassStyle.clear.then {
-            shape(shape.glassShape())
+            applyGlassShape(shape)
             backgroundColor(Color.Black)
             tint(MediaDim)
             lightPosition(LightAbove)
+            applyClearGlassTuning(isNightMode = true)
             if (pressable) {
                 pressed {
                     animate(toSpec = Motion.press(), fromSpec = Motion.release()) {
@@ -635,7 +654,6 @@ fun Modifier.mediaGlass(shape: Shape, pressable: Boolean = false): Modifier {
         }
     }
     return then(if (pressable) Modifier.swellUnder(press) else Modifier)
-        .maskTo(shape)
         .hazeGlass(
             input = source.input,
             style = style,
@@ -877,6 +895,14 @@ private val TranslucentFloatingStyle = HazeBlurStyle {
 private const val TranslucentSolidTint = 0.35f
 
 /**
+ * Batches sibling [floatingGlass] pieces in a bar that has no hidden child lens layers (such as
+ * [oolong.client.ui.reply.ReplyChrome]) into one Haze glass container without merging across gaps.
+ */
+@Composable
+fun Modifier.glassGroup(): Modifier =
+    if (currentGlassTier() == GlassTier.Glass) hazeGlassContainer(mergeDistance = 0.dp) else this
+
+/**
  * Lets glass drawn above this chrome see it along with the content behind it: a [glassLens] that
  * magnifies it, or buttons floating on a top bar. Apply before the chrome's own material so the
  * material is part of what that glass sees.
@@ -904,18 +930,21 @@ fun Modifier.glassLens(shape: Shape, optics: GlassOptics = UnblurredClearOptics)
             onDrawBehind { drawOutline(outline, veil) }
         }
     }
-    val background = ExtendedTheme.colors.background
-    val style = remember(shape, background, optics) {
+    val colors = ExtendedTheme.colors
+    val background = colors.background
+    val isNightMode = colors.isNightMode
+    val style = remember(shape, background, isNightMode, optics) {
         GlassStyle.clear.then {
-            shape(shape.glassShape())
+            applyGlassShape(shape)
             backgroundColor(background)
+            applyClearGlassTuning(isNightMode)
             // A lens magnifies what is under it; it does not frost it.
             optics(optics)
         }
     }
     // Not inside any source of this state, so it sees the content and the lens targets. A lens is
     // looked through, so it renders at full quality; it is small and only shown while pressed.
-    return maskToSmooth(shape).hazeGlass(
+    return hazeGlass(
         input = source.input,
         style = style,
         performanceMode = HazePerformanceMode.Quality,
@@ -958,16 +987,18 @@ fun isGlassAvailable(): Boolean = currentGlassTier() == GlassTier.Glass
 @Composable
 fun Modifier.controlLens(state: HazeState, shape: Shape, alpha: Float, optics: GlassOptics = ControlLensOptics): Modifier {
     if (alpha <= 0f || currentGlassTier() != GlassTier.Glass) return this
+    val isNightMode = ExtendedTheme.colors.isNightMode
     val currentAlpha by androidx.compose.runtime.rememberUpdatedState(alpha)
-    val style = remember(shape, optics) {
+    val style = remember(shape, isNightMode, optics) {
         GlassStyle.clear.then {
-            shape(shape.glassShape())
+            applyGlassShape(shape)
             backgroundColor(Color.Transparent)
+            applyClearGlassTuning(isNightMode)
             optics(optics)
             alpha(currentAlpha)
         }
     }
-    return maskToSmooth(shape).hazeGlass(input = HazeInput.Sources(state), style = style, performanceMode = HazePerformanceMode.Quality)
+    return hazeGlass(input = HazeInput.Sources(state), style = style, performanceMode = HazePerformanceMode.Quality)
 }
 
 /**
@@ -981,17 +1012,20 @@ fun Modifier.controlLens(state: HazeState, shape: Shape, alpha: Float, optics: G
 fun Modifier.chromeControlLens(fallback: HazeState, shape: Shape, alpha: Float, optics: GlassOptics): Modifier {
     if (alpha <= 0f || currentGlassTier() != GlassTier.Glass) return this
     val source = currentGlassSource() ?: return controlLens(fallback, shape, alpha, optics)
-    val background = ExtendedTheme.colors.background
+    val colors = ExtendedTheme.colors
+    val background = colors.background
+    val isNightMode = colors.isNightMode
     val currentAlpha by androidx.compose.runtime.rememberUpdatedState(alpha)
-    val style = remember(shape, optics, background) {
+    val style = remember(shape, optics, background, isNightMode) {
         GlassStyle.clear.then {
-            shape(shape.glassShape())
+            applyGlassShape(shape)
             backgroundColor(background)
+            applyClearGlassTuning(isNightMode)
             optics(optics)
             alpha(currentAlpha)
         }
     }
-    return maskToSmooth(shape).hazeGlass(input = source.input, style = style, performanceMode = HazePerformanceMode.Quality)
+    return hazeGlass(input = source.input, style = style, performanceMode = HazePerformanceMode.Quality)
 }
 
 /**
@@ -1037,15 +1071,18 @@ private const val NavLensRim = 0.36f
 fun Modifier.loupeLens(state: HazeState, shape: Shape): Modifier {
     if (currentGlassTier() != GlassTier.Glass) return this
     // On the page's ground, as pages leave theirs to the window and what lies under the lens would show
-    val background = ExtendedTheme.colors.background
-    val style = remember(shape, background) {
+    val colors = ExtendedTheme.colors
+    val background = colors.background
+    val isNightMode = colors.isNightMode
+    val style = remember(shape, background, isNightMode) {
         GlassStyle.clear.then {
-            shape(shape.glassShape())
+            applyGlassShape(shape)
             backgroundColor(background)
+            applyClearGlassTuning(isNightMode)
             optics(LoupeOptics)
         }
     }
-    return maskToSmooth(shape).hazeGlass(input = HazeInput.Sources(state), style = style, performanceMode = HazePerformanceMode.Quality)
+    return hazeGlass(input = HazeInput.Sources(state), style = style, performanceMode = HazePerformanceMode.Quality)
 }
 
 /** Clear glass, unblurred, with a deep rim for a lens a hundred dp or more across. */
@@ -1057,17 +1094,42 @@ private val LoupeOptics = GlassOptics.clear.copy(
 )
 
 /**
- * The shape as Haze's glass takes it, with circular corners: a smooth one lies just inside, and is
- * cut to by the glass's mask ([maskToSmooth] for a lens).
+ * Tunes Haze 2.2's [GlassStyle.clear] for dark/light surfaces: restores crisp dark-mode optics
+ * (removed in Haze 2.2) and replaces the heavy 58% black outline with a delicate hairline rim.
  */
-private fun Shape.glassShape(): RoundedCornerShape = when (this) {
-    is RoundedCornerShape -> this
-    is SmoothCornerShape -> toCircular()
-    else -> RoundedCornerShape(0)
+private fun GlassStyleScope.applyClearGlassTuning(isNightMode: Boolean) {
+    if (isNightMode) {
+        contrast(0.10f)
+        whitePoint(-0.16f)
+        chromaMultiplier(1.05f)
+        edgeOutline(Color.White.copy(alpha = 0.14f), 0.5.dp, 0f)
+        rimHighlight(0.32f, 1.dp, 0f)
+    } else {
+        edgeOutline(Color.Black.copy(alpha = 0.08f), 0.5.dp, 0f)
+        rimHighlight(0.40f, 1.dp, 0f)
+    }
 }
 
-/** Cuts a lens drawn by Haze, which knows only circular corners, to a smooth [shape]. */
-private fun Modifier.maskToSmooth(shape: Shape): Modifier = if (shape is SmoothCornerShape) maskTo(shape) else this
+/**
+ * Applies [shape] to a Haze 2.2 [GlassStyleScope], preserving [SmoothCornerShape]'s continuous
+ * curvature natively inside the glass shader without needing an outer offscreen [maskTo] layer.
+ */
+private fun GlassStyleScope.applyGlassShape(shape: Shape) {
+    when (shape) {
+        is ContinuousRoundedCornerShape -> shape(shape)
+        is SmoothCornerShape -> shape(
+            ContinuousRoundedCornerShape(
+                topStart = shape.topStart,
+                topEnd = shape.topEnd,
+                bottomEnd = shape.bottomEnd,
+                bottomStart = shape.bottomStart,
+                smoothing = shape.smoothing,
+            )
+        )
+        is RoundedCornerShape -> shape(shape)
+        else -> shape(RoundedCornerShape(0))
+    }
+}
 
 /** Above the scaffold content, which is captured at the default zIndex of 0. */
 private const val LensTargetZIndex = 1f

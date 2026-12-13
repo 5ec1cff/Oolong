@@ -88,6 +88,7 @@ import oolong.client.data.settings.rememberSettings
 import oolong.client.ui.designsystem.LocalPressedByGlass
 import oolong.client.ui.designsystem.MyBackHandler
 import oolong.client.ui.designsystem.floatingGlass
+import oolong.client.ui.designsystem.glassGroup
 import oolong.client.ui.designsystem.isGlassAvailable
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.core.designsystem.theme.LocalReduceMotion
@@ -359,7 +360,8 @@ fun ReplyChrome(
                         if (hidden < 1f) placeable.place(0, ((ReplyChromeBarHeight + 24.dp).toPx() * hidden).roundToInt())
                     }
                 }
-                .graphicsLayer(),
+                .graphicsLayer()
+                .glassGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (replyCapsule != null) {

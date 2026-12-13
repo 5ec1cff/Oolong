@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -163,6 +164,9 @@ fun GlassScaffold(
     // size stayed, as a row scrolled sideways, under the app's lookahead.
     val bottomBarHeightState = remember { mutableIntStateOf(0) }
     val topBarEdge = remember { GlassTopBarEdge() }
+    val glassTier = currentGlassTier()
+    val captureContent = sampleContent && glassTier != GlassTier.Solid
+    topBarEdge.canHostBackground = captureContent && wallpaper == null && chromeStyle != ChromeStyle.Classic
     val chromePadding = LocalChromePadding.current
     // Messages stand over the bottom chrome of the pages on screen
     val toastFloors = LocalToastFloors.current
@@ -245,8 +249,12 @@ fun GlassScaffold(
                 padding.bottom = bottom.toDp()
 
                 val contentPlaceables = subcompose(GlassScaffoldSlot.Content) {
-                    val captureContent = sampleContent && currentGlassTier() != GlassTier.Solid
                     val childShared = if (shareContentHaze) glassSource else null
+                    val innerBlurState = rememberHazeState()
+                    val innerBlurSource = remember(innerBlurState) { GlassSource(innerBlurState) }
+                    val innerNeedsCapture by remember(topBarEdge, pageScroll) {
+                        derivedStateOf { topBarEdge.hosted && (pageScroll.blended { it.toFloat() } ?: 1f) > 0f }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -254,8 +262,19 @@ fun GlassScaffold(
                     ) {
                         CompositionLocalProvider(LocalSharedScaffoldGlass provides childShared) {
                             page {
-                                content(padding)
-                                if (largeTitleState != null) LargeTitleAnchorBox(largeTitleState, pageScroll, padding)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(if (innerNeedsCapture) Modifier.hazeSource(innerBlurState) else Modifier)
+                                ) {
+                                    content(padding)
+                                    if (largeTitleState != null) LargeTitleAnchorBox(largeTitleState, pageScroll, padding)
+                                }
+                                if (topBarEdge.hosted) {
+                                    CompositionLocalProvider(LocalGlassSource provides innerBlurSource) {
+                                        HostedTopBarBackground(topBarEdge)
+                                    }
+                                }
                             }
                         }
                     }

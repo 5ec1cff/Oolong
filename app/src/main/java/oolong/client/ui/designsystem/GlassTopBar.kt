@@ -26,10 +26,12 @@ import androidx.compose.material.ProvideTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -78,10 +81,17 @@ private val TopBarCapsule = SmoothCornerShape.Capsule
 /** Where the title starts without a navigation icon, past the row's padding. */
 private val BareTitlePadding = 4.dp
 
+/** Sentinel default for [GlassTopBar] when no actions are supplied, avoiding an empty glass capsule. */
+private val EmptyTopBarActions: @Composable RowScope.() -> Unit = {}
+
 /**
  * The bottom edge of a top bar's rows, without its pinned rows, as the bar last measured it; -1
  * while no bar reports one. [GlassScaffold] pads its content down to it, so pinned rows float over
  * the content and can come and go without moving it.
+ *
+ * Also carries the top bar's background dimensions and appearance back to [GlassScaffold] so the
+ * scaffold can render the top-bar blur inside its single content Haze source (eliminating a second
+ * top-level `lensTarget` Haze source and letting [GlassTabRow] sample the blurred bar too).
  *
  * Not an alignment line: one read by the scaffold stopped what is in the bar from moving while
  * its size stayed, as a row of tabs scrolled sideways, under the app's lookahead.
@@ -90,6 +100,25 @@ private val BareTitlePadding = 4.dp
 class GlassTopBarEdge {
     var height by mutableIntStateOf(-1)
         internal set
+
+    /** True when the enclosing [GlassScaffold] can host the top bar's blur inside its content source. */
+    internal var canHostBackground by mutableStateOf(false)
+
+    /** True while an active [GlassTopBar] delegates its background to [GlassScaffold]. */
+    internal var hosted by mutableStateOf(false)
+
+    /** Current pixel height of the hosted background (read only in layout phase to avoid recomposition). */
+    internal var backgroundHeight by mutableIntStateOf(0)
+
+    internal var wash by mutableStateOf(Color.Unspecified)
+    internal var besideRail by mutableStateOf(false)
+
+    internal fun clearHosted() {
+        hosted = false
+        backgroundHeight = 0
+        wash = Color.Unspecified
+        besideRail = false
+    }
 }
 
 internal val LocalGlassTopBarEdge = staticCompositionLocalOf<GlassTopBarEdge?> { null }
@@ -130,7 +159,7 @@ fun GlassTopBar(
     title: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     navigationIcon: (@Composable () -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = EmptyTopBarActions,
     actionsInCapsule: Boolean = true,
     centerTitle: Boolean = false,
     hiddenFraction: () -> Float = { 0f },
@@ -158,48 +187,60 @@ fun GlassTopBar(
         BarButtons { if (glassAlways) 1f else scrollEdge?.blended { (it / revealPx).coerceIn(0f, 1f) } ?: 1f }
     }
     val edge = LocalGlassTopBarEdge.current
+    val hostedBackground = edge != null && edge.canHostBackground && !classic
+    if (edge != null) {
+        edge.hosted = hostedBackground
+        if (hostedBackground) {
+            edge.wash = wash
+            edge.besideRail = besideRail
+        }
+        DisposableEffect(edge) {
+            onDispose { edge.clearHosted() }
+        }
+    }
     Layout(
         content = {
-            Box(
-                modifier = Modifier
-                    .layoutId(TopBarLayer.Background)
-                    .then(
-                        if (classic) {
-                            Modifier.classicBarGlass(top = true)
-                        } else {
-                            // The buttons' glass sees the bar's blur too, so it never shows the
-                            // content sharper than the bar around it. The blur renders once into its
-                            // own layer, which the buttons reuse instead of blurring the content again.
-                            Modifier
-                                .lensTarget()
-                                .then(
-                                    if (besideRail) {
-                                        // Beside the rail the glass fades in from the rail's edge, rather
-                                        // than starting in a line along it
-                                        Modifier
-                                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                            .drawWithContent {
-                                                drawContent()
-                                                val fade = RailEdgeFade.toPx()
-                                                drawRect(
-                                                    brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
-                                                    blendMode = BlendMode.DstIn,
-                                                )
-                                            }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .topBarGlass()
-                        }
-                    )
-                    .then(
-                        if (wash.isSpecified) {
-                            val washBrush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
-                            Modifier.background(washBrush)
-                        } else Modifier
-                    )
-            )
+            if (!hostedBackground) {
+                Box(
+                    modifier = Modifier
+                        .layoutId(TopBarLayer.Background)
+                        .then(
+                            if (classic) {
+                                Modifier.classicBarGlass(top = true)
+                            } else {
+                                // Standalone GlassTopBar or translucent theme: render blur here and mark
+                                // as lensTarget so buttons over it see the bar's blur.
+                                Modifier
+                                    .lensTarget()
+                                    .then(
+                                        if (besideRail) {
+                                            // Beside the rail the glass fades in from the rail's edge, rather
+                                            // than starting in a line along it
+                                            Modifier
+                                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                                .drawWithContent {
+                                                    drawContent()
+                                                    val fade = RailEdgeFade.toPx()
+                                                    drawRect(
+                                                        brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
+                                                        blendMode = BlendMode.DstIn,
+                                                    )
+                                                }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .topBarGlass()
+                            }
+                        )
+                        .then(
+                            if (wash.isSpecified) {
+                                val washBrush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
+                                Modifier.background(washBrush)
+                            } else Modifier
+                        )
+                )
+            }
             CompositionLocalProvider(LocalOnClassicBar provides classic) {
                 Column(
                     modifier = Modifier
@@ -246,18 +287,22 @@ fun GlassTopBar(
                                     }
                                 }
                             },
-                            actions = {
-                                if (actionsInCapsule) {
-                                    // With no actions the row measures nothing, so no glass shows
-                                    Row(
-                                        modifier = Modifier.floatingGlass(TopBarCapsule),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        content = actions,
-                                    )
-                                } else {
-                                    // Bare, with no glass to answer for them
-                                    CompositionLocalProvider(LocalBarButtons provides null) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+                            actions = if (actions === EmptyTopBarActions) {
+                                null
+                            } else {
+                                {
+                                    if (actionsInCapsule) {
+                                        // With no actions the row measures nothing, so no glass shows
+                                        Row(
+                                            modifier = Modifier.floatingGlass(TopBarCapsule),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            content = actions,
+                                        )
+                                    } else {
+                                        // Bare, with no glass to answer for them
+                                        CompositionLocalProvider(LocalBarButtons provides null) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+                                        }
                                     }
                                 }
                             },
@@ -295,17 +340,72 @@ fun GlassTopBar(
         val extend = if (classic) 0 else (TopBarEdgeExtend.toPx() * (if (pinned == null) 1f - hiddenFraction() else 1f)).roundToInt()
         val offset = pinnedOffset().coerceAtLeast(0)
         val uncovered = minOf(offset, pinned?.height ?: 0)
-        val background = measurables.first { it.layoutId == TopBarLayer.Background }
-            .measure(Constraints.fixed(foreground.width, height - hidden - uncovered + extend))
+        val bgHeight = (height - hidden - uncovered + extend).coerceAtLeast(0)
+        val background = if (hostedBackground) {
+            edge.backgroundHeight = bgHeight
+            null
+        } else {
+            measurables.first { it.layoutId == TopBarLayer.Background }
+                .measure(Constraints.fixed(foreground.width, bgHeight))
+        }
         edge?.height = foreground.height
         layout(foreground.width, height) {
-            background.place(0, 0)
+            background?.place(0, 0)
             // Hidden all the way, it is not placed at all: faded out, its buttons' glass would still
             // sample the page on every frame
             if (hiddenFraction() < 1f) foreground.placeWithLayer(0, -hidden) { alpha = 1f - hiddenFraction() }
             pinned?.place(0, foreground.height - hidden + offset)
         }
     }
+}
+
+/**
+ * Renders the top bar's scroll-edge blur and [GlassTopBarEdge.wash] directly inside [GlassScaffold]'s
+ * single content Haze source, so every floating glass piece (top bar buttons, [GlassTabRow], and
+ * bottom chrome) samples one unified backdrop without an extra top-level `lensTarget` Haze source.
+ */
+@Composable
+internal fun HostedTopBarBackground(edge: GlassTopBarEdge) {
+    val besideRail = edge.besideRail
+    val wash = edge.wash
+    val scrollEdge = LocalPageScroll.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val h = edge.backgroundHeight.coerceAtLeast(0)
+                val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, h))
+                layout(placeable.width, h) { placeable.place(0, 0) }
+            }
+            // Cache the blurred top bar in its own offscreen layer while scrolled so multiple
+            // floating glass pieces in the top bar reuse one rasterized blur instead of re-running
+            // the 12dp progressive blur pass once per button.
+            .graphicsLayer {
+                val blurred = (scrollEdge?.blended { it.toFloat() } ?: 1f) > 0f
+                compositingStrategy = if (blurred || besideRail) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+            }
+            .then(
+                if (besideRail) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val fade = RailEdgeFade.toPx()
+                        drawRect(
+                            brush = Brush.horizontalGradient(0f to Color.Transparent, fade / size.width to Color.Black),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .topBarGlass()
+            .then(
+                if (wash.isSpecified) {
+                    val washBrush = remember(wash) { Brush.verticalGradient(listOf(wash, wash.copy(alpha = 0f))) }
+                    Modifier.background(washBrush)
+                } else Modifier
+            ),
+    )
 }
 
 /**
@@ -380,7 +480,7 @@ private val EndLeast = GlassTopBarItemHeight
 private fun TitleRow(
     navigationIcon: (@Composable () -> Unit)?,
     title: @Composable () -> Unit,
-    actions: @Composable () -> Unit,
+    actions: (@Composable () -> Unit)?,
     end: (@Composable (room: Dp) -> Unit)?,
     centerTitle: Boolean,
     barButtons: BarButtons,
@@ -400,16 +500,17 @@ private fun TitleRow(
                 val height = constraints.maxHeight
                 val loose = constraints.copy(minWidth = 0, minHeight = 0)
                 val nav = navigationIcon?.let { subcompose(TopBarSlot.Navigation, it).first().measure(loose) }
-                val acts = subcompose(TopBarSlot.Actions, actions).first().measure(loose)
-                val gap = if (end != null && acts.width > 0) EndGap.roundToPx() else 0
+                val acts = actions?.let { subcompose(TopBarSlot.Actions, it).first().measure(loose) }
+                val actsWidth = acts?.width ?: 0
+                val gap = if (end != null && actsWidth > 0) EndGap.roundToPx() else 0
                 val least = if (end != null) EndLeast.roundToPx() else 0
                 val titleStart = (nav?.width ?: 0) + (if (nav != null) TitlePadding else BareTitlePadding).roundToPx()
-                val titleRoom = if (centerTitle) width else width - titleStart - TitlePadding.roundToPx() - acts.width - gap - least
+                val titleRoom = if (centerTitle) width else width - titleStart - TitlePadding.roundToPx() - actsWidth - gap - least
                 val text = subcompose(TopBarSlot.Title) { Box { title() } }.first().measure(loose.copy(maxWidth = titleRoom.coerceAtLeast(0)))
                 val own = if (centerTitle) {
-                    (width - text.width) / 2 - TitlePadding.roundToPx() - acts.width - gap
+                    (width - text.width) / 2 - TitlePadding.roundToPx() - actsWidth - gap
                 } else {
-                    width - titleStart - text.width - TitlePadding.roundToPx() - acts.width - gap
+                    width - titleStart - text.width - TitlePadding.roundToPx() - actsWidth - gap
                 }
                 val besideCentre = (width - CentreAllowance.roundToPx()) / 2 - TitlePadding.roundToPx()
                 val shared = endRoom?.takeIf { end != null }?.room(width, own, besideCentre)
@@ -425,7 +526,7 @@ private fun TitleRow(
                     val endWidth = ending?.width ?: 0
                     nav?.place(0, nav.centredY())
                     ending?.place(width - endWidth, ending.centredY())
-                    acts.place(width - endWidth - gap - acts.width, acts.centredY())
+                    acts?.place(width - endWidth - gap - actsWidth, acts.centredY())
                     // Centred on the whole row, whatever buttons sit at either end. Under them, as a
                     // classic tab row takes the row's whole width and would take their taps
                     if (centerTitle) {

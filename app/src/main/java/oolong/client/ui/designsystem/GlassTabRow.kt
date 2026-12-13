@@ -29,6 +29,7 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -185,6 +187,7 @@ fun GlassTabRow(
     val growth = with(LocalDensity.current) { (GlassTabRowHeight - TabInset * 2).toPx() * (LensScale - 1f) }
     val lensOptics = remember { liquidLensOptics((GlassTabRowHeight - TabInset * 2) * LensScale) }
 
+    val scrollable by remember(fill, scroll) { derivedStateOf { !fill && scroll.maxValue > 0 } }
     Box(modifier = modifier.height(GlassTabRowHeight)) {
         Box(
             modifier = Modifier
@@ -199,7 +202,6 @@ fun GlassTabRow(
                     lensTarget = glassAvailable && (holding || held > 0f),
                     insideLensTarget = true,
                 )
-                .maskTo(TabCapsule)
                 // The same outside floating chrome, without what is behind — only capture while held
                 .then(if (glassAvailable && (holding || held > 0f)) Modifier.hazeSource(glassState) else Modifier),
             contentAlignment = Alignment.CenterStart,
@@ -208,7 +210,16 @@ fun GlassTabRow(
                 Layout(
                     content = tabs,
                     modifier = Modifier
-                        .then(if (fill) Modifier.fillMaxWidth() else Modifier.scrollEdgeFade(scroll).horizontalScroll(scroll))
+                        .then(
+                            if (fill) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier
+                                    .then(if (scrollable) Modifier.clip(TabCapsule) else Modifier)
+                                    .scrollEdgeFade(scroll)
+                                    .horizontalScroll(scroll)
+                            }
+                        )
                         .padding(horizontal = TabInset)
                         .selectableGroup()
                         .drawBehind {

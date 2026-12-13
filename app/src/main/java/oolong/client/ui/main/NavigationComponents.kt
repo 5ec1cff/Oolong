@@ -692,27 +692,29 @@ fun FloatingNavBar(
                 // search button down. It swells a little apart on each axis, so it wobbles, and
                 // is drawn out along the way it moves when moved fast. A veil, without glass to
                 // lift, keeps to the item
-                val lensGlass = isLensGlass()
-                val lensWidth = itemWidth * if (lensGlass) lens.scaleX * lens.stretchX else 1f
-                val lensHeight = itemHeight * if (lensGlass) lens.scaleY * lens.stretchY else 1f
-                val lensOptics = remember(itemHeight) { liquidLensOptics(itemHeight * LensScale) }
-                Box(modifier = Modifier.matchParentSize()) {
-                    Box(
-                        modifier = Modifier
-                            .wrapContentSize(Alignment.TopStart, unbounded = true)
-                            .offset {
-                                val padding = NavPillPadding.roundToPx()
-                                val grownX = ((lensWidth - itemWidth) / 2).roundToPx()
-                                val grownY = ((lensHeight - itemHeight) / 2).roundToPx()
-                                IntOffset(
-                                    (lens.value * itemWidthPx).roundToInt() + padding - grownX,
-                                    padding - grownY,
-                                )
-                            }
-                            .size(width = lensWidth, height = lensHeight)
-                            .graphicsLayer { alpha = lens.pressProgress }
-                            .glassLens(NavPillShape, lensOptics)
-                    )
+                if (lensCapturing) {
+                    val lensGlass = isLensGlass()
+                    val lensWidth = itemWidth * if (lensGlass) lens.scaleX * lens.stretchX else 1f
+                    val lensHeight = itemHeight * if (lensGlass) lens.scaleY * lens.stretchY else 1f
+                    val lensOptics = remember(itemHeight) { liquidLensOptics(itemHeight * LensScale) }
+                    Box(modifier = Modifier.matchParentSize()) {
+                        Box(
+                            modifier = Modifier
+                                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                                .offset {
+                                    val padding = NavPillPadding.roundToPx()
+                                    val grownX = ((lensWidth - itemWidth) / 2).roundToPx()
+                                    val grownY = ((lensHeight - itemHeight) / 2).roundToPx()
+                                    IntOffset(
+                                        (lens.value * itemWidthPx).roundToInt() + padding - grownX,
+                                        padding - grownY,
+                                    )
+                                }
+                                .size(width = lensWidth, height = lensHeight)
+                                .graphicsLayer { alpha = lens.pressProgress }
+                                .glassLens(NavPillShape, lensOptics)
+                        )
+                    }
                 }
             }
             if (onSearchButtonPlaced != null) {
