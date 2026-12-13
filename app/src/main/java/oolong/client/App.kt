@@ -21,6 +21,7 @@ import coil3.SingletonImageLoader
 import com.github.gzuliyujiang.oaid.DeviceID
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import oolong.client.data.emoticon.EmoticonManager
 import oolong.client.data.history.Incognito
@@ -82,17 +83,22 @@ class App : Application(), SingletonImageLoader.Factory, WorkConfiguration.Provi
         // Before ClientUtils, whose sync request reads the install times set here
         Config.init(this, appScope)
         ClientUtils.init(this)
-        appScope.launch(Dispatchers.IO) { AppIconUtil.setIcon(this@App) }
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         registerActivityLifecycleCallbacks(ThemeAndVoiceCallbacks)
         EmoticonManager.attach(this)
-        appScope.launch(Dispatchers.IO) { EmoticonManager.init(this@App) }
         appScope.launch(Dispatchers.IO) {
+            EmoticonManager.init(this@App)
             OfflineFiles.warmUp(this@App)
-            AppStorage.sweep(this@App)
         }
-        WidgetPreviews.publishOnce(this, appScope)
-        WidgetUpdates.follow(this, appScope)
+        // Defer non-critical background housekeeping past first-frame rendering so cold start
+        // doesn't contend on CPU cores, Binder IPCs, or Hilt/Room initialization.
+        appScope.launch(Dispatchers.IO) {
+            delay(1_500L)
+            AppIconUtil.setIcon(this@App)
+            AppStorage.sweep(this@App)
+            WidgetPreviews.publishOnce(this@App, appScope)
+            WidgetUpdates.follow(this@App, appScope)
+        }
     }
 
     /**

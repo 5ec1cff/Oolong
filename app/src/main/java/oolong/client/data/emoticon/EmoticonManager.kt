@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -139,14 +141,24 @@ object EmoticonManager {
         val placeholder = Placeholder(size, size, PlaceholderVerticalAlign.TextCenter)
         return ids.associate { id ->
             EmoticonUtil.emoticonInlineId(id) to InlineTextContent(placeholder) { alternateText ->
-                AsyncImage(
-                    model = rememberEmoticon(id = id),
-                    contentDescription = stringResource(
-                        id = R.string.emoticon,
-                        alternateText.removePrefix("#(").removeSuffix(")"),
-                    ),
-                    modifier = Modifier.size(sizeDp),
+                val model = rememberEmoticon(id = id)
+                val description = stringResource(
+                    id = R.string.emoticon,
+                    alternateText.removePrefix("#(").removeSuffix(")"),
                 )
+                if (model is Int) {
+                    Image(
+                        painter = painterResource(id = model),
+                        contentDescription = description,
+                        modifier = Modifier.size(sizeDp),
+                    )
+                } else {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = description,
+                        modifier = Modifier.size(sizeDp),
+                    )
+                }
             }
         }
     }

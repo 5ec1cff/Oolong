@@ -92,14 +92,21 @@ fun MainPage(
     val showBottomNavigation = !LocalNavigationRailShown.current
     val onReselected: (Int) -> Unit = { tabs.reselect(navigationItems[it].id) }
     val search = rememberMainSearchState()
-    val searchViewModel: SearchViewModel = hiltViewModel()
-    val searchUiState by searchViewModel.state.collectAsStateWithLifecycle()
+    val searchShown by remember { derivedStateOf { search.progress.value > 0f } }
+    var searchActivated by rememberSaveable { mutableStateOf(false) }
+    if (search.open || searchShown) searchActivated = true
+    // Lazily create SearchViewModel only once the user opens search, avoiding SearchRepository +
+    // Room search-history Flow startup work on cold launch.
+    val searchViewModel: SearchViewModel? = if (searchActivated) hiltViewModel() else null
+    val searchUiState = searchViewModel?.state?.collectAsStateWithLifecycle()?.value
     var searchInput by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(searchUiState.keyword) {
-        if (searchUiState.keyword.isNotEmpty()) searchInput = searchUiState.keyword
+    val searchKeyword = searchUiState?.keyword.orEmpty()
+    LaunchedEffect(searchKeyword) {
+        if (searchKeyword.isNotEmpty()) searchInput = searchKeyword
     }
     val focusManager = LocalFocusManager.current
     val openSearch: () -> Unit = {
+        searchActivated = true
         coroutineScope.launch { search.open() }
     }
     val closeSearch: () -> Unit = {
@@ -108,7 +115,7 @@ fun MainPage(
             search.close()
             // Opened again, search starts from the history
             searchInput = ""
-            searchViewModel.search("")
+            searchViewModel?.search("")
         }
     }
     // Another tab picked, from the rail too, leaves search for that tab. Only a change: the page
@@ -117,7 +124,6 @@ fun MainPage(
     LaunchedEffect(Unit) {
         snapshotFlow { tabs.selected }.drop(1).collect { if (search.open) currentCloseSearch() }
     }
-    val searchShown by remember { derivedStateOf { search.progress.value > 0f } }
     val searchKeptAtTop by settingAsState(SettingKeys.SearchAtTop)
     // Beside the rail, whose tabs run down the side, the pages don't swipe
     val swipeTabs by settingAsState(SettingKeys.MainTabSwipe)
@@ -168,12 +174,12 @@ fun MainPage(
                     input = searchInput,
                     onInputChange = {
                         searchInput = it
-                        searchViewModel.onInputChange(it)
+                        searchViewModel?.onInputChange(it)
                     },
                     onSearch = {
                         searchInput = it
                         focusManager.clearFocus()
-                        searchViewModel.search(it)
+                        searchViewModel?.search(it)
                     },
                     onOpen = openSearch,
                     onClose = closeSearch,
@@ -241,7 +247,7 @@ fun MainPage(
                     }
                 }
                 // From the moment it opens, before it shows, see [MainSearchState.open]
-                if (search.open || searchShown) {
+                if ((search.open || searchShown) && searchViewModel != null && searchUiState != null) {
                     CompositionLocalProvider(LocalChromePadding provides mainSearchPadding(searchAtTop)) {
                         Box(modifier = Modifier.graphicsLayer { alpha = search.progress.value }) {
                             MainSearchContent(
@@ -267,7 +273,7 @@ fun MainPage(
     }
     // After the tabs' handler, so it is asked first: back from results goes to the history
     MyBackHandler(enabled = search.open) {
-        if (searchUiState.keyword.isNotEmpty()) searchViewModel.search("") else closeSearch()
+        if (searchKeyword.isNotEmpty()) searchViewModel?.search("") else closeSearch()
     }
 }
 

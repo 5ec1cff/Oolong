@@ -283,6 +283,7 @@ open class MainActivity : AppCompatActivity() {
     // A day whose alarm never went off is signed now, while the app can start the signing itself
     private fun initAutoSign() {
         lifecycleScope.launch(Dispatchers.IO) {
+            delay(1_500L)
             runCatching {
                 AutoSign.schedule(this@MainActivity)
                 AutoSign.catchUp(this@MainActivity, foreground = true)
@@ -290,8 +291,9 @@ open class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun syncNotifyJob(loggedIn: Boolean) {
+    private fun syncNotifyJob(loggedIn: Boolean, defer: Boolean = false) {
         lifecycleScope.launch(Dispatchers.IO) {
+            if (defer) delay(1_500L)
             runCatching {
                 val jobScheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
                 val jobId = JobServiceUtil.getJobId(this@MainActivity)
@@ -329,7 +331,7 @@ open class MainActivity : AppCompatActivity() {
                 messageReceiverRegistered = true
             }
         }
-        syncNotifyJob(accountRepository.current.value != null)
+        syncNotifyJob(accountRepository.current.value != null, defer = true)
         handler.postDelayed({
             requestNotificationPermission()
         }, 100)
@@ -367,7 +369,9 @@ open class MainActivity : AppCompatActivity() {
         )
         window.decorView.setBackgroundColor(0)
         window.setBackgroundDrawable(0.toDrawable())
-        lifecycleScope.launch {
+        // Delay DataStore write past first-frame rendering so it never contends with startup reads
+        lifecycleScope.launch(Dispatchers.IO) {
+            delay(1_500L)
             ClientUtils.setActiveTimestamp()
         }
         // A recreated activity restores its pages, the linked one among them
