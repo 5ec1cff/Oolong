@@ -6,7 +6,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -54,7 +53,7 @@ private fun Modifier.condensing(progress: () -> Float, blur: Dp, rise: Dp, scale
         scaleX = s
         scaleY = s
         val radius = (1f - p.coerceAtMost(1f)) * blur.toPx()
-        renderEffect = if (radius > .5f) BlurEffect(radius, radius, TileMode.Decal) else null
+        renderEffect = blurEffect(radius, TileMode.Decal)
     }
     .padding(blur * 2)
 

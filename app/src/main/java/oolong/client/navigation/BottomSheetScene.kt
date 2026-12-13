@@ -1,8 +1,6 @@
 package oolong.client.navigation
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.material.ExperimentalMaterialApi
@@ -37,6 +34,7 @@ import androidx.navigation3.scene.SceneStrategyScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import oolong.client.ui.designsystem.SheetDragHandle
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.scrim
 import oolong.core.designsystem.theme.Motion
@@ -104,12 +102,12 @@ private class BottomSheetScene<T : Any>(
                 sheetContent = {
                     Column(modifier = Modifier.heightIn(max = sheetHeight)) {
                         // The handle says the sheet can be dragged down to close
-                        Box(
+                        SheetDragHandle(
                             modifier = Modifier
                                 .align(Alignment.CenterHorizontally)
-                                .padding(top = 8.dp)
-                                .size(width = 36.dp, height = 5.dp)
-                                .background(ExtendedTheme.colors.text.copy(alpha = 0.18f), SmoothCornerShape.Capsule)
+                                .padding(top = 8.dp),
+                            height = 5.dp,
+                            color = ExtendedTheme.colors.text.copy(alpha = 0.18f),
                         )
                         entry.Content()
                     }

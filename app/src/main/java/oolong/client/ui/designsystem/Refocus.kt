@@ -17,7 +17,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -96,6 +95,6 @@ private fun Modifier.blurred(amount: () -> Float): Modifier = this
     }
     .graphicsLayer {
         val radius = amount() * RefocusBlur.toPx()
-        renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Decal) else null
+        renderEffect = blurEffect(radius, TileMode.Decal)
     }
     .padding(RefocusBlur * 2)

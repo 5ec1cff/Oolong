@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -163,10 +164,11 @@ fun GlassScaffold(
     // Not an alignment line: one read from the group stopped what is in it from moving while its
     // size stayed, as a row scrolled sideways, under the app's lookahead.
     val bottomBarHeightState = remember { mutableIntStateOf(0) }
-    val topBarEdge = remember { GlassTopBarEdge() }
     val glassTier = currentGlassTier()
     val captureContent = sampleContent && glassTier != GlassTier.Solid
-    topBarEdge.canHostBackground = captureContent && wallpaper == null && chromeStyle != ChromeStyle.Classic
+    val canHostTopBarBackground = captureContent && wallpaper == null && chromeStyle != ChromeStyle.Classic
+    val topBarEdge = remember { GlassTopBarEdge(canHostTopBarBackground) }
+    SideEffect { topBarEdge.canHostBackground = canHostTopBarBackground }
     val chromePadding = LocalChromePadding.current
     // Messages stand over the bottom chrome of the pages on screen
     val toastFloors = LocalToastFloors.current

@@ -332,8 +332,8 @@ fun SearchThreadItem(
                 forum = {
                     if (!hideForum && item.forumName.isNotEmpty()) {
                         ForumInfoChip(
-                            imageUriProvider = { item.forumAvatar },
-                            nameProvider = { item.forumName }
+                            imageUri = item.forumAvatar,
+                            name = item.forumName,
                         ) {
                             onForumClick(item.forumName)
                         }

@@ -84,6 +84,7 @@ import oolong.client.ui.designsystem.theme.ShadowAmbient
 import oolong.client.ui.designsystem.theme.ShadowSpot
 import oolong.client.ui.designsystem.theme.ThemeUtil
 import oolong.core.designsystem.theme.Motion
+import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.SmoothCornerShape
 import kotlin.math.max
 
@@ -684,7 +685,7 @@ private class GlassPress(private val scope: CoroutineScope) {
         val job = pressing
         scope.launch {
             // A quick tap still shows most of its press
-            withTimeoutOrNull(MinPressMillis) { job?.join() }
+            withTimeoutOrNull(PressFeedback.MinPressMillis) { job?.join() }
             interactions.emit(PressInteraction.Release(press))
             progress.animateTo(0f, Motion.release())
         }
@@ -741,7 +742,7 @@ fun Modifier.floatingPress(shape: Shape): Modifier {
 
 /**
  * Pressed in, as a control on the page is (design-system.md §8.1): its edges move in by
- * [PressedInset] and a veil of the content colour covers its [shape].
+ * [PressFeedback.PressedInset] and a veil of the content colour covers its [shape].
  */
 @Composable
 private fun Modifier.pressedIn(press: GlassPress, shape: Shape): Modifier {
@@ -750,7 +751,8 @@ private fun Modifier.pressedIn(press: GlassPress, shape: Shape): Modifier {
         .graphicsLayer {
             val p = press.progress.value
             if (p != 0f) {
-                val pressedScale = (1f - 2 * PressedInset.toPx() / size.maxDimension).coerceIn(0.9f, 0.985f)
+                val pressedScale = (1f - 2 * PressFeedback.PressedInset.toPx() / size.maxDimension)
+                    .coerceIn(PressFeedback.MinPressedScale, PressFeedback.MaxPressedScale)
                 val s = 1f - (1f - pressedScale) * p
                 scaleX = s
                 scaleY = s
@@ -761,12 +763,6 @@ private fun Modifier.pressedIn(press: GlassPress, shape: Shape): Modifier {
             if (alpha > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), veil.copy(alpha = alpha))
         }
 }
-
-/** How far a control on the page moves its edges in when pressed. */
-private val PressedInset = 2.5.dp
-
-/** How long a tap shows its press before letting go. */
-private const val MinPressMillis = 100L
 
 /** How much of the veil a press puts on light glass, besides lighting it. */
 private const val LitVeilShare = 0.5f

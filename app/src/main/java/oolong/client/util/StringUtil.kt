@@ -8,6 +8,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.util.Log
 import android.widget.TextView
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.Color
@@ -69,7 +70,7 @@ object StringUtil {
             }
             spannableString
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w("StringUtil", "Failed to render emoticon spans", e)
             val spannableString: SpannableString = if (source is SpannableString) {
                 source
             } else {

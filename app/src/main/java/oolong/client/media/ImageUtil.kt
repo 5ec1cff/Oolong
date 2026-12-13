@@ -89,7 +89,7 @@ object ImageUtil {
         try {
             return FileInputStream(file).use { isGifFile(it) }
         } catch (e: FileNotFoundException) {
-            e.printStackTrace()
+            Log.w(TAG, "isGifFile: file not found ${file.path}", e)
         }
         return false
     }
@@ -103,7 +103,7 @@ object ImageUtil {
             val str = String(bytes)
             return str.equals("GIF8", ignoreCase = true)
         } catch (e: IOException) {
-            e.printStackTrace()
+            Log.w(TAG, "isGifFile: read failed", e)
         }
         return false
     }
@@ -138,7 +138,7 @@ object ImageUtil {
                 fos.flush()
             }
         } catch (e: IOException) {
-            e.printStackTrace()
+            Log.w(TAG, "compressImage failed: ${output.path}", e)
         }
         return output
     }
@@ -353,7 +353,7 @@ object ImageUtil {
                     context.toastShort(context.getString(R.string.toast_photo_saved, relativePath))
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w(TAG, "saveToGallery failed: $fileName", e)
                 cr.delete(uri, null, null)
                 saveFailed(context)
             }
@@ -546,14 +546,12 @@ object ImageUtil {
         if (file == null) {
             return null
         }
-        var result: String? = null
-        try {
-            val `is`: InputStream = FileInputStream(file)
-            result = imageToBase64(`is`)
+        return try {
+            FileInputStream(file).use { imageToBase64(it) }
         } catch (e: IOException) {
-            e.printStackTrace()
+            Log.w(TAG, "imageToBase64 failed: ${file.path}", e)
+            null
         }
-        return result
     }
 
     interface ShareTaskCallback {

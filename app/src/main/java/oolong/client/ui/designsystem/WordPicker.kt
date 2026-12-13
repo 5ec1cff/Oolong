@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isUnspecified
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -410,7 +409,7 @@ private fun Piece(piece: WordPiece, appearDelay: Long, appears: Boolean, modifie
                 scaleY = scale
                 alpha = (a / 0.3f).coerceIn(0f, 1f)
                 val blur = if (reduced) 0f else AppearBlur.toPx() * (1f - a).coerceIn(0f, 1f)
-                renderEffect = if (blur > 0.5f) BlurEffect(blur, blur) else null
+                renderEffect = blurEffect(blur)
             }
             // Every chip alike, whatever it holds: as tall, at least as wide, and as round
             .heightIn(min = ChipHeight)

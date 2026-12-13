@@ -75,6 +75,7 @@ import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.Sizes
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.WavyLoader
+import oolong.client.ui.designsystem.blurEffect
 import oolong.client.ui.designsystem.maskTo
 import oolong.client.ui.designsystem.motionItem
 import oolong.client.ui.designsystem.theme.ExtendedTheme

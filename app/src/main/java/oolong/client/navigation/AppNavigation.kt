@@ -238,24 +238,22 @@ fun AppNavDisplay(
     SideEffect { navigator.twoPane = twoPane }
     val overlap = PageTransitions.rememberOverlap()
     val ids = backStack.map { (it as Page).id }
-    val previousIds = remember { mutableStateOf(ids) }
+    val previousIds = remember { NavigationStateRef(ids) }
     val railJump = remember { RailJump() }
     val change = remember(ids) {
-        val previous = previousIds.value
-        previousIds.value = ids
-        BackStackChange(before = previous.toSet(), after = ids.toSet(), jump = railJump.pending)
-            .also { railJump.pending = false }
+        BackStackChange(before = previousIds.value.toSet(), after = ids.toSet(), jump = railJump.pending)
     }
     val isPop = remember(ids) {
         change.before.size > ids.size && change.before.containsAll(ids)
     }
     // The window changing between one pane and two lays the same pages out again; that is not
     // a page opening, so it does not slide
-    val previousTwoPane = remember { mutableStateOf(twoPane) }
-    val relayout = remember(ids, twoPane) {
-        val changed = previousTwoPane.value != twoPane
+    val previousTwoPane = remember { NavigationStateRef(twoPane) }
+    val relayout = remember(ids, twoPane) { previousTwoPane.value != twoPane }
+    SideEffect {
+        previousIds.value = ids
         previousTwoPane.value = twoPane
-        changed
+        railJump.pending = false
     }
     CompositionLocalProvider(
         LocalMainTabs provides tabs,
@@ -366,6 +364,8 @@ private fun rememberListDetailState(): ListDetailStateHolder {
 }
 
 private class ListDetailStateHolder(val state: ListDetailState, val strategy: ListDetailSceneStrategy<NavKey>)
+
+private class NavigationStateRef<T>(var value: T)
 
 /** Set by the rail just before it clears the stack, so the panes switch across instead of stepping back. */
 private class RailJump {

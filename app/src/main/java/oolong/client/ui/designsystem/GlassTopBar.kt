@@ -98,12 +98,12 @@ private val EmptyTopBarActions: @Composable RowScope.() -> Unit = {}
  * its size stayed, as a row of tabs scrolled sideways, under the app's lookahead.
  */
 @Stable
-class GlassTopBarEdge {
+class GlassTopBarEdge(canHostBackground: Boolean = false) {
     var height by mutableIntStateOf(-1)
         internal set
 
     /** True when the enclosing [GlassScaffold] can host the top bar's blur inside its content source. */
-    internal var canHostBackground by mutableStateOf(false)
+    internal var canHostBackground by mutableStateOf(canHostBackground)
 
     /** True while an active [GlassTopBar] delegates its background to [GlassScaffold]. */
     internal var hosted by mutableStateOf(false)
@@ -115,6 +115,26 @@ class GlassTopBarEdge {
 
     internal var wash by mutableStateOf(Color.Unspecified)
     internal var besideRail by mutableStateOf(false)
+
+    /**
+     * Synchronous same-frame handoff from [GlassTopBar] (subcomposed first in [GlassScaffold]) to
+     * [HostedTopBarBackground] (subcomposed in the content slot right after in the same layout pass).
+     */
+    internal fun syncHosted(
+        hosted: Boolean,
+        wash: Color,
+        besideRail: Boolean,
+        hiddenFraction: () -> Float,
+        pinnedOffset: () -> Int,
+    ) {
+        if (this.hosted != hosted) this.hosted = hosted
+        if (hosted) {
+            if (this.wash != wash) this.wash = wash
+            if (this.besideRail != besideRail) this.besideRail = besideRail
+            this.hiddenFraction = hiddenFraction
+            this.pinnedOffset = pinnedOffset
+        }
+    }
 
     internal fun clearHosted() {
         hosted = false
@@ -195,13 +215,13 @@ fun GlassTopBar(
     val edge = LocalGlassTopBarEdge.current
     val hostedBackground = edge != null && edge.canHostBackground && !classic
     if (edge != null) {
-        edge.hosted = hostedBackground
-        if (hostedBackground) {
-            edge.wash = wash
-            edge.besideRail = besideRail
-            edge.hiddenFraction = hiddenFraction
-            edge.pinnedOffset = pinnedOffset
-        }
+        edge.syncHosted(
+            hosted = hostedBackground,
+            wash = wash,
+            besideRail = besideRail,
+            hiddenFraction = hiddenFraction,
+            pinnedOffset = pinnedOffset,
+        )
         DisposableEffect(edge) {
             onDispose { edge.clearHosted() }
         }

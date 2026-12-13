@@ -140,22 +140,19 @@ internal fun MetaText(text: String) {
 
 @Composable
 fun UserHeader(
-    nameProvider: () -> String,
-    nameShowProvider: () -> String,
-    portraitProvider: () -> String,
+    name: String,
+    nameShow: String,
+    portrait: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    timeProvider: (() -> Int)? = null,
+    time: Int? = null,
     /** Whether the time is when the thread last had a reply, which says so, rather than when it was posted. */
     replied: Boolean = false,
     content: @Composable RowScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
-    val name = remember(nameProvider) { nameProvider() }
-    val nameShow = remember(nameShowProvider) { nameShowProvider() }
-    val portrait = remember(portraitProvider) { portraitProvider() }
     // No time at all is left out rather than shown as the epoch
-    val time = remember(timeProvider) { timeProvider?.invoke()?.takeIf { it > 0 } }
+    val validTime = time?.takeIf { it > 0 }
     // The avatar flies into the profile it opens, which fades in around it
     val hero = rememberPageHero()
     val avatar = StringUtil.getAvatarUrl(portrait)
@@ -170,7 +167,6 @@ fun UserHeader(
             )
         },
         name = {
-            val context = LocalContext.current
             val contentColor = LocalContentColor.current
             AuthorName(
                 text = remember(name, nameShow, contentColor) {
@@ -187,8 +183,8 @@ fun UserHeader(
             hero.leave(avatar)
             onClick()
         },
-        desc = time?.let { time ->
-            @Composable { MetaText(text = if (replied) repliedTime(time.toLong()) else relativeTime(time.toLong())) }
+        desc = validTime?.let { seconds ->
+            @Composable { MetaText(text = if (replied) repliedTime(seconds.toLong()) else relativeTime(seconds.toLong())) }
         },
         content = content,
         modifier = modifier
@@ -374,12 +370,10 @@ fun FeedCardPlaceholder() {
 
 @Composable
 fun ForumInfoChip(
-    imageUriProvider: () -> String?,
-    nameProvider: () -> String,
+    imageUri: String?,
+    name: String,
     onClick: () -> Unit,
 ) {
-    val imageUri = imageUriProvider()
-    val name = nameProvider()
     val press = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
@@ -638,8 +632,8 @@ private fun ThreadForumInfo(
     val hasForum = remember(forumName) { forumName.isNotBlank() }
     if (hasForum) {
         ForumInfoChip(
-            imageUriProvider = { forumAvatar },
-            nameProvider = { forumName },
+            imageUri = forumAvatar,
+            name = forumName,
             onClick = onClick
         )
     }
@@ -829,10 +823,10 @@ fun FeedCard(
                 ForumHeader(forum = thread.forum, onClick = { onClickForum(thread.forum) }) { dislikeAction() }
             } else {
                 UserHeader(
-                    nameProvider = { author.name },
-                    nameShowProvider = { author.nameShow },
-                    portraitProvider = { author.portrait },
-                    timeProvider = { (if (replied) thread.lastReplyTime else thread.createTime).toInt() },
+                    name = author.name,
+                    nameShow = author.nameShow,
+                    portrait = author.portrait,
+                    time = (if (replied) thread.lastReplyTime else thread.createTime).toInt(),
                     replied = replied,
                     onClick = { onClickUser(author) },
                 ) { dislikeAction() }

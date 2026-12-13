@@ -2,6 +2,7 @@ package oolong.client.data.identity
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -98,6 +99,6 @@ object ClientUtils {
                 sampleId = newSampleId
                 if (changed) save(context, newClientId, newSampleId)
             }
-            .onFailure { it.printStackTrace() }
+            .onFailure { Log.w("ClientUtils", "Failed to sync client id", it) }
     }
 }

@@ -41,6 +41,15 @@ import kotlinx.coroutines.withTimeoutOrNull
  * from a keyboard, a ring of the content colour goes round it, to say what Enter would press.
  */
 object PressFeedback {
+    /** How far a control on the page moves its edges in when pressed. */
+    val PressedInset = 2.5.dp
+
+    const val MinPressedScale = 0.9f
+    const val MaxPressedScale = 0.985f
+
+    /** How long a tap shows its press before letting go, about 80% of the way in. */
+    const val MinPressMillis = 100L
+
     /** The veil over the whole bounds. The app's default indication. */
     val Overlay: IndicationNodeFactory = PressIndication(null)
 
@@ -119,7 +128,7 @@ private class PressScaleNode(
                         val press = pressing
                         releasing?.cancel()
                         releasing = launch {
-                            withTimeoutOrNull(MinPressMillis) { press?.join() }
+                            withTimeoutOrNull(PressFeedback.MinPressMillis) { press?.join() }
                             anim.animateTo(0f, Motion.release())
                             if (active && anim.value == 0f) {
                                 active = false
@@ -138,12 +147,15 @@ private class PressScaleNode(
             return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
         val maxDim = maxOf(placeable.width, placeable.height).toFloat()
-        val insetPx = PressedInset.toPx()
+        val insetPx = PressFeedback.PressedInset.toPx()
         return layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(0, 0) {
                 val p = progress?.value ?: 0f
                 if (p != 0f && maxDim > 0f) {
-                    val pressedScale = (1f - 2 * insetPx / maxDim).coerceIn(MinPressedScale, MaxPressedScale)
+                    val pressedScale = (1f - 2 * insetPx / maxDim).coerceIn(
+                        PressFeedback.MinPressedScale,
+                        PressFeedback.MaxPressedScale,
+                    )
                     val s = 1f - (1f - pressedScale) * p
                     scaleX = s
                     scaleY = s
@@ -152,11 +164,6 @@ private class PressScaleNode(
         }
     }
 }
-
-private val PressedInset = 2.5.dp
-
-private const val MinPressedScale = 0.9f
-private const val MaxPressedScale = 0.985f
 
 /** The veil's opacity at full press, of the content colour. */
 private const val PressedOverlayAlpha = 0.08f
@@ -168,9 +175,6 @@ private const val HoveredOverlayAlpha = PressedOverlayAlpha / 2
 private val FocusRingWidth = 2.dp
 private const val FocusRingAlpha = 0.6f
 private val FocusRingShape = SmoothCornerShape(Radius.xs)
-
-/** How long a tap shows its press before letting go, about 80% of the way in. */
-private const val MinPressMillis = 100L
 
 private class PressIndication(private val shape: Shape?) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, shape)
@@ -212,7 +216,7 @@ private class PressNode(
                         val press = pressing
                         releasing?.cancel()
                         releasing = launch {
-                            withTimeoutOrNull(MinPressMillis) { press?.join() }
+                            withTimeoutOrNull(PressFeedback.MinPressMillis) { press?.join() }
                             anim.animateTo(0f, Motion.release()) { invalidateDraw() }
                         }
                     }

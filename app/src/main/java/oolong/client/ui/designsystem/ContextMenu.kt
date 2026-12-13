@@ -50,7 +50,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Outline
@@ -573,7 +572,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                             val fade = ((g - 0.05f) / 0.3f).coerceIn(0f, 1f)
                             alpha = 1f - fade
                             val blur = IconBlur.toPx() * fade
-                            renderEffect = if (blur > 0.5f) BlurEffect(blur, blur) else null
+                            renderEffect = blurEffect(blur)
                         },
                     )
                 }
@@ -597,7 +596,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                         alpha = (if (reduced) g.coerceIn(0f, 1f) else ((g - 0.2f) / 0.3f).coerceIn(0f, 1f)) * lerp(1f, UnderAlpha, sub.value)
                         // Under open children the menu stays in sight, blurred, as what they came from
                         val blur = (if (reduced) 0f else IconBlur.toPx() * (1f - ((g - 0.45f) / 0.4f).coerceIn(0f, 1f))) + (if (reduced) 0f else UnderBlur.toPx() * sub.value)
-                        renderEffect = if (blur > 0.5f) BlurEffect(blur, blur) else null
+                        renderEffect = blurEffect(blur)
                     }
                     // Inside the scaling, so items are measured against the menu as laid out
                     .onPlaced { itemsCoordinates = it }
@@ -674,7 +673,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                     val l = lift.value
                     alpha = if (reduced) l.coerceIn(0f, 1f) else (l / 0.35f).coerceIn(0f, 1f)
                     val blur = if (reduced) 0f else IconBlur.toPx() * (1f - ((l - 0.35f) / 0.5f).coerceIn(0f, 1f))
-                    renderEffect = if (blur > 0.5f) BlurEffect(blur, blur) else null
+                    renderEffect = blurEffect(blur)
                 },
             ) {
                 if (preview != null) {
@@ -1095,7 +1094,7 @@ private fun ChildMenu(
                         val p = progress()
                         alpha = ((p - 0.1f) / 0.4f).coerceIn(0f, 1f)
                         val blur = if (childBlurs) IconBlur.toPx() * (1f - ((p - 0.25f) / 0.5f).coerceIn(0f, 1f)) else 0f
-                        renderEffect = if (blur > 0.5f) BlurEffect(blur, blur) else null
+                        renderEffect = blurEffect(blur)
                     },
                 ) {
                     Divider(color = colors.divider, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
