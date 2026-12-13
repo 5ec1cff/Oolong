@@ -304,8 +304,11 @@ class ForumRepository @Inject constructor(
      * Threads as lists of the old kind give them: their authors taken from [users], since a
      * thread's own author holds little more than the id, and live streams left out.
      */
-    private fun List<ThreadInfo>.toSummaries(users: List<User>): List<ThreadSummary> = filter { it.ala_info == null }
-        .map { thread -> thread.copy(author = users.find { it.id == thread.authorId } ?: thread.author).toThreadSummary(emoticons) }
+    private fun List<ThreadInfo>.toSummaries(users: List<User>): List<ThreadSummary> {
+        val usersById = users.associateBy { it.id }
+        return filter { it.ala_info == null }
+            .map { thread -> thread.copy(author = usersById[thread.authorId] ?: thread.author).toThreadSummary(emoticons) }
+    }
 
     /** Leaves out threads with videos and Tieba's own events when the user hides them. */
     private fun filter(threads: List<ThreadSummary>): List<ThreadSummary> {

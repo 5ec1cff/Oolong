@@ -27,25 +27,29 @@ class DatabaseThreadHistory @Inject constructor(
 ) : ThreadHistory {
     override fun save(thread: ThreadDetail, seeLz: Boolean, readUpTo: Post?, firstPost: Post?) {
         if (!Incognito.recording) return
-        val entry = HistoryEntity(
-            owner = owner.uid.value,
-            type = HistoryEntity.TYPE_THREAD,
-            data = thread.id.toString(),
-            title = thread.title,
-            extras = Json.encodeToString(
-                ThreadHistoryInfoBean(
-                    isSeeLz = seeLz,
-                    pid = readUpTo?.id?.toString(),
-                    forumName = thread.forum.name,
-                    floor = readUpTo?.floor?.toString(),
-                    thumbnail = thumbnail(thread, firstPost),
-                    forumAvatar = thread.forum.avatar.ifEmpty { null },
+        val uid = owner.uid.value
+        val now = System.currentTimeMillis()
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val entry = HistoryEntity(
+                owner = uid,
+                type = HistoryEntity.TYPE_THREAD,
+                data = thread.id.toString(),
+                title = thread.title,
+                extras = Json.encodeToString(
+                    ThreadHistoryInfoBean(
+                        isSeeLz = seeLz,
+                        pid = readUpTo?.id?.toString(),
+                        forumName = thread.forum.name,
+                        floor = readUpTo?.floor?.toString(),
+                        thumbnail = thumbnail(thread, firstPost),
+                        forumAvatar = thread.forum.avatar.ifEmpty { null },
+                    ),
                 ),
-            ),
-            avatar = StringUtil.getAvatarUrl(thread.author.portrait),
-            username = thread.author.nameShow,
-        )
-        scope.launch { dao.visit(entry, System.currentTimeMillis()) }
+                avatar = StringUtil.getAvatarUrl(thread.author.portrait),
+                username = thread.author.nameShow,
+            )
+            dao.visit(entry, now)
+        }
     }
 }
 
