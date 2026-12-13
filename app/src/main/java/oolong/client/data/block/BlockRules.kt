@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
@@ -342,7 +343,10 @@ private fun compile(condition: Condition, words: Keywords): Compiled? = when (co
         )
     }
     is Condition.Has -> cheap { subject -> condition.kind in subject.item.kinds }
-    is Condition.Only -> cheap { subject -> subject.item.kinds == setOf(condition.kind) && subject.item.length == 0 }
+    is Condition.Only -> cheap { subject ->
+        val kinds = subject.item.kinds
+        kinds.size == 1 && condition.kind in kinds && subject.item.length == 0
+    }
     is Condition.ShorterThan -> condition.length.takeIf { it > 0 }?.let { length -> cheap { subject -> subject.item.length < length } }
 }
 
@@ -478,6 +482,7 @@ class DatabaseBlockRuleSource @Inject constructor(
             BlockOptions(hideByDefault, lowLevel = (below.toIntOrNull() ?: DefaultLowLevel).takeIf { lowLevelOn })
         },
     ) { rules, options -> blockRulesOf(rules, options, onHit = hits::record) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .shareIn(scope, SharingStarted.Eagerly, replay = 1)
 
     /**
@@ -510,8 +515,8 @@ class DatabaseBlockRuleSource @Inject constructor(
                 flushing = false
                 pending.toMap().also { pending.clear() }
             }
-            val at = System.currentTimeMillis()
-            counts.forEach { (id, count) -> dao.addHits(id, count, at) }
+            if (counts.isEmpty()) return
+            dao.addHitsBatch(counts, System.currentTimeMillis())
         }
     }
 

@@ -3,6 +3,7 @@ package oolong.client.data.emoticon
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
@@ -22,6 +23,7 @@ import coil3.compose.AsyncImage
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -34,6 +36,7 @@ import oolong.client.ui.components.rememberTextSize
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun calcLineHeightPx(style: TextStyle): Int =
@@ -113,8 +116,12 @@ object EmoticonManager {
 
     // Posts register emoticons while they are mapped, off the main thread, as the UI reads these
     private val emoticonIds = CopyOnWriteArrayList<String>()
+    private val emoticonIdSet = ConcurrentHashMap.newKeySet<String>()
     private val emoticonMapping = ConcurrentHashMap<String, String>()
     private val drawableCache = ConcurrentHashMap<String, Drawable>()
+    private val resIdCache = ConcurrentHashMap<String, Int>()
+    private val downloadedFiles = ConcurrentHashMap<String, File>()
+    private val cacheWriteScheduled = AtomicBoolean(false)
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 
     /**
@@ -128,6 +135,7 @@ object EmoticonManager {
     ): Map<String, InlineTextContent> {
         if (ids.isEmpty()) return emptyMap()
         val size = with(density) { sizePx.toSp() }
+        val sizeDp = with(density) { sizePx.toDp() }
         val placeholder = Placeholder(size, size, PlaceholderVerticalAlign.TextCenter)
         return ids.associate { id ->
             EmoticonUtil.emoticonInlineId(id) to InlineTextContent(placeholder) { alternateText ->
@@ -135,9 +143,9 @@ object EmoticonManager {
                     model = rememberEmoticon(id = id),
                     contentDescription = stringResource(
                         id = R.string.emoticon,
-                        alternateText.removePrefix("#(").removeSuffix(")")
+                        alternateText.removePrefix("#(").removeSuffix(")"),
                     ),
-                    modifier = Modifier.size(with(density) { sizePx.toDp() })
+                    modifier = Modifier.size(sizeDp),
                 )
             }
         }
@@ -151,17 +159,29 @@ object EmoticonManager {
     fun init(context: Context) {
         attach(context)
         val emoticonCache = getEmoticonDataCache()
+        var changed = false
         if (emoticonCache.ids.isEmpty()) {
-            emoticonIds.addAllAbsent(((1..50) + (61..101) + (125..137)).map { "image_emoticon$it" })
+            val defaults = ((1..50) + (61..101) + (125..137)).map { "image_emoticon$it" }
+            emoticonIdSet.addAll(defaults)
+            emoticonIds.addAllAbsent(defaults)
+            changed = true
         } else {
+            emoticonIdSet.addAll(emoticonCache.ids)
             emoticonIds.addAllAbsent(emoticonCache.ids)
         }
         if (emoticonCache.mapping.isEmpty()) {
             emoticonMapping.putAll(DEFAULT_EMOTICON_MAPPING)
+            changed = true
         } else {
             emoticonMapping.putAll(emoticonCache.mapping)
         }
-        updateCache()
+        // Index already-downloaded emoticon files once on IO so composition never calls File.exists()
+        getEmoticonCacheDir().listFiles()?.forEach { file ->
+            if (file.isFile && file.name.endsWith(".png")) {
+                downloadedFiles[file.name.removeSuffix(".png")] = file
+            }
+        }
+        if (changed) updateCache()
         coroutineScope.launch {
             withContext(Dispatchers.IO) {
                 runCatching { fetchEmoticons(context) }
@@ -258,7 +278,9 @@ object EmoticonManager {
 
     @SuppressLint("DiscouragedApi")
     private fun getEmoticonResId(context: Context, id: String): Int {
-        return context.resources.getIdentifier(id, "drawable", context.packageName)
+        return resIdCache.getOrPut(id) {
+            context.resources.getIdentifier(id, "drawable", context.packageName)
+        }
     }
 
     fun getEmoticonDrawable(context: Context, id: String?): Drawable? {
@@ -268,16 +290,11 @@ object EmoticonManager {
         drawableCache[id]?.let { return it }
         val resId = getEmoticonResId(context, id)
         if (resId != 0) {
-            return AppCompatResources.getDrawable(context, resId).also { drawableCache[id] = it!! }
+            return AppCompatResources.getDrawable(context, resId)?.also { drawableCache[id] = it }
         }
-        val emoticonFile = getEmoticonFile(id)
-        if (!emoticonFile.exists()) {
-            return null
-        }
-        return BitmapDrawable(
-            getContext().resources,
-            emoticonFile.inputStream()
-        ).also { drawableCache[id] = it }
+        val emoticonFile = downloadedFiles[id] ?: getEmoticonFile(id).takeIf { it.exists() }?.also { downloadedFiles[id] = it } ?: return null
+        val bitmap = emoticonFile.inputStream().use { BitmapFactory.decodeStream(it) } ?: return null
+        return BitmapDrawable(getContext().resources, bitmap).also { drawableCache[id] = it }
     }
 
     /** The emoticon's image, bundled or downloaded, or null when it has neither. */
@@ -287,7 +304,7 @@ object EmoticonManager {
         if (resId != 0) {
             return resId
         }
-        return getEmoticonFile(id).takeIf { it.exists() }
+        return downloadedFiles[id]
     }
 
     @Composable
@@ -306,11 +323,16 @@ object EmoticonManager {
     private suspend fun fetchEmoticons(context: Context) {
         emoticonIds.forEach {
             val resId = getEmoticonResId(context, it)
-            val emoticonFile = getEmoticonFile(it)
-            if (resId == 0 && !emoticonFile.exists()) {
-                val bitmap = context.loadBitmap(emoticonUrl(it))
-                if (bitmap != null) {
-                    ImageUtil.bitmapToFile(bitmap, emoticonFile, Bitmap.CompressFormat.PNG)
+            if (resId == 0 && !downloadedFiles.containsKey(it)) {
+                val emoticonFile = getEmoticonFile(it)
+                if (emoticonFile.exists()) {
+                    downloadedFiles[it] = emoticonFile
+                } else {
+                    val bitmap = context.loadBitmap(emoticonUrl(it))
+                    if (bitmap != null) {
+                        ImageUtil.bitmapToFile(bitmap, emoticonFile, Bitmap.CompressFormat.PNG)
+                        downloadedFiles[it] = emoticonFile
+                    }
                 }
             }
         }
@@ -318,10 +340,17 @@ object EmoticonManager {
 
     fun registerEmoticon(id: String, name: String) {
         val realId = EmoticonUtil.normalizeEmoticonId(id)
-        val newId = emoticonIds.addIfAbsent(realId)
+        val newId = if (emoticonIdSet.add(realId)) {
+            emoticonIds.add(realId)
+            true
+        } else {
+            false
+        }
         val newName = emoticonMapping.putIfAbsent(name, realId) == null
-        if (newId || newName) {
+        if ((newId || newName) && cacheWriteScheduled.compareAndSet(false, true)) {
             coroutineScope.launch {
+                delay(2_000L)
+                cacheWriteScheduled.set(false)
                 updateCache()
             }
         }

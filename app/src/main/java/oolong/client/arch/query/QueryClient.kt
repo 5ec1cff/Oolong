@@ -161,12 +161,12 @@ class QueryClient(
      */
     suspend fun <R> mutate(optimistic: Updates.() -> Unit = {}, request: suspend () -> R): R {
         val layer = Layer.of(optimistic)
-        state.update { it.copy(layers = it.layers.add(layer)) }
+        state.update { it.addLayer(layer) }
         return scope.async {
             try {
                 request().also { state.update { it.commit(layer) } }
             } catch (e: Throwable) {
-                state.update { it.copy(layers = it.layers.remove(layer)) }
+                state.update { it.removeLayer(layer) }
                 throw e
             }
         }.await()
@@ -176,7 +176,14 @@ class QueryClient(
     fun clear() {
         requests.values.forEach { it.cancel() }
         requests.clear()
-        state.update { Snapshot(holds = it.holds.mutate { holds -> holds.keys.removeAll { holder -> holder is QueryId } }) }
+        state.update {
+            val nextRev = it.revision + 1
+            Snapshot(
+                holds = it.holds.mutate { holds -> holds.keys.removeAll { holder -> holder is QueryId } },
+                revision = nextRev,
+                clearRevision = nextRev,
+            )
+        }
         observers.keys.forEach { id -> queries[id.name]?.let { start(it, id.key) } }
         lists.forEach { (id, list) ->
             if (observers.containsKey(id)) list.reload() else drop(id)
@@ -336,31 +343,67 @@ class QueryClient(
             loads.update { if (refreshing) Loads(loaded, loaded) else it.copy(latest = loaded) }
             if (refreshing) loadedAt = timeSource.markNow()
             val page = query.page(response)
-            page.copy(items = hold(id, page.items, query.normalize))
+            page.copy(items = hold(id, page.items, query.normalize, replace = refreshing && query.refreshMode == RefreshMode.Replace))
         }
-        listScope.launch { entityChanges.collect { pager.update { items -> latest(items, query.normalize) } } }
+        listScope.launch { entityChangesFor(id).collect { pager.update { items -> latest(items, query.normalize) } } }
     }
 
-    /** Keeps [entities] while [holder] holds them, along with what it held already. */
-    internal fun hold(holder: Any, entities: Map<EntityKey, Any>) =
-        state.update { it.put(entities).holding(holder, entities.keys) }
+    /** Keeps [entities] while [holder] holds them, along with what it held already unless [replace] is true. */
+    internal fun hold(holder: Any, entities: Map<EntityKey, Any>, replace: Boolean = false) =
+        state.update { it.put(entities).holding(holder, entities.keys, replace) }
+
+    /** Stores [changed] entities and replaces what [holder] holds with [heldKeys], pruning released entities. */
+    internal fun holdKeys(holder: Any, changed: Map<EntityKey, Any>, heldKeys: Set<EntityKey>) =
+        state.update { it.put(changed).holding(holder, heldKeys, replace = true) }
 
     /** Keeps the entities of [items] while [holder] holds them, and returns the items with their latest versions. */
-    internal fun <T> hold(holder: Any, items: List<T>, normalize: Normalize<T>): List<T> {
+    internal fun <T> hold(holder: Any, items: List<T>, normalize: Normalize<T>, replace: Boolean = false): List<T> {
         val taken = Taker().apply { items.forEach { normalize(it) } }.entities
-        val snapshot = state.updateAndGet { it.put(taken).holding(holder, taken.keys) }
-        return items.map { snapshot.read(it, normalize) }
+        val snapshot = state.updateAndGet { it.put(taken).holding(holder, taken.keys, replace) }
+        return readList(snapshot, items, normalize)
     }
 
-    internal fun <T> latest(items: List<T>, normalize: Normalize<T>): List<T> {
-        val snapshot = state.value
-        return items.map { snapshot.read(it, normalize) }
+    internal fun <T> latest(items: List<T>, normalize: Normalize<T>): List<T> = readList(state.value, items, normalize)
+
+    private fun <T> readList(snapshot: Snapshot, items: List<T>, normalize: Normalize<T>): List<T> {
+        var result: ArrayList<T>? = null
+        for (i in items.indices) {
+            val item = items[i]
+            val updated = snapshot.read(item, normalize)
+            if (result != null) {
+                result.add(updated)
+            } else if (updated !== item) {
+                result = ArrayList<T>(items.size).apply {
+                    for (j in 0 until i) add(items[j])
+                    add(updated)
+                }
+            }
+        }
+        return result ?: items
     }
 
     /** Emits whenever an entity changes. */
     internal val entityChanges: Flow<Unit> = state
         .distinctUntilChanged { old, new -> old.entities === new.entities && old.layers === new.layers }
         .map { }
+
+    /** Emits whenever an entity held by [holder] changes (conflation-safe via per-entity revisions). */
+    internal fun entityChangesFor(holder: Any): Flow<Unit> = kotlinx.coroutines.flow.flow {
+        var lastRevision = -1L
+        state.collect { snapshot ->
+            if (lastRevision < 0L) {
+                lastRevision = snapshot.revision
+                emit(Unit)
+                return@collect
+            }
+            if (snapshot.revision == lastRevision) return@collect
+            val held = snapshot.holds[holder]
+            val changed = snapshot.clearRevision > lastRevision ||
+                (held != null && held.any { (snapshot.entityRevisions[it] ?: 0L) > lastRevision })
+            lastRevision = snapshot.revision
+            if (changed) emit(Unit)
+        }
+    }
 
     internal fun release(holder: Any) = state.update { it.release(holder) }
 }
@@ -402,6 +445,12 @@ private data class Snapshot(
     val queries: PersistentMap<QueryId, Entry> = persistentHashMapOf(),
     /** The entities each result ([QueryId]) or pager holds. */
     val holds: PersistentMap<Any, Set<EntityKey>> = persistentHashMapOf(),
+    /** Monotonic revision incremented on every entity/layer mutation or clear. */
+    val revision: Long = 0L,
+    /** Revision of the most recent [QueryClient.clear]. */
+    val clearRevision: Long = 0L,
+    /** Revision at which each entity key last changed. */
+    val entityRevisions: PersistentMap<EntityKey, Long> = persistentHashMapOf(),
 ) {
     @Suppress("UNCHECKED_CAST")
     fun <E> entity(key: EntityKey, fallback: Any? = null): E? =
@@ -432,31 +481,85 @@ private data class Snapshot(
         },
     )
 
-    fun put(taken: Map<EntityKey, Any>) = copy(
-        entities = entities.mutate { result ->
-            taken.forEach { (key, newer) -> result[key] = entities[key]?.let { key.type.mergeAny(it, newer) } ?: newer }
-        },
-    )
+    fun put(taken: Map<EntityKey, Any>): Snapshot {
+        if (taken.isEmpty()) return this
+        val nextRev = revision + 1
+        var anyChanged = false
+        val newEntities = entities.mutate { result ->
+            taken.forEach { (key, newer) ->
+                val prev = entities[key]
+                val merged = prev?.let { key.type.mergeAny(it, newer) } ?: newer
+                if (merged != prev) {
+                    result[key] = merged
+                    anyChanged = true
+                }
+            }
+        }
+        if (!anyChanged) return this
+        val newRevs = entityRevisions.mutate { revs ->
+            taken.forEach { (key, _) ->
+                if (newEntities[key] !== entities[key]) revs[key] = nextRev
+            }
+        }
+        return copy(entities = newEntities, revision = nextRev, entityRevisions = newRevs)
+    }
 
-    fun holding(holder: Any, keys: Set<EntityKey>) = copy(holds = holds.put(holder, holds[holder].orEmpty() + keys))
+    fun holding(holder: Any, keys: Set<EntityKey>, replace: Boolean = false): Snapshot {
+        val nextKeys = if (replace) keys else holds[holder].orEmpty() + keys
+        val nextHolds = holds.put(holder, nextKeys)
+        if (!replace) return copy(holds = nextHolds)
+        val prevKeys = holds[holder]
+        if (prevKeys == null || prevKeys.all { it in nextKeys }) return copy(holds = nextHolds)
+        return copy(holds = nextHolds).pruneEntities()
+    }
+
+    fun addLayer(layer: Layer): Snapshot {
+        val nextRev = revision + 1
+        val newRevs = entityRevisions.mutate { revs ->
+            layer.changes.forEach { (key, _) -> revs[key] = nextRev }
+        }
+        return copy(layers = layers.add(layer), revision = nextRev, entityRevisions = newRevs)
+    }
+
+    fun removeLayer(layer: Layer): Snapshot {
+        val nextRev = revision + 1
+        val newRevs = entityRevisions.mutate { revs ->
+            layer.changes.forEach { (key, _) -> revs[key] = nextRev }
+        }
+        return copy(layers = layers.remove(layer), revision = nextRev, entityRevisions = newRevs)
+    }
 
     /** Applies [layer] to the entities, ending it if it is running. */
-    fun commit(layer: Layer) = copy(
-        entities = layer.changes.fold(entities) { result, (key, _) ->
-            result[key]?.let { result.put(key, layer.apply(key, it)) } ?: result
-        },
-        layers = layers.remove(layer),
-    )
+    fun commit(layer: Layer): Snapshot {
+        val nextRev = revision + 1
+        val newRevs = entityRevisions.mutate { revs ->
+            layer.changes.forEach { (key, _) -> revs[key] = nextRev }
+        }
+        return copy(
+            entities = layer.changes.fold(entities) { result, (key, _) ->
+                result[key]?.let { result.put(key, layer.apply(key, it)) } ?: result
+            },
+            layers = layers.remove(layer),
+            revision = nextRev,
+            entityRevisions = newRevs,
+        )
+    }
 
     /** Drops what [holder] holds, and with it the entities nothing else holds. */
     fun release(holder: Any): Snapshot {
-        val holds = holds.remove(holder)
+        val nextHolds = holds.remove(holder)
+        return copy(
+            queries = if (holder is QueryId) queries.remove(holder) else queries,
+            holds = nextHolds,
+        ).pruneEntities()
+    }
+
+    private fun pruneEntities(): Snapshot {
         val held = holds.values.flatMapTo(HashSet()) { it }
         layers.flatMapTo(held) { layer -> layer.changes.map { it.first } }
         return copy(
             entities = entities.mutate { it.keys.retainAll(held) },
-            queries = if (holder is QueryId) queries.remove(holder) else queries,
-            holds = holds,
+            entityRevisions = entityRevisions.mutate { it.keys.retainAll(held) },
         )
     }
 }

@@ -133,7 +133,11 @@ suspend fun requestPinShortcut(
     onFailure: (String) -> Unit = {}
 ) {
     if (ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
-        val icon = context.loadBitmap(iconImageUri)
+        val icon = context.loadBitmap(iconImageUri) {
+            size(256)
+            precision(coil3.size.Precision.INEXACT)
+            memoryCachePolicy(coil3.request.CachePolicy.DISABLED)
+        }
         if (icon != null) {
             val shortcutInfo = ShortcutInfoCompat.Builder(context, shortcutId)
                 .setIcon(IconCompat.createWithBitmap(icon))

@@ -42,6 +42,22 @@ internal object OfflineFiles {
     @Volatile
     private var index: ConcurrentHashMap<String, File>? = null
 
+    /** Whether the saved picture index is already loaded in memory. */
+    val isIndexed: Boolean get() = index != null
+
+    /** Builds the saved picture index ahead of time (call from an IO dispatcher). */
+    fun warmUp(context: Context) {
+        pictures(context)
+    }
+
+    /** Fast in-memory lookup when already indexed, without touching the filesystem. */
+    fun pictureIfIndexed(url: String): File? {
+        val map = index ?: return null
+        if (map.isEmpty()) return null
+        val name = nameOf(url) ?: return null
+        return map[name]
+    }
+
     /** The saved picture the address [url] shows, if one is saved. */
     fun picture(context: Context, url: String): File? {
         val name = nameOf(url) ?: return null

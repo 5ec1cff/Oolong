@@ -156,8 +156,11 @@ object AppStorage {
      * than a day ago, which a reply still being written does not hold on to.
      */
     fun sweep(context: Context) {
+        val cutoff = System.currentTimeMillis() - EditedMillis
         File(context.cacheDir, UpdateRepository.UpdateDir).deleteRecursively()
-        deleteOlder(File(context.cacheDir, EditedDir), System.currentTimeMillis() - EditedMillis)
+        deleteOlder(File(context.cacheDir, EditedDir), cutoff)
+        deleteOlder(File(context.cacheDir, ".shareTemp"), cutoff)
+        deleteOlder(File(context.cacheDir, "picker"), cutoff)
     }
 
     suspend fun clearCache(context: Context) {

@@ -185,8 +185,10 @@ class ThreadRepository @Inject constructor(
     /** Marks what is kept of thread [threadId], which changed, to be loaded again. */
     fun changed(threadId: Long) = posts.invalidate { it.threadId == threadId }
 
-    suspend fun page(query: ThreadQuery, cursor: ThreadCursor): ThreadPage =
-        fetch(query, cursor).toThreadPage(query.sort, emoticons)
+    suspend fun page(query: ThreadQuery, cursor: ThreadCursor): ThreadPage {
+        val data = fetch(query, cursor)
+        return withContext(io) { data.toThreadPage(query.sort, emoticons) }
+    }
 
     /** A page for the list of [query]; see [ThreadLoad] for when it has no [ThreadLoad.page]. */
     suspend fun load(query: ThreadQuery, cursor: ThreadCursor): ThreadLoad {
@@ -194,7 +196,7 @@ class ThreadRepository @Inject constructor(
         if (cursor is ThreadCursor.After && data.thread == null && data.post_list.isEmpty()) {
             return ThreadLoad(page = null, posts = Page(emptyList()))
         }
-        val page = data.toThreadPage(query.sort, emoticons)
+        val page = withContext(io) { data.toThreadPage(query.sort, emoticons) }
         return ThreadLoad(page, page.posts)
     }
 

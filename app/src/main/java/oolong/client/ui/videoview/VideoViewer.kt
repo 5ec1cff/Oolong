@@ -163,10 +163,11 @@ class VideoViewer internal constructor(private val context: Context) {
                     runCatching { VideoSaver.save(this@VideoViewer.context, video) { saving[video.key] = it } }.getOrNull()
                 }
                 saving.remove(video.key)
+                val app = this@VideoViewer.context
                 if (saved != null) {
-                    context.toastShort(context.getString(R.string.toast_photo_saved, saved))
+                    app.toastShort(app.getString(R.string.toast_photo_saved, saved))
                 } else {
-                    context.toastShort(R.string.video_save_failed)
+                    app.toastShort(R.string.video_save_failed)
                 }
             }
         }
@@ -189,6 +190,11 @@ class VideoViewer internal constructor(private val context: Context) {
         releasePlayer()
     }
 
+    internal fun release() {
+        releasePlayer()
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
     private fun releasePlayer() {
         player?.release()
         player = null
@@ -198,6 +204,11 @@ class VideoViewer internal constructor(private val context: Context) {
     @OptIn(UnstableApi::class)
     private fun createPlayer(): ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(VideoCache.dataSource(context)))
+        .setLoadControl(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(10_000, 20_000, 1_500, 3_000)
+                .build(),
+        )
         // Give way to calls and other players, and stop when headphones are unplugged
         .setAudioAttributes(
             AudioAttributes.Builder()
@@ -332,7 +343,12 @@ internal object VideoCache {
 /** The window's video viewer; null where there is none, as in previews and tests. */
 val LocalVideoViewer = staticCompositionLocalOf<VideoViewer?> { null }
 
-/** Makes the window's video viewer. */
+/** Makes the window's video viewer and releases its player when the host leaves composition. */
 @Composable
-internal fun rememberVideoViewer(context: Context): VideoViewer =
-    remember(context) { VideoViewer(context.applicationContext) }
+internal fun rememberVideoViewer(context: Context): VideoViewer {
+    val viewer = remember(context) { VideoViewer(context.applicationContext) }
+    androidx.compose.runtime.DisposableEffect(viewer) {
+        onDispose { viewer.release() }
+    }
+    return viewer
+}
