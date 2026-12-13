@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import oolong.client.R
+import oolong.client.data.link.originalLink
 import oolong.client.model.PostContent
 import oolong.client.model.TextSpan
 import oolong.client.navigation.LocalNavigator
@@ -117,7 +118,8 @@ private val TextSpan.copyText: String
             is TextSpan.VideoLink -> url
             else -> return text
         }
-        return if (text == url) text else "$text ($url)"
+        val original = originalLink(url)
+        return if (text == url || text == original) original else "$text ($original)"
     }
 
 /**

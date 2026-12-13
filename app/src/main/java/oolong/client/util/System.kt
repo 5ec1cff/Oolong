@@ -15,6 +15,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import oolong.client.R
 import oolong.client.data.link.isInternalHost
+import oolong.client.data.link.originalLink
 import oolong.client.data.link.toTiebaKey
 import oolong.client.data.settings.SettingKeys
 import oolong.client.media.image.loadBitmap
@@ -30,6 +31,11 @@ fun launchUrl(
     navigator: Navigator,
     url: String,
 ) {
+    val original = originalLink(url)
+    if (original != url) {
+        launchUrl(context, navigator, original)
+        return
+    }
     val uri = url.toUri()
     val host = uri.host
     val path = uri.path
@@ -66,14 +72,6 @@ fun launchUrl(
         return
     }
     if (!path.contains("android_asset")) {
-        if (path == "/mo/q/checkurl") {
-            launchUrl(
-                context,
-                navigator,
-                uri.getQueryParameter("url")?.replace("http://https://", "https://").orEmpty()
-            )
-            return
-        }
         val key = uri.toTiebaKey()
         if (key != null) {
             navigator.navigate(key)
