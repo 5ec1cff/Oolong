@@ -92,7 +92,7 @@ class AccountRepository @Inject constructor(
     override fun switchTo(id: Int): Boolean {
         val account = accounts.value.firstOrNull { it.id == id } ?: return false
         _current.value = account
-        prefs.edit(commit = true) { putInt(KEY_CURRENT, id) }
+        prefs.edit { putInt(KEY_CURRENT, id) }
         return true
     }
 
@@ -145,7 +145,7 @@ class AccountRepository @Inject constructor(
             switchTo(next.id)
         } else {
             _current.value = null
-            prefs.edit(commit = true) { clear() }
+            prefs.edit { clear() }
         }
         return next
     }

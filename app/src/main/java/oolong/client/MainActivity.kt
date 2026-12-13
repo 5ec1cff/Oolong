@@ -192,6 +192,7 @@ open class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val newMessageReceiver: BroadcastReceiver = NewMessageReceiver()
+    private var messageReceiverRegistered = false
 
     private val notificationCountFlow: MutableSharedFlow<Int> =
         MutableSharedFlow(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -281,9 +282,33 @@ open class MainActivity : AppCompatActivity() {
 
     // A day whose alarm never went off is signed now, while the app can start the signing itself
     private fun initAutoSign() {
-        runCatching {
-            AutoSign.schedule(this)
-            AutoSign.catchUp(this, foreground = true)
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                AutoSign.schedule(this@MainActivity)
+                AutoSign.catchUp(this@MainActivity, foreground = true)
+            }
+        }
+    }
+
+    private fun syncNotifyJob(loggedIn: Boolean) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                val jobScheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+                val jobId = JobServiceUtil.getJobId(this@MainActivity)
+                if (!loggedIn) {
+                    jobScheduler.cancel(jobId)
+                    return@launch
+                }
+                if (jobScheduler.getPendingJob(jobId) != null) return@launch
+                val builder = JobInfo.Builder(
+                    jobId,
+                    ComponentName(this@MainActivity, NotifyJobService::class.java),
+                )
+                    .setPersisted(true)
+                    .setPeriodic(30 * 60 * 1000L)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                jobScheduler.schedule(builder.build())
+            }
         }
     }
 
@@ -294,26 +319,31 @@ open class MainActivity : AppCompatActivity() {
         if (alone) return
         ClipBoardLinkDetector.onStart()
         runCatching {
-            ContextCompat.registerReceiver(
-                this,
-                newMessageReceiver,
-                newIntentFilter(NotifyJobService.ACTION_NEW_MESSAGE),
-                ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-            startService(Intent(this, NotifyJobService::class.java))
-            val builder = JobInfo.Builder(
-                JobServiceUtil.getJobId(this),
-                ComponentName(this, NotifyJobService::class.java)
-            )
-                .setPersisted(true)
-                .setPeriodic(30 * 60 * 1000L)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            val jobScheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-            jobScheduler.schedule(builder.build())
+            if (!messageReceiverRegistered) {
+                ContextCompat.registerReceiver(
+                    this,
+                    newMessageReceiver,
+                    newIntentFilter(NotifyJobService.ACTION_NEW_MESSAGE),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                messageReceiverRegistered = true
+            }
         }
+        syncNotifyJob(accountRepository.current.value != null)
         handler.postDelayed({
             requestNotificationPermission()
         }, 100)
+    }
+
+    override fun onStop() {
+        if (!alone) {
+            handler.removeCallbacksAndMessages(null)
+            if (messageReceiverRegistered) {
+                runCatching { unregisterReceiver(newMessageReceiver) }
+                messageReceiverRegistered = false
+            }
+        }
+        super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -351,8 +381,9 @@ open class MainActivity : AppCompatActivity() {
         initAutoSign()
         // Notifications are about the account's messages, so they are asked for once one logs in
         lifecycleScope.launch {
-            accountRepository.current.map { it != null }.distinctUntilChanged().drop(1).filter { it }.collect {
-                requestNotificationPermission()
+            accountRepository.current.map { it != null }.distinctUntilChanged().drop(1).collect { loggedIn ->
+                syncNotifyJob(loggedIn)
+                if (loggedIn) requestNotificationPermission()
             }
         }
     }

@@ -60,6 +60,11 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
         NotificationManagerCompat.from(this)
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "onStartCommand")
         if (intent?.action == ACTION_START_SIGN) {
@@ -132,7 +137,6 @@ class OKSignService : IntentService(TAG), CoroutineScope, ProgressListener {
     }
 
     private fun buildNotification(title: String, text: String?): NotificationCompat.Builder {
-        createNotificationChannel()
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setForegroundServiceBehavior(FOREGROUND_SERVICE_IMMEDIATE)
             .setContentText(text)
