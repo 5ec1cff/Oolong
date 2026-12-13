@@ -7,42 +7,20 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Density
-import coil3.compose.AsyncImage
-import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import oolong.client.R
 import oolong.client.media.FileUtil
 import oolong.client.media.ImageUtil
 import oolong.client.media.image.loadBitmap
 import oolong.client.model.EmoticonCache
-import oolong.client.ui.components.rememberTextSize
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
-
-@Composable
-fun calcLineHeightPx(style: TextStyle): Int =
-    rememberTextSize(stringResource(id = R.string.single_chinese_char), style).height
 
 data class Emoticon(
     val id: String,
@@ -124,43 +102,6 @@ object EmoticonManager {
     private val downloadedFiles = ConcurrentHashMap<String, File>()
     private val cacheWriteScheduled = AtomicBoolean(false)
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
-
-    /**
-     * Inline content for the emoticons [ids], [sizePx] across in the [density] of the text they
-     * sit in. Each is described by its name, taken from the alternate text `#(name)`.
-     */
-    fun getEmoticonInlineContent(
-        ids: Set<String>,
-        sizePx: Float,
-        density: Density,
-    ): Map<String, InlineTextContent> {
-        if (ids.isEmpty()) return emptyMap()
-        val size = with(density) { sizePx.toSp() }
-        val sizeDp = with(density) { sizePx.toDp() }
-        val placeholder = Placeholder(size, size, PlaceholderVerticalAlign.TextCenter)
-        return ids.associate { id ->
-            EmoticonUtil.emoticonInlineId(id) to InlineTextContent(placeholder) { alternateText ->
-                val model = rememberEmoticon(id = id)
-                val description = stringResource(
-                    id = R.string.emoticon,
-                    alternateText.removePrefix("#(").removeSuffix(")"),
-                )
-                if (model is Int) {
-                    Image(
-                        painter = painterResource(id = model),
-                        contentDescription = description,
-                        modifier = Modifier.size(sizeDp),
-                    )
-                } else {
-                    AsyncImage(
-                        model = model,
-                        contentDescription = description,
-                        modifier = Modifier.size(sizeDp),
-                    )
-                }
-            }
-        }
-    }
 
     /** Gives the emoticons the app's context, before anything shows one; [init] loads them later. */
     fun attach(context: Context) {
@@ -320,26 +261,13 @@ object EmoticonManager {
     }
 
     /** The emoticon's image, bundled or downloaded, or null when it has neither. */
-    private fun getEmoticon(context: Context, id: String?): Any? {
+    fun getEmoticon(context: Context, id: String?): Any? {
         id ?: return null
         val resId = getEmoticonResId(context, id)
         if (resId != 0) {
             return resId
         }
         return downloadedFiles[id]
-    }
-
-    @Composable
-    fun rememberEmoticonPainter(id: String): Painter {
-        val context = LocalContext.current
-        val drawable = remember(id) { getEmoticonDrawable(context, id) }
-        return rememberDrawablePainter(drawable = drawable)
-    }
-
-    @Composable
-    fun rememberEmoticon(id: String): Any? {
-        val context = LocalContext.current
-        return remember(id) { getEmoticon(context, id) }
     }
 
     private suspend fun fetchEmoticons(context: Context) {

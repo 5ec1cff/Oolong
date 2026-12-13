@@ -44,9 +44,9 @@ import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import oolong.client.R
 import oolong.client.data.history.Incognito
 import oolong.client.media.ImageUtil
+import oolong.client.media.avatarName
+import oolong.client.media.pictureName
 import oolong.client.ui.components.ShownPictures
-import oolong.client.ui.components.avatarName
-import oolong.client.ui.components.pictureName
 import oolong.client.ui.components.rememberImagePlaceholder
 import oolong.client.ui.designsystem.placeholder.PlaceholderHighlight
 import oolong.client.ui.designsystem.placeholder.fade

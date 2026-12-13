@@ -267,7 +267,7 @@ open class MainActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 toastShort(e.userMessage(this@MainActivity))
-                e.printStackTrace()
+                Log.w("MainActivity", "Failed to refresh account", e)
             }
         }
     }
@@ -453,7 +453,7 @@ open class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         // Only a focused window is given the clipboard
-        if (hasFocus && !alone) ClipBoardLinkDetector.check(this)
+        if (hasFocus && !alone) ClipBoardLinkDetector.check(this, lifecycleScope)
     }
 
     private fun openClipBoardLink(link: ClipBoardLink) {

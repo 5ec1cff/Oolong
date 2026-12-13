@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import oolong.client.data.offline.OfflineFiles
 import oolong.client.data.update.UpdateRepository
 import oolong.client.media.ImageCacheUtil
-import oolong.client.ui.videoview.VideoCache
+import oolong.client.media.VideoCache
 import java.io.File
 
 /**

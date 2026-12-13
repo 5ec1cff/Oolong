@@ -58,10 +58,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import oolong.client.R
-import oolong.client.data.emoticon.EmoticonManager
 import oolong.client.data.emoticon.EmoticonUtil
 import oolong.client.data.emoticon.EmoticonUtil.emoticonString
-import oolong.client.data.emoticon.calcLineHeightPx
 import oolong.client.ui.components.PbContentText
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
@@ -182,7 +180,7 @@ fun EmoticonText(
         inlineContent
     } else {
         val emoticonInlineContent = remember(emoticonIds, sizePx, emoticonSize, density) {
-            EmoticonManager.getEmoticonInlineContent(emoticonIds, sizePx * emoticonSize, density)
+            getEmoticonInlineContent(emoticonIds, sizePx * emoticonSize, density)
         }
         if (inlineContent.isEmpty()) {
             emoticonInlineContent

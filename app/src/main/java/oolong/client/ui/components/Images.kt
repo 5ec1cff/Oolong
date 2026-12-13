@@ -59,6 +59,7 @@ import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.Settings
 import oolong.client.media.ImageUtil
 import oolong.client.media.image.loadBitmap
+import oolong.client.media.pictureName
 import oolong.client.media.startPictureDrag
 import oolong.client.model.PhotoViewData
 import oolong.client.ui.designsystem.LocalContextMenus
@@ -99,22 +100,6 @@ fun rememberImagePlaceholder(): Painter {
     )
     return remember(color) { ColorPainter(color) }
 }
-
-/**
- * The name every size of a Tieba picture shares: the 40 hex digits of its file name, as in
- * `…/sign=…/24c3da19…e512.jpg?tbpicau=…`. Null for addresses not named that way.
- */
-internal fun pictureName(url: String): String? = PictureName.find(url)?.groupValues?.get(1)
-
-/**
- * The name every copy of an avatar shares: its portrait, as in `…/portrait/item/tb.1.xxx?t=…` or
- * `…/portraith/item/tb.1.xxx`. Null for addresses not named that way.
- */
-internal fun avatarName(url: String): String? = AvatarName.find(url)?.groupValues?.get(1)?.let { "avatar:$it" }
-
-private val AvatarName = Regex("""/portraith?/item/([^/?#]+)""")
-
-private val PictureName = Regex("""/([0-9a-f]{40})\.(?:jpg|jpeg|png|gif|webp)(?:[?#]|$)""", RegexOption.IGNORE_CASE)
 
 /**
  * Where the last picture drawn under each name sits in the memory cache. Lists, a thread's first

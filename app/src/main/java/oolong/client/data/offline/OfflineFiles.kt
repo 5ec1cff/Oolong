@@ -3,8 +3,8 @@ package oolong.client.data.offline
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import oolong.client.ui.components.avatarName
-import oolong.client.ui.components.pictureName
+import oolong.client.media.avatarName
+import oolong.client.media.pictureName
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap

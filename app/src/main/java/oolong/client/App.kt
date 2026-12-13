@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import oolong.client.arch.ApplicationScope
 import oolong.client.data.emoticon.EmoticonManager
 import oolong.client.data.history.Incognito
 import oolong.client.data.identity.ClientUtils
@@ -37,14 +38,18 @@ import oolong.client.diagnostics.RequestRecorder
 import oolong.client.media.image.newAppImageLoader
 import oolong.client.ui.appwidget.WidgetPreviews
 import oolong.client.ui.appwidget.WidgetUpdates
-import oolong.client.ui.appwidget.widgetEntryPoint
 import oolong.client.ui.designsystem.VoicePlayback
 import oolong.client.ui.designsystem.theme.ThemeUtil
 import oolong.client.util.packageInfo
+import javax.inject.Inject
 import androidx.work.Configuration as WorkConfiguration
 
 @HiltAndroidApp
 class App : Application(), SingletonImageLoader.Factory, WorkConfiguration.Provider {
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
     override val workManagerConfiguration: WorkConfiguration
         get() = WorkConfiguration.Builder().build()
 
@@ -76,7 +81,6 @@ class App : Application(), SingletonImageLoader.Factory, WorkConfiguration.Provi
         Composer.setDiagnosticStackTraceMode(
             if (BuildConfig.DEBUG) ComposeStackTraceMode.SourceInformation else ComposeStackTraceMode.GroupKeys,
         )
-        val appScope = widgetEntryPoint.applicationScope()
         Incognito.follow(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             setWebViewPath()
