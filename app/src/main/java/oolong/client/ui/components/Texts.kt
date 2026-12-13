@@ -452,49 +452,53 @@ fun buildChipInlineContent(
     color: Color = ExtendedTheme.colors.onChip
 ): InlineTextContent {
     val textSize = rememberTextSize(text, textStyle)
+    val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    // All in the density the text is measured and drawn in, whose text scale is the app's own
-    val (heightSp, fontSize, widthSp) = with(LocalDensity.current) {
-        val textHeightPx = textStyle.fontSize.toPx() -
-            padding.calculateTopPadding().toPx() -
-            padding.calculateBottomPadding().toPx()
-        val widthPx = textSize.width +
-            padding.calculateStartPadding(layoutDirection).toPx() +
-            padding.calculateEndPadding(layoutDirection).toPx()
-        Triple(textSize.height.toSp(), textHeightPx.toSp(), widthPx.toSp())
-    }
-    return InlineTextContent(
-        placeholder = Placeholder(
-            width = widthSp,
-            height = heightSp,
-            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-        ),
-        children = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = it.takeIf { it.isNotBlank() && it != "\uFFFD" } ?: text,
-                    style = chipTextStyle.copy(
-                        fontSize = fontSize,
-                        lineHeight = fontSize,
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both
-                        )
-                    ),
-                    textAlign = TextAlign.Center,
-                    color = color,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(backgroundColor, Corners.full)
-                        .padding(padding)
-                )
-            }
+    return remember(text, textSize, padding, textStyle, chipTextStyle, backgroundColor, color, density, layoutDirection) {
+        // All in the density the text is measured and drawn in, whose text scale is the app's own
+        val (heightSp, fontSize, widthSp) = with(density) {
+            val textHeightPx = textStyle.fontSize.toPx() -
+                padding.calculateTopPadding().toPx() -
+                padding.calculateBottomPadding().toPx()
+            val widthPx = textSize.width +
+                padding.calculateStartPadding(layoutDirection).toPx() +
+                padding.calculateEndPadding(layoutDirection).toPx()
+            Triple(textSize.height.toSp(), textHeightPx.toSp(), widthPx.toSp())
         }
-    )
+        val resolvedStyle = chipTextStyle.copy(
+            fontSize = fontSize,
+            lineHeight = fontSize,
+            lineHeightStyle = LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both
+            )
+        )
+        InlineTextContent(
+            placeholder = Placeholder(
+                width = widthSp,
+                height = heightSp,
+                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+            ),
+            children = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = it.takeIf { it.isNotBlank() && it != "\uFFFD" } ?: text,
+                        style = resolvedStyle,
+                        textAlign = TextAlign.Center,
+                        color = color,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(backgroundColor, Corners.full)
+                            .padding(padding)
+                    )
+                }
+            }
+        )
+    }
 }
 
 @Composable

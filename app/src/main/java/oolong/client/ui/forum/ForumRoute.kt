@@ -6,6 +6,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,33 +53,36 @@ fun ForumRoute(
         Text(text = stringResource(id = R.string.title_dialog_unfollow_forum, state.forumName))
     }
 
-    val onEvent: (ForumEvent) -> Unit = { event ->
-        val forum = state.forum
-        when (event) {
-            ForumEvent.Back -> navigator.navigateUp()
-            ForumEvent.Search -> forum?.let { navigator.navigate(ForumSearchPostKey(it.name, it.id)) }
-            ForumEvent.OpenDetail -> forum?.let { navigator.navigate(ForumDetailKey(forumId = it.id, ruleTitle = it.ruleTitle)) }
-            ForumEvent.OpenRule -> forum?.let { navigator.navigate(ForumRuleDetailKey(it.id)) }
-            ForumEvent.Share -> shareForum(context, state.forumName)
-            ForumEvent.SendToDesktop -> forum?.let {
-                homeScreen.ensure { coroutineScope.launch { sendToDesktop(context, it) { message -> context.toastShort(message) } } }
+    val onEvent: (ForumEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, homeScreen, unfollowDialog) {
+        { event ->
+            val current = viewModel.state.value
+            val forum = current.forum
+            when (event) {
+                ForumEvent.Back -> navigator.navigateUp()
+                ForumEvent.Search -> forum?.let { navigator.navigate(ForumSearchPostKey(it.name, it.id)) }
+                ForumEvent.OpenDetail -> forum?.let { navigator.navigate(ForumDetailKey(forumId = it.id, ruleTitle = it.ruleTitle)) }
+                ForumEvent.OpenRule -> forum?.let { navigator.navigate(ForumRuleDetailKey(it.id)) }
+                ForumEvent.Share -> shareForum(context, current.forumName)
+                ForumEvent.SendToDesktop -> forum?.let {
+                    homeScreen.ensure { coroutineScope.launch { sendToDesktop(context, it) { message -> context.toastShort(message) } } }
+                }
+                ForumEvent.FollowOrSignIn -> viewModel.followOrSignIn()
+                ForumEvent.Unfollow -> unfollowDialog.show()
+                is ForumEvent.SelectTab -> viewModel.selectTab(event.tab)
+                is ForumEvent.SetSort -> viewModel.setSort(event.sortType)
+                is ForumEvent.SetGoodClass -> viewModel.setGoodClass(event.classId)
+                ForumEvent.Refresh -> viewModel.refresh()
+                ForumEvent.LoadMore -> viewModel.loadMore()
+                is ForumEvent.OpenThread -> navigator.navigateToThread(event.thread)
+                is ForumEvent.OpenReplies -> navigator.navigate(
+                    ThreadKey(event.thread.id, forumId = event.thread.forum.id, scrollToReply = true)
+                )
+                is ForumEvent.OpenOriginThread -> navigator.navigate(
+                    ThreadKey(threadId = event.origin.id, forumId = event.origin.forumId)
+                )
+                is ForumEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
+                is ForumEvent.Agree -> viewModel.agree(event.tab, event.threadId)
             }
-            ForumEvent.FollowOrSignIn -> viewModel.followOrSignIn()
-            ForumEvent.Unfollow -> unfollowDialog.show()
-            is ForumEvent.SelectTab -> viewModel.selectTab(event.tab)
-            is ForumEvent.SetSort -> viewModel.setSort(event.sortType)
-            is ForumEvent.SetGoodClass -> viewModel.setGoodClass(event.classId)
-            ForumEvent.Refresh -> viewModel.refresh()
-            ForumEvent.LoadMore -> viewModel.loadMore()
-            is ForumEvent.OpenThread -> navigator.navigateToThread(event.thread)
-            is ForumEvent.OpenReplies -> navigator.navigate(
-                ThreadKey(event.thread.id, forumId = event.thread.forum.id, scrollToReply = true)
-            )
-            is ForumEvent.OpenOriginThread -> navigator.navigate(
-                ThreadKey(threadId = event.origin.id, forumId = event.origin.forumId)
-            )
-            is ForumEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
-            is ForumEvent.Agree -> viewModel.agree(event.tab, event.threadId)
         }
     }
 

@@ -98,6 +98,18 @@ internal fun ForumThreadList(
     val foldable = tops.size >= 2
     val folded = foldable && topsFolded
     val peeker = rememberThreadPeeker()
+    val onOpenThread = remember(onEvent) { { thread: ThreadSummary -> onEvent(ForumEvent.OpenThread(thread)) } }
+    val onOpenReplies = remember(onEvent) { { thread: ThreadSummary -> onEvent(ForumEvent.OpenReplies(thread)) } }
+    val onAgree = remember(onEvent, tab) { { thread: ThreadSummary -> onEvent(ForumEvent.Agree(tab, thread.id)) } }
+    val onOpenOrigin = remember(onEvent) { { origin: oolong.client.model.SharedThread -> onEvent(ForumEvent.OpenOriginThread(origin)) } }
+    val onOpenUser = remember(onEvent) { { user: oolong.client.model.User -> onEvent(ForumEvent.OpenUser(user.id)) } }
+    val onLongPress = remember(peeker) {
+        peeker?.let {
+            { thread: ThreadSummary, from: androidx.compose.ui.geometry.Rect, at: androidx.compose.ui.geometry.Offset, origin: oolong.client.navigation.transition.PageOrigin ->
+                it.peek(thread, from, at, origin)
+            }
+        }
+    }
     // Threads ordered by their last reply tell when that was; any other list, when each was posted
     val showReplyTime = when (tab) {
         ForumTab.Latest -> sortType == ForumSort.REPLY_TIME
@@ -181,14 +193,14 @@ internal fun ForumThreadList(
                         }
                         FeedCard(
                             thread = thread,
-                            onClick = { onEvent(ForumEvent.OpenThread(it)) },
-                            onClickReply = { onEvent(ForumEvent.OpenReplies(it)) },
-                            onAgree = { onEvent(ForumEvent.Agree(tab, it.id)) },
-                            onClickShared = { onEvent(ForumEvent.OpenOriginThread(it)) },
-                            onClickUser = { onEvent(ForumEvent.OpenUser(it.id)) },
+                            onClick = onOpenThread,
+                            onClickReply = onOpenReplies,
+                            onAgree = onAgree,
+                            onClickShared = onOpenOrigin,
+                            onClickUser = onOpenUser,
                             showForum = false,
                             showReplyTime = showReplyTime,
-                            onLongPress = peeker?.let { { thread, from, at, origin -> it.peek(thread, from, at, origin) } },
+                            onLongPress = onLongPress,
                         )
                     }
                 }

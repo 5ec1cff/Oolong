@@ -221,7 +221,7 @@ class ThreadViewModel @AssistedInject constructor(
         blockRuleSource.rules,
         origin,
     ) { state, rules, origin ->
-        val items = blocked.map(rules to origin, state.items) { it.withBlocked(rules, origin) }.toImmutableList()
+        val items = blocked.map(rules to origin, state.items) { it.withBlocked(rules, origin) }
         PagerState(
             items = items,
             refresh = state.refresh,
@@ -239,19 +239,32 @@ class ThreadViewModel @AssistedInject constructor(
     /** Floors opened to more of their replies, as far as they go, by post id. */
     private val opened = MutableStateFlow<PersistentMap<Long, OpenedFloor>>(persistentMapOf())
     private val openingJobs = mutableMapOf<Long, Job>()
+    private val floorReplyMemos = mutableMapOf<Long, BlockMemo<SubPost, Pair<SubPost, BlockVerdict?>>>()
 
     private val floorReplies: Flow<ImmutableMap<Long, FloorReplies>> = combine(opened, blockRuleSource.rules, origin) { opened, rules, origin ->
-        opened.mapValues { (_, floor) ->
-            val subPosts = floor.subPosts().take(floor.shown)
+        if (opened.isEmpty()) {
+            floorReplyMemos.clear()
+            return@combine persistentMapOf()
+        }
+        floorReplyMemos.keys.retainAll(opened.keys)
+        val memoKey = rules to origin
+        opened.mapValues { (postId, floor) ->
+            val all = floor.subPosts()
+            val subPosts = all.take(floor.shown)
+            val memo = floorReplyMemos.getOrPut(postId) { BlockMemo() }
+            val checked = memo.map(memoKey, subPosts) { subPost ->
+                subPost to rules.checkIn(origin, subPost.author, subPost.content)
+            }
             FloorReplies(
                 subPosts = subPosts.toImmutableList(),
-                blocks = subPosts
-                    .mapNotNull { subPost -> rules.checkIn(origin, subPost.author, subPost.content)?.let { subPost.id to it } }
-                    .toMap()
-                    .toImmutableMap(),
+                blocks = buildMap {
+                    for ((subPost, verdict) in checked) {
+                        if (verdict != null) put(subPost.id, verdict)
+                    }
+                }.toImmutableMap(),
                 loading = floor.loading,
                 failed = floor.failed,
-                complete = floor.next == null && floor.shown >= floor.subPosts().size,
+                complete = floor.next == null && floor.shown >= all.size,
             )
         }.toImmutableMap()
     }
@@ -571,8 +584,12 @@ private data class OpenedFloor(
     val loading: Boolean = false,
     val failed: Boolean = false,
 ) {
+    private val merged: List<SubPost> by lazy(LazyThreadSafetyMode.NONE) {
+        (preview + fetched).distinctBy { it.id }
+    }
+
     /** The pages of the replies start with those the preview has. */
-    fun subPosts(): List<SubPost> = (preview + fetched).distinctBy { it.id }
+    fun subPosts(): List<SubPost> = merged
 }
 
 /** Where a thread's posts were written: its forum, by name, and who started it. */

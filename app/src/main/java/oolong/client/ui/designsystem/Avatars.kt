@@ -39,6 +39,7 @@ import coil3.SingletonImageLoader
 import coil3.asImage
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import oolong.client.R
 import oolong.client.data.history.Incognito
@@ -156,7 +157,9 @@ fun Avatar(
     val context = LocalContext.current
     val density = LocalDensity.current
     val name = remember(data) { data?.let { avatarName(it) ?: pictureName(it) } }
-    val model = remember(data, decodedAt, density, placeholderColor) {
+    // A smooth shape takes the picture as a paint, as ContentImage does; a circle stays a clip
+    val shaped = shape is SmoothCornerShape
+    val model = remember(data, decodedAt, density, placeholderColor, shaped) {
         ImageRequest.Builder(context)
             .data(data)
             // The same avatar, a user's or a forum's, drawn before at another size or address, shows until
@@ -164,6 +167,8 @@ fun Avatar(
             .placeholderMemoryCacheKey(name?.let { ShownPictures[it] })
             .placeholder(ColorDrawable(placeholderColor.toArgb()).asImage())
             .apply {
+                // Shaped avatars paint directly via PictureBrush, so skip Coil's redundant crossfade tick
+                if (shaped) crossfade(false)
                 if (decodedAt != null) {
                     val px = with(density) { decodedAt.roundToPx() }
                     size(px, px)
@@ -171,8 +176,6 @@ fun Avatar(
             }
             .build()
     }
-    // A smooth shape takes the picture as a paint, as ContentImage does; a circle stays a clip
-    val shaped = shape is SmoothCornerShape
     val shownState = if (shaped) {
         remember(data) {
             mutableStateOf(

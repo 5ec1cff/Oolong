@@ -146,112 +146,120 @@ fun ThreadRoute(
         Text(text = stringResource(R.string.message_update_collect_mark, storeMarkUpdate?.floor ?: 0))
     }
 
-    val onEvent: (ThreadEvent) -> Unit = { event ->
-        val thread = state.thread
-        // A saved copy is only read: what would change something on the server waits for the thread online
-        if (state.query.offline && event.needsServer) {
-            context.toastShort(R.string.offline_unavailable)
-        } else when (event) {
-            ThreadEvent.Back -> navigator.navigateUp()
-            ThreadEvent.Refresh -> viewModel.refresh()
-            ThreadEvent.Retry -> viewModel.retry()
-            ThreadEvent.LoadMore -> viewModel.loadMore()
-            ThreadEvent.LoadLatest -> viewModel.loadLatest()
-            ThreadEvent.LoadPrevious -> viewModel.loadPrevious()
-            is ThreadEvent.SetSeeLz -> {
-                if (event.seeLz != state.query.seeLz) listState.keepRepliesStart()
-                viewModel.setSeeLz(event.seeLz)
-            }
+    val onEvent: (ThreadEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, listState, reply, copySheets) {
+        { event ->
+            val current = viewModel.state.value
+            val thread = current.thread
+            // A saved copy is only read: what would change something on the server waits for the thread online
+            if (current.query.offline && event.needsServer) {
+                context.toastShort(R.string.offline_unavailable)
+            } else when (event) {
+                ThreadEvent.Back -> navigator.navigateUp()
+                ThreadEvent.Refresh -> viewModel.refresh()
+                ThreadEvent.Retry -> viewModel.retry()
+                ThreadEvent.LoadMore -> viewModel.loadMore()
+                ThreadEvent.LoadLatest -> viewModel.loadLatest()
+                ThreadEvent.LoadPrevious -> viewModel.loadPrevious()
+                is ThreadEvent.SetSeeLz -> {
+                    if (event.seeLz != current.query.seeLz) listState.keepRepliesStart()
+                    viewModel.setSeeLz(event.seeLz)
+                }
 
-            ThreadEvent.ToggleSort -> {
-                listState.keepRepliesStart()
-                viewModel.setSort(
-                    if (state.query.sort == ThreadSort.NewestFirst) ThreadSort.OldestFirst else ThreadSort.NewestFirst
-                )
-            }
-
-            ThreadEvent.OpenReader -> navigator.navigate(
-                ReaderKey(state.query.threadId, thread?.forum?.id ?: state.query.forumId, floor = viewModel.readingFloor(), offline = state.query.offline)
-            )
-            is ThreadEvent.JumpToPage -> viewModel.jumpToPage(event.page)
-            ThreadEvent.OpenMenu -> Unit
-            ThreadEvent.AgreeThread -> viewModel.agreeThread()
-            is ThreadEvent.AgreePost -> viewModel.agreePost(event.postId)
-            is ThreadEvent.ShowMoreSubPosts -> viewModel.openSubPosts(event.post)
-            is ThreadEvent.ShowFewerSubPosts -> viewModel.closeSubPosts(event.postId)
-            is ThreadEvent.Vote -> viewModel.vote(event.optionIds)
-            ThreadEvent.OpenForum -> thread?.let { navigator.navigate(ForumKey(it.forum.name)) }
-            is ThreadEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
-            is ThreadEvent.Reply -> if (thread != null) {
-                val post = event.post
-                val subPost = event.subPost
-                val replyTo = subPost?.author ?: post?.author
-                coroutineScope.launch {
-                    reply.open(
-                        target = ReplyTarget(
-                            forumId = thread.forum.id,
-                            forumName = thread.forum.name,
-                            threadId = thread.id,
-                            postId = post?.id,
-                            subPostId = subPost?.id,
-                            replyUserId = replyTo?.id,
-                        ),
-                        replyTo = if (post != null && replyTo != null) {
-                            ReplyTo(
-                                name = replyTo.displayName,
-                                portrait = replyTo.portrait,
-                                floor = post.floor,
-                                quote = (subPost?.content ?: post.content).plainText(),
-                            )
-                        } else null,
-                        subPostAuthor = subPost?.author?.let { it.portrait to it.displayName },
+                ThreadEvent.ToggleSort -> {
+                    listState.keepRepliesStart()
+                    viewModel.setSort(
+                        if (current.query.sort == ThreadSort.NewestFirst) ThreadSort.OldestFirst else ThreadSort.NewestFirst
                     )
                 }
-            }
 
-            is ThreadEvent.OpenSubPosts -> if (thread != null) {
-                navigator.navigate(
-                    SubPostsSheetKey(
-                        forumId = thread.forum.id,
-                        threadId = thread.id,
-                        postId = event.post.id,
-                        subPostId = event.subPostId,
-                        loadFromSubPost = false,
-                        previewIds = event.post.subPosts.map { it.id },
+                ThreadEvent.OpenReader -> navigator.navigate(
+                    ReaderKey(
+                        current.query.threadId,
+                        thread?.forum?.id ?: current.query.forumId,
+                        floor = viewModel.readingFloor(),
+                        offline = current.query.offline,
                     )
                 )
+                is ThreadEvent.JumpToPage -> viewModel.jumpToPage(event.page)
+                ThreadEvent.OpenMenu -> Unit
+                ThreadEvent.AgreeThread -> viewModel.agreeThread()
+                is ThreadEvent.AgreePost -> viewModel.agreePost(event.postId)
+                is ThreadEvent.ShowMoreSubPosts -> viewModel.openSubPosts(event.post)
+                is ThreadEvent.ShowFewerSubPosts -> viewModel.closeSubPosts(event.postId)
+                is ThreadEvent.Vote -> viewModel.vote(event.optionIds)
+                ThreadEvent.OpenForum -> thread?.let { navigator.navigate(ForumKey(it.forum.name)) }
+                is ThreadEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
+                is ThreadEvent.Reply -> if (thread != null) {
+                    val post = event.post
+                    val subPost = event.subPost
+                    val replyTo = subPost?.author ?: post?.author
+                    coroutineScope.launch {
+                        reply.open(
+                            target = ReplyTarget(
+                                forumId = thread.forum.id,
+                                forumName = thread.forum.name,
+                                threadId = thread.id,
+                                postId = post?.id,
+                                subPostId = subPost?.id,
+                                replyUserId = replyTo?.id,
+                            ),
+                            replyTo = if (post != null && replyTo != null) {
+                                ReplyTo(
+                                    name = replyTo.displayName,
+                                    portrait = replyTo.portrait,
+                                    floor = post.floor,
+                                    quote = (subPost?.content ?: post.content).plainText(),
+                                )
+                            } else null,
+                            subPostAuthor = subPost?.author?.let { it.portrait to it.displayName },
+                        )
+                    }
+                }
+
+                is ThreadEvent.OpenSubPosts -> if (thread != null) {
+                    navigator.navigate(
+                        SubPostsSheetKey(
+                            forumId = thread.forum.id,
+                            threadId = thread.id,
+                            postId = event.post.id,
+                            subPostId = event.subPostId,
+                            loadFromSubPost = false,
+                            previewIds = event.post.subPosts.map { it.id },
+                        )
+                    )
+                }
+
+                is ThreadEvent.OpenOriginThread ->
+                    navigator.navigate(ThreadKey(threadId = event.threadId, forumId = event.forumId))
+
+                is ThreadEvent.Copy -> copySheets?.show(event.content)
+                is ThreadEvent.Report -> coroutineScope.launch {
+                    TiebaUtil.reportPost(context, navigator, event.postId.toString())
+                }
+
+                ThreadEvent.ReportThread -> thread?.let {
+                    coroutineScope.launch { TiebaUtil.reportPost(context, navigator, it.firstPostId.toString()) }
+                }
+
+                ThreadEvent.Share -> TiebaUtil.shareText(
+                    context,
+                    "https://tieba.baidu.com/p/${current.query.threadId}",
+                    thread?.title ?: current.preview?.title,
+                )
+
+                ThreadEvent.OpenInOfficialClient -> openInOfficialClient(context, current.query.threadId, postId = null)
+                ThreadEvent.CopyLink -> TiebaUtil.copyText(
+                    context,
+                    "https://tieba.baidu.com/p/${current.query.threadId}?see_lz=${if (current.query.seeLz) 1 else 0}"
+                )
+
+                is ThreadEvent.StoreAt -> viewModel.addStore(event.post)
+                ThreadEvent.StoreAtLastRead -> viewModel.addStore()
+                ThreadEvent.RemoveStore -> viewModel.removeStore()
+                is ThreadEvent.DeletePost -> viewModel.deletePost(event.post)
+                ThreadEvent.DeleteThread -> viewModel.deleteThread()
+                is ThreadEvent.ReadUpTo -> viewModel.onReadUpTo(event.postId)
             }
-
-            is ThreadEvent.OpenOriginThread ->
-                navigator.navigate(ThreadKey(threadId = event.threadId, forumId = event.forumId))
-
-            is ThreadEvent.Copy -> copySheets?.show(event.content)
-            is ThreadEvent.Report -> coroutineScope.launch {
-                TiebaUtil.reportPost(context, navigator, event.postId.toString())
-            }
-
-            ThreadEvent.ReportThread -> thread?.let {
-                coroutineScope.launch { TiebaUtil.reportPost(context, navigator, it.firstPostId.toString()) }
-            }
-
-            ThreadEvent.Share -> TiebaUtil.shareText(
-                context,
-                "https://tieba.baidu.com/p/${state.query.threadId}",
-                thread?.title ?: state.preview?.title,
-            )
-
-            ThreadEvent.OpenInOfficialClient -> openInOfficialClient(context, state.query.threadId, postId = null)
-            ThreadEvent.CopyLink -> TiebaUtil.copyText(
-                context,
-                "https://tieba.baidu.com/p/${state.query.threadId}?see_lz=${if (state.query.seeLz) 1 else 0}"
-            )
-
-            is ThreadEvent.StoreAt -> viewModel.addStore(event.post)
-            ThreadEvent.StoreAtLastRead -> viewModel.addStore()
-            ThreadEvent.RemoveStore -> viewModel.removeStore()
-            is ThreadEvent.DeletePost -> viewModel.deletePost(event.post)
-            ThreadEvent.DeleteThread -> viewModel.deleteThread()
-            is ThreadEvent.ReadUpTo -> viewModel.onReadUpTo(event.postId)
         }
     }
 

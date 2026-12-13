@@ -65,8 +65,10 @@ import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.main.OnTabReselected
 import oolong.client.ui.main.explore.FeedThreadEvents
+import oolong.client.ui.main.explore.ThreadMenu
 import oolong.client.ui.main.explore.ThreadPeeker
 import oolong.client.ui.main.explore.rememberFeedThreadEvents
+import oolong.client.ui.main.explore.rememberThreadMenu
 import oolong.client.ui.main.explore.rememberThreadPeeker
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.Motion
@@ -189,6 +191,7 @@ private fun FeedList(
     footer: LazyListScope.() -> Unit,
 ) {
     val peeker = rememberThreadPeeker()
+    val threadMenu = rememberThreadMenu()
     // Where the threads already seen begin; nothing above the first means nothing new
     val seenIndex = remember(items, seenFrom) {
         if (seenFrom == null) -1 else items.indexOfFirst { it.feed.thread.id == seenFrom }
@@ -200,11 +203,11 @@ private fun FeedList(
         modifier = Modifier.fillMaxWidth().listInLayout(inLayout),
     ) {
         if (seenIndex > 0) {
-            feedItems(items.subList(0, seenIndex), disliked, undoable, events, peeker, onDislike, onUndoDislike)
+            feedItems(items.subList(0, seenIndex), disliked, undoable, events, peeker, threadMenu, onDislike, onUndoDislike)
             item(key = "seen", contentType = "seen") { SeenMark(onRefresh) }
-            feedItems(items.subList(seenIndex, items.size), disliked, undoable, events, peeker, onDislike, onUndoDislike)
+            feedItems(items.subList(seenIndex, items.size), disliked, undoable, events, peeker, threadMenu, onDislike, onUndoDislike)
         } else {
-            feedItems(items, disliked, undoable, events, peeker, onDislike, onUndoDislike)
+            feedItems(items, disliked, undoable, events, peeker, threadMenu, onDislike, onUndoDislike)
         }
         footer()
     }
@@ -217,6 +220,7 @@ private fun LazyListScope.feedItems(
     undoable: ImmutableMap<Long, String?>,
     events: FeedThreadEvents,
     peeker: ThreadPeeker?,
+    threadMenu: ThreadMenu?,
     onDislike: (ThreadSummary, reasons: List<DislikeOption>, clickTime: Long) -> Unit,
     onUndoDislike: (threadId: Long) -> Unit,
 ) {
@@ -277,6 +281,7 @@ private fun LazyListScope.feedItems(
                             thread = item,
                             options = dislikeOptions,
                             onDislike = { clickTime, reasons -> onDislike(item, reasons, clickTime) },
+                            threadMenu = threadMenu,
                         )
                     }
                     if (showDivider) {

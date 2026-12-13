@@ -54,10 +54,13 @@ fun newAppImageLoader(context: Context): ImageLoader {
             add(
                 Interceptor { chain ->
                     val key = (chain.request.data as? String)?.let(::diskCacheKey)
-                    if (key == null || chain.request.diskCacheKey != null) {
+                    if (key == null || (chain.request.diskCacheKey != null && chain.request.memoryCacheKey != null)) {
                         chain.proceed()
                     } else {
-                        chain.withRequest(chain.request.newBuilder().diskCacheKey(key).build()).proceed()
+                        val builder = chain.request.newBuilder()
+                        if (chain.request.diskCacheKey == null) builder.diskCacheKey(key)
+                        if (chain.request.memoryCacheKey == null) builder.memoryCacheKey(key)
+                        chain.withRequest(builder.build()).proceed()
                     }
                 },
             )

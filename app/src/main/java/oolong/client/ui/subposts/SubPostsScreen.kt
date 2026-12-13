@@ -107,12 +107,14 @@ fun SubPostsScreen(
     val coroutineScope = rememberCoroutineScope()
     val deleteDialog = rememberDialogState()
     var deleting by remember { mutableStateOf<SubPost?>(null) }
-    val handleEvent: (SubPostsEvent) -> Unit = { event ->
-        if (event is SubPostsEvent.Delete) {
-            deleting = event.subPost
-            deleteDialog.show()
-        } else {
-            onEvent(event)
+    val handleEvent: (SubPostsEvent) -> Unit = remember(onEvent, deleteDialog) {
+        { event ->
+            if (event is SubPostsEvent.Delete) {
+                deleting = event.subPost
+                deleteDialog.show()
+            } else {
+                onEvent(event)
+            }
         }
     }
     val title = state.post?.let { stringResource(id = R.string.title_sub_posts, it.floor) }
@@ -244,16 +246,21 @@ private fun SubPostsContent(
         return
     }
 
-    val postEvents: (ThreadEvent) -> Unit = { event ->
-        when (event) {
-            is ThreadEvent.Reply -> onEvent(SubPostsEvent.Reply(post))
-            is ThreadEvent.AgreePost -> onEvent(SubPostsEvent.AgreePost)
-            is ThreadEvent.OpenUser -> onEvent(SubPostsEvent.OpenUser(event.userId))
-            is ThreadEvent.Copy -> onEvent(SubPostsEvent.Copy(event.content))
-            is ThreadEvent.Report -> onEvent(SubPostsEvent.Report(event.postId))
-            is ThreadEvent.DeletePost -> onEvent(SubPostsEvent.Delete(null))
-            else -> Unit
+    val postEvents: (ThreadEvent) -> Unit = remember(post, onEvent) {
+        { event ->
+            when (event) {
+                is ThreadEvent.Reply -> onEvent(SubPostsEvent.Reply(post))
+                is ThreadEvent.AgreePost -> onEvent(SubPostsEvent.AgreePost)
+                is ThreadEvent.OpenUser -> onEvent(SubPostsEvent.OpenUser(event.userId))
+                is ThreadEvent.Copy -> onEvent(SubPostsEvent.Copy(event.content))
+                is ThreadEvent.Report -> onEvent(SubPostsEvent.Report(event.postId))
+                is ThreadEvent.DeletePost -> onEvent(SubPostsEvent.Delete(null))
+                else -> Unit
+            }
         }
+    }
+    val postItem = remember(post, state.postBlock) {
+        PostItem(post.copy(subPosts = persistentListOf()), block = state.postBlock)
     }
     LoadMoreEffect(listState, enabled = subPosts.hasMore && subPosts.append == LoadStatus.Idle, onLoadMore = { onEvent(SubPostsEvent.LoadMore) })
     PullRefresh(refreshing = false, onRefresh = {}, enabled = false, endPull = if (subPosts.hasMore) EndPull.None else EndPull.Tease) {
@@ -265,7 +272,7 @@ private fun SubPostsContent(
             item(key = "Post") {
                 // The floor as the thread shows it, its replies listed below instead of inside it
                 ThreadFloor(
-                    item = PostItem(post.copy(subPosts = persistentListOf()), block = state.postBlock),
+                    item = postItem,
                     options = PostCardOptions(threadAuthorId = state.threadAuthorId, hideBlocked = preferences.hideBlocked, hideReply = preferences.hideReply),
                     onEvent = postEvents,
                     listState = listState,

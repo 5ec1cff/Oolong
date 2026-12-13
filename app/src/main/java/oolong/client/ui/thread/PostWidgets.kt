@@ -2,16 +2,21 @@ package oolong.client.ui.thread
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material.ButtonDefaults
+import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,7 +30,6 @@ import oolong.client.model.BawuType
 import oolong.client.model.User
 import oolong.client.ui.components.buildChipInlineContent
 import oolong.client.ui.components.inlineContentSafe
-import oolong.client.ui.designsystem.Button
 import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.theme.ExtendedTheme
@@ -34,6 +38,8 @@ import oolong.client.util.StringUtil.getShortNumString
 import oolong.client.util.Util.getIconColorByLevel
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.Motion
+import oolong.core.designsystem.theme.PressFeedback
+import oolong.core.designsystem.theme.pressScale
 
 @Composable
 fun PostAgreeBtn(
@@ -42,38 +48,42 @@ fun PostAgreeBtn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val animatedColor by animateColorAsState(
-        targetValue = if (hasAgreed) ExtendedTheme.colors.accent else ExtendedTheme.colors.textSecondary,
-        animationSpec = Motion.snap(),
-        label = "postAgreeBtnColor"
-    )
-    Button(
-        onClick = onClick,
-        shape = Corners.xs,
-        minHeight = 0.dp,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        colors = ButtonDefaults.buttonColors(
-            backgroundColor = ExtendedTheme.colors.background,
-            contentColor = animatedColor
-        ),
-        modifier = modifier
-    ) {
+    val targetColor = if (hasAgreed) ExtendedTheme.colors.accent else ExtendedTheme.colors.textSecondary
+    val initialAgreed = remember { hasAgreed }
+    var animateColor by remember { mutableStateOf(false) }
+    if (hasAgreed != initialAgreed) animateColor = true
+    val color = if (animateColor) {
+        animateColorAsState(targetValue = targetColor, animationSpec = Motion.snap(), label = "postAgreeBtnColor").value
+    } else {
+        targetColor
+    }
+    val interaction = remember { MutableInteractionSource() }
+    CompositionLocalProvider(LocalContentColor provides color) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier
+                .pressScale(interaction)
+                .background(ExtendedTheme.colors.background, Corners.xs)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = PressFeedback.overlay(Corners.xs),
+                    onClick = onClick,
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             ToggleIcon(
                 checked = hasAgreed,
                 on = Symbols.FavoriteFill,
                 off = Symbols.Favorite,
                 contentDescription = stringResource(id = R.string.title_agree),
-                tint = animatedColor,
+                tint = color,
                 modifier = Modifier.size(16.dp)
             )
             Refocus(targetState = agreeNum) { num ->
                 if (num > 0) {
                     Text(
                         text = num.getShortNumString(),
-                        color = animatedColor,
+                        color = color,
                         style = MaterialTheme.typography.caption,
                         textAlign = TextAlign.Center,
                         // The gap comes and goes with the count

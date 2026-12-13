@@ -1,5 +1,7 @@
 package oolong.client.data.block
 
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -141,14 +143,20 @@ fun BlockRules.check(thread: ThreadSummary, place: BlockPlace): BlockVerdict? {
  */
 class BlockMemo<T : Any, R : Any> {
     private var key: Any? = null
+    private var lastItems: List<T>? = null
+    private var lastResult: ImmutableList<R>? = null
     private var done = IdentityHashMap<T, R>()
 
     @Synchronized
-    fun map(key: Any, items: List<T>, transform: (T) -> R): List<R> {
+    fun map(key: Any, items: List<T>, transform: (T) -> R): ImmutableList<R> {
+        val prev = lastResult
+        if (key == this.key && items === lastItems && prev != null) return prev
         val before = if (key == this.key) done else IdentityHashMap()
         val now = IdentityHashMap<T, R>(items.size)
-        val result = items.map { item -> now.getOrPut(item) { before[item] ?: transform(item) } }
+        val result = items.map { item -> now.getOrPut(item) { before[item] ?: transform(item) } }.toImmutableList()
         this.key = key
+        this.lastItems = items
+        this.lastResult = result
         done = now
         return result
     }
