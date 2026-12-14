@@ -217,7 +217,7 @@ fun MainPage(
                 CompositionLocalProvider(LocalSuppressSharedHaze provides searchCoversTabs) {
                     LazyLoadHorizontalPager(
                         state = pagerState,
-                        key = { navigationItems[it].id },
+                        key = { navigationItems.getOrNull(it)?.id ?: it },
                         // Gives way to search, which on the translucent theme has no ground of its own
                         modifier = Modifier
                             .fillMaxSize()
@@ -225,15 +225,16 @@ fun MainPage(
                         verticalAlignment = Alignment.Top,
                         userScrollEnabled = swipeTabs && showBottomNavigation && !search.open,
                     ) { page ->
+                        val item = navigationItems.getOrNull(page) ?: return@LazyLoadHorizontalPager
                         // Only the tab in view, so the field search opens from is the one that shows
                         CompositionLocalProvider(
                             LocalTopBarEnd provides barSearch.takeIf {
                                 page == pagerState.currentPage &&
-                                    (!showBottomNavigation || navigationItems[page].id in TopSearchButtonTabs)
+                                    (!showBottomNavigation || item.id in TopSearchButtonTabs)
                             },
                             LocalTopBarEndRoom provides barSearchRoom,
                         ) {
-                            when (navigationItems[page].id) {
+                            when (item.id) {
                                 MainTabs.HOME -> HomePage(
                                     canOpenExplore = navigationItems.any { item -> item.id == MainTabs.EXPLORE },
                                     showSearchBox = false,

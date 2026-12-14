@@ -201,7 +201,7 @@ private fun ForumContent(
                 state = header,
                 pagerState = pagerState,
                 contentPadding = contentPadding,
-                key = { tabs[it].toString() },
+                key = { tabs.getOrNull(it)?.toString() ?: it },
                 wash = pageWash(),
                 // The header and the lists follow a pull; the colour behind them stays
                 frame = { content ->
@@ -214,7 +214,7 @@ private fun ForumContent(
                 },
                 header = { ForumHeader(forum = forum, loggedIn = state.loggedIn, joining = state.joining, onEvent = onEvent, modifier = Modifier.fillMaxWidth()) },
             ) { page ->
-                val tab = tabs[page]
+                val tab = tabs.getOrNull(page) ?: return@SharedHeaderPager
                 val list = state.list(tab)
                 val listPadding = LocalChromePadding.current
                 StateScreen(
