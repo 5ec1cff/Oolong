@@ -161,6 +161,30 @@ class SearchPageTest {
     }
 
     @Test
+    fun `typed text in forum search exits before the keyboard takes back`() {
+        composeRule.setContent {
+            view = LocalView.current
+            ScreenshotFrame {
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                    ForumSearchPostScreen(
+                        state = ForumSearchPostState("测试"),
+                        onBack = { exits++ }, onSearch = {}, onRefresh = {}, onLoadMore = {},
+                        onSetOrder = {}, onSetOnlyThreads = {}, onForget = {}, onClearHistory = {},
+                        onOpen = {}, onOpenUser = {}, onOpenQuoted = {}, onOpenThread = {},
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { input().append("test") }
+        composeRule.runOnIdle {
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+        assertEquals(1, exits)
+        assertEquals(1, hidden)
+    }
+
+    @Test
     fun `returning from results focuses the field and shows the keyboard again`() {
         open()
         composeRule.waitForIdle()
@@ -196,7 +220,8 @@ class SearchPageTest {
     }
 
     @Test
-    fun `typed text leaves the first keyboard back alone`() {
+    @Config(sdk = [28, 35])
+    fun `typed text exits on the first keyboard back`() {
         open()
         composeRule.runOnIdle { input().append("test") }
 
@@ -205,13 +230,13 @@ class SearchPageTest {
             view.dispatchKeyEventPreIme(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
         }
 
-        assertEquals(0, exits)
-        assertEquals(0, hidden)
+        assertEquals(1, exits)
+        assertEquals(1, hidden)
     }
 
     @Test
     @Config(sdk = [33, 35])
-    fun `an empty search receives gesture back ahead of the IME and releases it after typing`() {
+    fun `search keeps gesture back ahead of the IME after typing and releases it when disabled`() {
         val callbacks = linkedMapOf<OnBackInvokedCallback, Int>()
         val ime = OnBackInvokedCallback { error("The IME must not take this back gesture") }
         callbacks[ime] = OnBackInvokedDispatcher.PRIORITY_DEFAULT
@@ -227,12 +252,13 @@ class SearchPageTest {
         val imeView = spyk(View(composeRule.activity))
         every { imeView.findOnBackInvokedDispatcher() } returns dispatcher
         var input by mutableStateOf("")
+        var intercept by mutableStateOf(true)
         composeRule.setContent {
             val realView = LocalView.current
             val focus = remember { NativeFocusRequester() }
             ScreenshotFrame {
                 CompositionLocalProvider(LocalView provides imeView, LocalSoftwareKeyboardController provides keyboard) {
-                    Box(modifier = Modifier.exitSearchOnImeBack(input.isEmpty()) { exits++ }) {
+                    Box(modifier = Modifier.exitSearchOnImeBack(intercept) { exits++ }) {
                         CompositionLocalProvider(LocalView provides realView) {
                             BaseTextField(value = input, onValueChange = { input = it }, focusRequester = focus)
                         }
@@ -258,6 +284,12 @@ class SearchPageTest {
         assertEquals(1, exits)
 
         composeRule.runOnIdle { input = "test" }
+        composeRule.waitForIdle()
+        assertSame(callback, callbacks.maxBy { it.value }.key)
+        composeRule.runOnIdle { callback.onBackInvoked() }
+        assertEquals(2, exits)
+
+        composeRule.runOnIdle { intercept = false }
         composeRule.waitForIdle()
         assertSame(ime, callbacks.keys.single())
     }

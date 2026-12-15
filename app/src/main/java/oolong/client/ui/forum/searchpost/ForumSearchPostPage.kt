@@ -173,7 +173,7 @@ fun ForumSearchPostScreen(
                     // At the top it is a back button, which goes back as the system's does
                     onClose = if (atTop && searching) backToHistory else onBack,
                     placeholder = stringResource(id = R.string.hint_search_in_ba, state.forumName),
-                    interceptImeBack = !searching && input.isEmpty(),
+                    interceptImeBack = !searching,
                 )
             },
         ) { paddingValues ->

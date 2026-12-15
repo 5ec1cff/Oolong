@@ -167,7 +167,7 @@ fun SearchPage(
             onOpenUser = { navigator.navigate(UserProfileKey(it)) },
             onOpenThread = { navigator.navigate(ThreadKey(threadId = it.threadId)) },
             focusInput = focusInput && state.keyword.isEmpty(),
-            modifier = Modifier.exitSearchOnImeBack(state.keyword.isEmpty() && input.isEmpty(), back),
+            modifier = Modifier.exitSearchOnImeBack(state.keyword.isEmpty(), back),
         )
     }
 }
