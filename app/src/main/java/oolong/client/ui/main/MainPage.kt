@@ -194,7 +194,7 @@ fun MainPage(
                     },
                     onOpen = openSearch,
                     onClose = if (searchAtTop) backFromSearch else closeSearch,
-                    interceptImeBack = searchKeyword.isEmpty() && searchInput.isEmpty(),
+                    interceptImeBack = searchKeyword.isEmpty(),
                 )
             },
             snackbarHost = { host ->

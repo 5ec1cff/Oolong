@@ -22,7 +22,7 @@ import oolong.client.navigation.LocalIsTopEntry
 import oolong.client.ui.designsystem.LocalContextMenus
 import oolong.client.ui.designsystem.NativeTextFieldPreIme
 
-/** Lets an empty search close before the IME takes back to hide itself. */
+/** Lets search handle back before the IME takes it to hide itself. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Modifier.exitSearchOnImeBack(enabled: Boolean, onBack: () -> Unit): Modifier {
