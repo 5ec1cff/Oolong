@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,6 +38,8 @@ import oolong.client.model.ForumIntro
 import oolong.client.model.ForumTeamGroup
 import oolong.client.model.ForumTeamMember
 import oolong.client.model.FriendForum
+import oolong.client.model.PhotoViewData
+import oolong.client.model.PicItem
 import oolong.client.navigation.ForumDetailKey
 import oolong.client.navigation.ForumKey
 import oolong.client.navigation.ForumRuleDetailKey
@@ -42,6 +47,7 @@ import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.UserProfileKey
 import oolong.client.ui.components.ErrorScreen
+import oolong.client.ui.components.NetworkImage
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.BackNavigationIcon
 import oolong.client.ui.designsystem.Chip
@@ -150,10 +156,20 @@ private fun ForumDetailContent(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Avatar(
-                data = forumInfo.avatar,
-                size = Sizes.Medium,
-                contentDescription = null,
+            NetworkImage(
+                imageUri = forumInfo.avatar,
+                contentDescription = stringResource(R.string.desc_user_avatar),
+                modifier = Modifier.size(Sizes.Medium),
+                contentScale = ContentScale.Crop,
+                shape = CircleShape,
+                skipNetworkCheck = true,
+                photoViewData = remember(forumInfo.avatar) {
+                    forumInfo.avatar.takeIf { it.isNotBlank() }?.let { avatar ->
+                        PhotoViewData(picItems = persistentListOf(
+                            PicItem(picId = "forum-avatar:$avatar", picIndex = 1, url = avatar, originUrl = avatar, showOriginBtn = false, originSize = 0),
+                        ))
+                    }
+                },
             )
             Text(
                 text = stringResource(id = R.string.title_forum, forumInfo.name),

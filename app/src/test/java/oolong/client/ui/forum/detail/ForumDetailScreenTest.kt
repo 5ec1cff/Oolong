@@ -1,17 +1,24 @@
 package oolong.client.ui.forum.detail
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import kotlinx.collections.immutable.persistentListOf
+import oolong.client.R
 import oolong.client.arch.LoadStatus
 import oolong.client.model.ForumTeamGroup
 import oolong.client.model.ForumTeamMember
 import oolong.client.testing.LegacyAppRule
 import oolong.client.testing.ScreenshotFrame
+import oolong.client.ui.photoview.LocalPhotoViewer
+import oolong.client.ui.photoview.PhotoViewer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -30,6 +38,44 @@ class ForumDetailScreenTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun `the forum avatar opens in the picture viewer with its image available to save`() {
+        val url = "https://example.com/forum-avatar.jpg"
+        val viewer = PhotoViewer()
+        composeRule.setContent {
+            ScreenshotFrame {
+                CompositionLocalProvider(LocalPhotoViewer provides viewer) {
+                    ForumDetailScreen(
+                        state = ForumDetailState(ForumDetailPreviewData.intro.copy(avatar = url), LoadStatus.Idle),
+                        onBack = {}, onReload = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.desc_user_avatar)).performClick()
+        val opening = assertNotNull(viewer.opening)
+        val image = opening.data.picItems.single()
+        assertEquals(0, opening.data.index)
+        assertEquals(url, image.url)
+        // The viewer's save action downloads originUrl.
+        assertEquals(url, image.originUrl)
+        assertTrue(assertNotNull(opening.from).width > 0f)
+        assertNotNull(viewer.thumbnail(image.picId))
+    }
+
+    @Test
+    fun `a missing forum avatar has no picture to open`() {
+        composeRule.setContent {
+            ScreenshotFrame {
+                ForumDetailScreen(
+                    state = ForumDetailState(ForumDetailPreviewData.intro, LoadStatus.Idle),
+                    onBack = {}, onReload = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.desc_user_avatar)).assert(!hasClickAction())
+    }
 
     @Test
     fun `team members have two columns and friend forums have one and both can be opened`() {
