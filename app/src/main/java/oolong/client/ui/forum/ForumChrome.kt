@@ -36,14 +36,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
@@ -54,6 +58,9 @@ import oolong.client.model.ForumDetail
 import oolong.client.model.ForumSort
 import oolong.client.model.ForumTab
 import oolong.client.model.GoodClass
+import oolong.client.model.PhotoViewData
+import oolong.client.model.PicItem
+import oolong.client.ui.components.NetworkImage
 import oolong.client.ui.designsystem.Avatar
 import oolong.client.ui.designsystem.AvatarPlaceholder
 import oolong.client.ui.designsystem.BackNavigationIcon
@@ -72,6 +79,7 @@ import oolong.client.ui.designsystem.matchedGeometry
 import oolong.client.ui.designsystem.matchedGeometryAnchor
 import oolong.client.ui.designsystem.onPageAccent
 import oolong.client.ui.designsystem.pageAccentOrPrimary
+import oolong.client.ui.designsystem.pageWash
 import oolong.client.ui.designsystem.placeholder.PlaceholderHighlight
 import oolong.client.ui.designsystem.placeholder.fade
 import oolong.client.ui.designsystem.placeholder.placeholder
@@ -105,42 +113,73 @@ internal fun ForumHeader(
     joining: Boolean,
     onEvent: (ForumEvent) -> Unit,
     modifier: Modifier = Modifier,
+    barPadding: Dp = 0.dp,
 ) {
     val nameDock = rememberScrollProgress(ForumNameAnchor)
-    Column(modifier = modifier.padding(HeaderPadding)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(ForumAvatarSize)
-                    .matchedGeometryAnchor(ForumAvatarAnchor)
+    Box(modifier = modifier) {
+        forum.headImage?.let { url ->
+            NetworkImage(
+                imageUri = url,
+                contentDescription = stringResource(R.string.desc_forum_head),
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.TopCenter,
+                fadeAtThumbnail = true,
+                photoViewData = remember(url) {
+                    PhotoViewData(picItems = persistentListOf(
+                        PicItem(picId = "forum-head:$url", picIndex = 1, url = url, originUrl = url, showOriginBtn = false, originSize = 0),
+                    ))
+                },
             )
-            Spacer(modifier = Modifier.width(NameGap))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(id = R.string.title_forum, forum.name),
-                    fontSize = NameFontSize,
-                    lineHeight = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .matchedGeometryAnchor(ForumNameAnchor)
-                        .graphicsLayer { alpha = 0f },
-                )
-                if (forum.slogan.isNotBlank()) {
-                    Text(
-                        text = forum.slogan,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = ExtendedTheme.colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = 1f - nameDock.fraction(0f..SloganFade) },
-                    )
-                }
+        }
+        val surface = ExtendedTheme.colors.background
+        if (forum.headImage != null) {
+            // One mask covers the status bar, toolbar and forum details.
+            Box(modifier = Modifier.matchParentSize().background(
+                Brush.verticalGradient(listOf(surface.copy(alpha = 0.78f), surface.copy(alpha = 0.98f))),
+            ))
+            val wash = pageWash()
+            if (wash.isSpecified) {
+                Box(modifier = Modifier.matchParentSize().background(Brush.verticalGradient(listOf(wash, Color.Transparent))))
             }
         }
-        Spacer(modifier = Modifier.height(DetailsGap))
-        ForumHeaderDetails(forum, loggedIn, joining, onEvent)
+        Column(modifier = Modifier
+            .padding(top = barPadding)
+            .padding(HeaderPadding)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(ForumAvatarSize)
+                        .matchedGeometryAnchor(ForumAvatarAnchor)
+                )
+                Spacer(modifier = Modifier.width(NameGap))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(id = R.string.title_forum, forum.name),
+                        fontSize = NameFontSize,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .matchedGeometryAnchor(ForumNameAnchor)
+                            .graphicsLayer { alpha = 0f },
+                    )
+                    if (forum.slogan.isNotBlank()) {
+                        Text(
+                            text = forum.slogan,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = ExtendedTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { alpha = 1f - nameDock.fraction(0f..SloganFade) },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(DetailsGap))
+            ForumHeaderDetails(forum, loggedIn, joining, onEvent)
+        }
     }
 }
 

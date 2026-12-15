@@ -50,9 +50,11 @@ import oolong.core.network.protos.feed.FrsTopThreadComponent
 import oolong.core.network.protos.feed.LayoutFactory
 import oolong.core.network.protos.feed.PageData
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailResponseData
+import oolong.core.network.protos.frsPage.ActivityHead
 import oolong.core.network.protos.frsPage.Classify
 import oolong.core.network.protos.frsPage.ForumInfo
 import oolong.core.network.protos.frsPage.FrsPageResponseData
+import oolong.core.network.protos.frsPage.HeadImgs
 import oolong.core.network.protos.frsPage.NavTabInfo
 import oolong.core.network.protos.frsPage.RankInfo
 import oolong.core.network.protos.frsPage.SignForum
@@ -207,6 +209,27 @@ class ForumRepositoryTest {
             page.forum,
         )
         assertEquals("page-tbs", page.tbs)
+    }
+
+    @Test
+    fun `only a non-ad type 1 still image is shown in the forum header`() = runTest {
+        val image = HeadImgs(type = 1, img_url = "https://example.com/head.jpg")
+        val cases = listOf(
+            null to null,
+            ActivityHead(head_imgs = listOf(image.copy(type = 2))) to null,
+            ActivityHead(is_ad = true, head_imgs = listOf(image)) to null,
+            ActivityHead(head_imgs = listOf(image.copy(play_url = "https://example.com/video.mp4"))) to null,
+            ActivityHead(head_imgs = listOf(image.copy(img_url = ""))) to null,
+            ActivityHead(head_imgs = listOf(image.copy(type = 0), image, image.copy(img_url = "https://example.com/second.jpg"))) to image.img_url,
+        )
+        for ((head, expected) in cases) {
+            coEvery { remote.page("吧名", 0, any(), 1, 1, 0, 0, any(), any(), any()) } returns
+                FrsPageResponseData.ADAPTER.decode(frsPage().copy(activity_head = head).encode())
+
+            val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1))
+
+            assertEquals(expected, page.forum?.headImage, "header: $head")
+        }
     }
 
     @Test

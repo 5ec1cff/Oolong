@@ -1,11 +1,21 @@
 package oolong.client.ui.forum
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.asImage
+import coil3.decode.DataSource
+import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
+import coil3.request.SuccessResult
 import com.github.takahirom.roborazzi.captureRoboImage
 import oolong.client.testing.LegacyAppRule
 import oolong.client.testing.ScreenshotFrame
@@ -15,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -31,6 +42,45 @@ class ForumScreenScreenshotTest {
     @Test
     fun loaded() {
         captureScreenshot { ForumScreen(state = ForumPreviewData.loaded, onEvent = {}) }
+    }
+
+    @Test
+    fun headImage() {
+        val state = headImageState(ForumPreviewData.loaded)
+        captureScreenshot { ForumScreen(state = state, onEvent = {}) }
+    }
+
+    @Test
+    fun headImageCollapsed() {
+        val state = headImageState(ForumPreviewData.long)
+        composeRule.setContent { ScreenshotFrame { ForumScreen(state = state, onEvent = {}) } }
+        composeRule.onRoot().performTouchInput { swipeUp(startY = centerY, endY = top + 1f, durationMillis = 1_000) }
+        composeRule.onRoot().captureRoboImage()
+    }
+
+    private fun headImageState(state: ForumState): ForumState {
+        val url = "https://example.com/forum-head.jpg"
+        val bitmap = Bitmap.createBitmap(960, 320, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3699CE.toInt()) }
+        Canvas(bitmap).apply {
+            drawRect(0f, 160f, 960f, 320f, Paint().apply { color = 0xFF3A6154.toInt() })
+            // Both sides must stay outside the centered crop.
+            val sides = Paint().apply { color = 0xFFD65050.toInt() }
+            drawRect(0f, 0f, 120f, 320f, sides)
+            drawRect(840f, 0f, 960f, 320f, sides)
+        }
+        SingletonImageLoader.setUnsafe(
+            ImageLoader.Builder(RuntimeEnvironment.getApplication())
+                .components {
+                    add(Interceptor { chain ->
+                        if (chain.request.data == url) {
+                            SuccessResult(bitmap.asImage(), chain.request, DataSource.MEMORY_CACHE)
+                        } else {
+                            ErrorResult(null, chain.request, IllegalArgumentException("No test picture"))
+                        }
+                    })
+                }.build(),
+        )
+        return state.copy(forum = state.forum!!.copy(headImage = url))
     }
 
     @Test

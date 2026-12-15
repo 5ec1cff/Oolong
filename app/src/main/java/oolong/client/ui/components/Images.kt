@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -140,6 +141,7 @@ fun ContentImage(
     contentScale: ContentScale = ContentScale.Fit,
     load: Boolean = true,
     shape: Shape? = null,
+    alignment: Alignment = Alignment.Center,
     onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -198,6 +200,7 @@ fun ContentImage(
         },
         colorFilter = if (darken) DarkenFilter else null,
         contentScale = contentScale,
+        alignment = alignment,
         modifier = if (shape == null || shownState == null || animatedState == null || appear == null) {
             modifier
         } else {
@@ -217,6 +220,8 @@ fun NetworkImage(
     contentScale: ContentScale = ContentScale.Fit,
     skipNetworkCheck: Boolean = false,
     shape: Shape? = null,
+    alignment: Alignment = Alignment.Center,
+    fadeAtThumbnail: Boolean = false,
 ) {
     val context = LocalContext.current
 
@@ -238,13 +243,14 @@ fun NetworkImage(
     val viewer = LocalPhotoViewer.current
     val picId = photoViewData?.picItems?.getOrNull(photoViewData.index)?.picId
     if (viewer != null && picId != null) {
-        DisposableEffect(viewer, picId) {
+        DisposableEffect(viewer, picId, fadeAtThumbnail) {
             viewer.place(picId) {
                 val rect = coords.windowRect() ?: return@place null
                 val shown = coords.boundsInWindow() ?: return@place null
                 PhotoThumbnail(
                     bounds = rect,
                     visible = shown.height >= rect.height / 2f && shown.width >= rect.width / 2f,
+                    fadeAtThumbnail = fadeAtThumbnail,
                 )
             }
             onDispose { viewer.place(picId, null) }
@@ -267,6 +273,7 @@ fun NetworkImage(
                 thumbnail = layoutHolder.memoryCacheKey,
                 aspect = layoutHolder.aspectRatio,
                 floors = floors,
+                fadeAtThumbnail = fadeAtThumbnail,
             )
         }
     }
@@ -372,6 +379,7 @@ fun NetworkImage(
                 .trackCoordinates(coords),
             contentDescription = contentDescription,
             contentScale = contentScale,
+            alignment = alignment,
         )
     }
 }
@@ -385,6 +393,8 @@ fun NetworkImage(
     contentScale: ContentScale = ContentScale.Fit,
     skipNetworkCheck: Boolean = false,
     shape: Shape? = null,
+    alignment: Alignment = Alignment.Center,
+    fadeAtThumbnail: Boolean = false,
 ) {
     val imageUri by rememberUpdatedState(newValue = imageUriProvider())
     val photoViewData by rememberUpdatedState(newValue = photoViewDataProvider?.invoke())
@@ -397,6 +407,8 @@ fun NetworkImage(
         contentScale = contentScale,
         skipNetworkCheck = skipNetworkCheck,
         shape = shape,
+        alignment = alignment,
+        fadeAtThumbnail = fadeAtThumbnail,
     )
 }
 

@@ -337,6 +337,8 @@ private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
         signedDays = signUser?.cont_sign_num ?: 0,
         todaySignCount = forum.sign_in_info?.forum_info?.current_rank_info?.sign_count ?: 0,
         hasHead = forum.has_frs_star == 1 || activity_head?.head_imgs?.isNotEmpty() == true,
+        headImage = activity_head?.takeUnless { it.is_ad }?.head_imgs
+            ?.firstOrNull { it.type == 1 && it.play_url.isBlank() && it.img_url.isNotBlank() }?.img_url,
         ruleTitle = forum_rule?.takeIf { it.has_forum_rule == 1 }?.title?.takeIf { it.isNotEmpty() },
         goodClasses = forum.good_classify.map { GoodClass(it.class_id, it.class_name) }.toImmutableList(),
         tabs = (ForumTab.Fixed + sections).toImmutableList(),

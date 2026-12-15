@@ -46,6 +46,8 @@ internal data class PhotoOpening(
     val id: Long,
     /** Where the pictures' floors are told and gone to ([LocalPhotoFloors]); null where they aren't. */
     val floors: PhotoFloors?,
+    /** Blends the flying picture into the page near its thumbnail. */
+    val fadeAtThumbnail: Boolean,
 )
 
 /** Tells the floor a picture's post is on and goes to it: in the thread under the viewer, or by opening the thread. */
@@ -76,7 +78,7 @@ val LocalPhotoFloors = staticCompositionLocalOf<PhotoFloors?> { null }
 
 /** Where a thumbnail is in the window, and whether enough of it shows to close back into. */
 @Immutable
-internal data class PhotoThumbnail(val bounds: Rect, val visible: Boolean)
+internal data class PhotoThumbnail(val bounds: Rect, val visible: Boolean, val fadeAtThumbnail: Boolean = false)
 
 /**
  * The picture viewer over the whole window. Pages open it from their thumbnails, which tell it
@@ -98,6 +100,7 @@ class PhotoViewer internal constructor() {
      * @param thumbnail what the thumbnail showed, kept on screen until the original arrives
      * @param aspect the picture's height over its width, or 0 when not known
      * @param floors where the pictures' floors are told and gone to ([LocalPhotoFloors])
+     * @param fadeAtThumbnail blends into a thumbnail that sits behind page content
      */
     fun open(
         data: PhotoViewData,
@@ -105,8 +108,9 @@ class PhotoViewer internal constructor() {
         thumbnail: MemoryCache.Key? = null,
         aspect: Float = 0f,
         floors: PhotoFloors? = null,
+        fadeAtThumbnail: Boolean = false,
     ) {
-        opening = PhotoOpening(data, from, thumbnail, aspect, ++opened, floors)
+        opening = PhotoOpening(data, from, thumbnail, aspect, ++opened, floors, fadeAtThumbnail)
     }
 
     /** Registers a lazy bounds [provider] for picture [picId]'s thumbnail; null removes it. */

@@ -121,8 +121,14 @@ class FullScreenBackTest {
                                         clicks++
                                     }
                                     when (page) {
-                                        "forum", "forum-other" -> ForumScreen(
-                                            ForumPreviewData.loaded.let { if (page == "forum-other") it.copy(selectedTab = ForumTab.Hot) else it },
+                                        "forum", "forum-other", "forum-head" -> ForumScreen(
+                                            ForumPreviewData.loaded.let {
+                                                when (page) {
+                                                    "forum-other" -> it.copy(selectedTab = ForumTab.Hot)
+                                                    "forum-head" -> it.copy(selectedTab = ForumTab.Hot, forum = it.forum!!.copy(headImage = "https://example.com/forum-head.jpg"))
+                                                    else -> it
+                                                }
+                                            },
                                             onEvent = { if (it == ForumEvent.Back) stack.removeAt(stack.lastIndex) },
                                         )
                                         "history" -> HistoryScreen(
@@ -349,6 +355,13 @@ class FullScreenBackTest {
     @Test
     fun `the forum banner returns even when another tab is selected`() {
         show(page = "forum-other")
+        drag(y = 400f)
+        composeRule.runOnIdle { assertEquals(1, stack.size) }
+    }
+
+    @Test
+    fun `the forum header image allows full screen back from another tab`() {
+        show(page = "forum-head")
         drag(y = 400f)
         composeRule.runOnIdle { assertEquals(1, stack.size) }
     }

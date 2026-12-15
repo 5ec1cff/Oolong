@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
  */
 @Stable
 class SharedHeaderState internal constructor(internal val page: PageScrollState) {
-    /** The header's height, and its pinned rows' with their margins, in pixels. */
+    /** The header's height below the bar, and its pinned rows' with their margins, in pixels. */
     internal var headerHeight by mutableIntStateOf(0)
     internal var pinnedHeight by mutableIntStateOf(0)
 
@@ -131,6 +131,7 @@ private val LocalSharedHeaderPage = staticCompositionLocalOf<SharedHeaderPage?> 
  * going up with it; it stays where it is while the page is pulled to refresh, if [content] is
  * wrapped in a pull
  * @param frame wraps the pages and the header, as in a pull to refresh
+ * @param headerUnderBar the header includes space for the bar, so its background can cover it
  */
 @Composable
 fun SharedHeaderPager(
@@ -143,6 +144,7 @@ fun SharedHeaderPager(
     key: ((index: Int) -> Any)? = null,
     frame: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
     userScrollEnabled: Boolean = true,
+    headerUnderBar: Boolean = false,
     pageContent: @Composable (page: Int) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -218,8 +220,14 @@ fun SharedHeaderPager(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .offset { IntOffset(0, contentPadding.calculateTopPadding().roundToPx() - state.moved) }
-                        .onSizeChanged { state.headerHeight = it.height }
+                        .offset {
+                            val top = if (headerUnderBar) 0 else contentPadding.calculateTopPadding().roundToPx()
+                            IntOffset(0, top - state.moved)
+                        }
+                        .onSizeChanged {
+                            val top = if (headerUnderBar) with(density) { contentPadding.calculateTopPadding().roundToPx() } else 0
+                            state.headerHeight = (it.height - top).coerceAtLeast(0)
+                        }
                         .scrollsPageContent(),
                 ) {
                     header()

@@ -205,7 +205,8 @@ private fun ForumContent(
                 pagerState = pagerState,
                 contentPadding = contentPadding,
                 key = { tabs.getOrNull(it)?.toString() ?: it },
-                wash = pageWash(),
+                wash = if (forum.headImage == null) pageWash() else Color.Unspecified,
+                headerUnderBar = forum.headImage != null,
                 // The header and the lists follow a pull; the colour behind them stays
                 frame = { content ->
                     PullRefresh(
@@ -215,7 +216,16 @@ private fun ForumContent(
                         endPull = if (currentList.hasMore) EndPull.None else EndPull.Tease,
                     ) { content() }
                 },
-                header = { ForumHeader(forum = forum, loggedIn = state.loggedIn, joining = state.joining, onEvent = onEvent, modifier = Modifier.fillMaxWidth()) },
+                header = {
+                    ForumHeader(
+                        forum = forum,
+                        loggedIn = state.loggedIn,
+                        joining = state.joining,
+                        onEvent = onEvent,
+                        modifier = Modifier.fillMaxWidth(),
+                        barPadding = if (forum.headImage != null) contentPadding.calculateTopPadding() else 0.dp,
+                    )
+                },
             ) { page ->
                 val tab = tabs.getOrNull(page) ?: return@SharedHeaderPager
                 val list = state.list(tab)
