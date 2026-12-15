@@ -71,6 +71,7 @@ import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.designsystem.toListStart
 import oolong.client.ui.designsystem.underSharedHeader
+import oolong.client.ui.photoview.LocalPhotoViewer
 import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.pressScale
@@ -138,6 +139,7 @@ private fun ForumContent(
     val refreshing = currentList.refresh == LoadStatus.Loading && currentList.items.isNotEmpty() && state.switching != state.selectedTab
 
     val picture = rememberForumPicture(forum.headImage)
+    val photoViewer = LocalPhotoViewer.current
     // White on the picture, until the bar's own glass has come in over it
     val switchPx = with(LocalDensity.current) { PictureChromeSwitch.toPx() }
     val onPicture by remember(picture, header, switchPx) { derivedStateOf { picture.shown && header.collapsed < switchPx } }
@@ -243,7 +245,17 @@ private fun ForumContent(
                         indicatorColor = if (picture.shown) Color.White else ExtendedTheme.colors.emphasis,
                     ) { content() }
                 },
-                header = { ForumHeader(forum = forum, underPicture = picture.expected, loggedIn = state.loggedIn, joining = state.joining, onEvent = onEvent, modifier = Modifier.fillMaxWidth()) },
+                header = {
+                    ForumHeader(
+                        forum = forum,
+                        underPicture = picture.expected,
+                        loggedIn = state.loggedIn,
+                        joining = state.joining,
+                        onEvent = onEvent,
+                        onOpenPicture = if (picture.shown && photoViewer != null) ({ picture.open(photoViewer) }) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
             ) { page ->
                 val tab = tabs.getOrNull(page) ?: return@SharedHeaderPager
                 val list = state.list(tab)

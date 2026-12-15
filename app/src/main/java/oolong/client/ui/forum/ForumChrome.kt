@@ -109,52 +109,64 @@ internal fun ForumHeader(
     onEvent: (ForumEvent) -> Unit,
     modifier: Modifier = Modifier,
     underPicture: Boolean = false,
+    onOpenPicture: (() -> Unit)? = null,
 ) {
     val avatarDock = rememberScrollProgress(ForumAvatarAnchor)
     val ring = ExtendedTheme.colors.background
     val nameDock = rememberScrollProgress(ForumNameAnchor)
-    Column(modifier = modifier.padding(HeaderPadding).padding(top = if (underPicture) PictureRoom else 0.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(modifier = modifier) {
+        if (underPicture) {
+            val description = stringResource(R.string.desc_forum_head)
+            // The list covers the background picture. This area takes its taps.
             Box(
-                modifier = Modifier
-                    .size(ForumAvatarSize)
-                    .matchedGeometryAnchor(ForumAvatarAnchor)
-                    .then(
-                        // Sets the avatar off from the picture, and goes as the avatar leaves for the bar
-                        if (underPicture) Modifier.drawBehind { drawCircle(ring, size.minDimension / 2 + AvatarRing.toPx(), alpha = 1f - avatarDock.fraction(0f..SloganFade)) } else Modifier
-                    )
+                Modifier.fillMaxWidth().height(PictureRoom + HeaderPadding)
+                    .clickable(enabled = onOpenPicture != null) { onOpenPicture?.invoke() }
+                    .semantics { contentDescription = description },
             )
-            Spacer(modifier = Modifier.width(NameGap))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(id = R.string.title_forum, forum.name),
-                    fontSize = NameFontSize,
-                    lineHeight = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+        }
+        Column(modifier = Modifier.padding(HeaderPadding).padding(top = if (underPicture) PictureRoom else 0.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
                     modifier = Modifier
-                        .matchedGeometryAnchor(ForumNameAnchor)
-                        .graphicsLayer { alpha = 0f },
+                        .size(ForumAvatarSize)
+                        .matchedGeometryAnchor(ForumAvatarAnchor)
+                        .then(
+                            // Sets the avatar off from the picture, and goes as the avatar leaves for the bar
+                            if (underPicture) Modifier.drawBehind { drawCircle(ring, size.minDimension / 2 + AvatarRing.toPx(), alpha = 1f - avatarDock.fraction(0f..SloganFade)) } else Modifier
+                        )
                 )
-                if (forum.slogan.isNotBlank()) {
+                Spacer(modifier = Modifier.width(NameGap))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = forum.slogan,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        color = ExtendedTheme.colors.textSecondary,
+                        text = stringResource(id = R.string.title_forum, forum.name),
+                        fontSize = NameFontSize,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = 1f - nameDock.fraction(0f..SloganFade) },
+                        modifier = Modifier
+                            .matchedGeometryAnchor(ForumNameAnchor)
+                            .graphicsLayer { alpha = 0f },
                     )
+                    if (forum.slogan.isNotBlank()) {
+                        Text(
+                            text = forum.slogan,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = ExtendedTheme.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.graphicsLayer { alpha = 1f - nameDock.fraction(0f..SloganFade) },
+                        )
+                    }
+                }
+                if (loggedIn) {
+                    Spacer(modifier = Modifier.width(ButtonGap))
+                    ForumJoinButton(forum, joining, onEvent)
                 }
             }
-            if (loggedIn) {
-                Spacer(modifier = Modifier.width(ButtonGap))
-                ForumJoinButton(forum, joining, onEvent)
-            }
+            Spacer(modifier = Modifier.height(DetailsGap))
+            ForumHeaderDetails(forum, onEvent)
         }
-        Spacer(modifier = Modifier.height(DetailsGap))
-        ForumHeaderDetails(forum, onEvent)
     }
 }
 

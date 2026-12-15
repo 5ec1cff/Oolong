@@ -215,16 +215,24 @@ class ForumRepositoryTest {
     }
 
     @Test
-    fun `only a picture of the forum's own heads its page`() = runTest {
-        suspend fun headImage(head: ActivityHead): String? {
-            coEvery { remote.page("吧名", 0, any(), 1, 1, 0, 0, any(), any()) } returns frsPage().copy(activity_head = head)
-            return repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1)).forum?.headImage
-        }
+    fun `only a non-ad type 1 still image is shown in the forum header`() = runTest {
+        val image = HeadImgs(type = 1, img_url = "https://example.com/head.jpg")
+        val cases = listOf(
+            null to null,
+            ActivityHead(head_imgs = listOf(image.copy(type = 2))) to null,
+            ActivityHead(is_ad = true, head_imgs = listOf(image)) to null,
+            ActivityHead(head_imgs = listOf(image.copy(play_url = "https://example.com/video.mp4"))) to null,
+            ActivityHead(head_imgs = listOf(image.copy(img_url = ""))) to null,
+            ActivityHead(head_imgs = listOf(image.copy(type = 0), image, image.copy(img_url = "https://example.com/second.jpg"))) to image.img_url,
+        )
+        for ((head, expected) in cases) {
+            coEvery { remote.page("吧名", 0, any(), 1, 1, 0, 0, any(), any()) } returns
+                FrsPageResponseData.ADAPTER.decode(frsPage().copy(activity_head = head).encode())
 
-        assertEquals("picture", headImage(ActivityHead(head_imgs = listOf(HeadImgs(img_url = "picture", type = 1)))))
-        assertNull(headImage(ActivityHead(head_imgs = listOf(HeadImgs(img_url = "gradient", type = 2)))))
-        assertNull(headImage(ActivityHead(head_imgs = listOf(HeadImgs(img_url = "advert", type = 3)), is_ad = true)))
-        assertNull(headImage(ActivityHead()))
+            val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1))
+
+            assertEquals(expected, page.forum?.headImage, "header: $head")
+        }
     }
 
     @Test

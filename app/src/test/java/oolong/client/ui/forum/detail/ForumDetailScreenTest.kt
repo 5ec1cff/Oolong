@@ -26,6 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -61,7 +62,8 @@ class ForumDetailScreenTest {
         // The viewer's save action downloads originUrl.
         assertEquals(url, image.originUrl)
         assertTrue(assertNotNull(opening.from).width > 0f)
-        assertNotNull(viewer.thumbnail(image.picId))
+        assertFalse(opening.fadeAtThumbnail)
+        assertFalse(assertNotNull(viewer.thumbnail(image.picId)).fadeAtThumbnail)
     }
 
     @Test

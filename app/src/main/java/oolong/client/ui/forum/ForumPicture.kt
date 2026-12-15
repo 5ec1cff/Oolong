@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -26,10 +27,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import coil3.request.SuccessResult
+import kotlinx.collections.immutable.persistentListOf
+import oolong.client.model.PhotoViewData
+import oolong.client.model.PicItem
 import oolong.client.ui.components.ContentImage
 import oolong.client.ui.components.shouldLoadImage
+import oolong.client.ui.designsystem.rememberCoordinatesRef
 import oolong.client.ui.designsystem.theme.ThemeUtil
+import oolong.client.ui.designsystem.trackCoordinates
 import oolong.client.ui.designsystem.window.rememberSystemUiController
+import oolong.client.ui.photoview.LocalPhotoViewer
+import oolong.client.ui.photoview.PhotoThumbnail
+import oolong.client.ui.photoview.PhotoViewer
 import oolong.core.designsystem.theme.Motion
 
 /** The picture a forum has set for its page: whether to leave room for it, and whether it is in. */
@@ -40,8 +50,30 @@ internal class ForumPictureState(val url: String?, private val loaded: MutableSt
 
     val shown: Boolean get() = url != null && loaded.value == true
 
-    fun onLoaded(success: Boolean) {
-        loaded.value = success
+    val pictureId = "forum-head:$url"
+    private var image: SuccessResult? = null
+
+    fun onLoaded(result: SuccessResult) {
+        image = result
+        loaded.value = true
+    }
+
+    fun onError() {
+        loaded.value = false
+    }
+
+    fun open(viewer: PhotoViewer) {
+        val url = url ?: return
+        val image = image
+        viewer.open(
+            data = PhotoViewData(picItems = persistentListOf(
+                PicItem(picId = pictureId, picIndex = 1, url = url, originUrl = url, showOriginBtn = false, originSize = 0),
+            )),
+            from = viewer.thumbnail(pictureId)?.bounds,
+            thumbnail = image?.memoryCacheKey,
+            aspect = image?.let { it.image.height.toFloat() / it.image.width } ?: 0f,
+            fadeAtThumbnail = true,
+        )
     }
 }
 
@@ -64,16 +96,31 @@ internal fun rememberForumPicture(url: String?): ForumPictureState {
 @Composable
 internal fun ForumPicture(state: ForumPictureState, barBottom: Dp, pull: () -> Float) {
     val url = state.url ?: return
+    val viewer = LocalPhotoViewer.current
+    val coordinates = rememberCoordinatesRef()
+    DisposableEffect(viewer, state.pictureId) {
+        viewer?.place(state.pictureId) {
+            val bounds = coordinates.windowRect() ?: return@place null
+            val visible = coordinates.boundsInWindow() ?: return@place null
+            PhotoThumbnail(
+                bounds = bounds,
+                visible = visible.height >= bounds.height / 2f && visible.width >= bounds.width / 2f,
+                fadeAtThumbnail = true,
+            )
+        }
+        onDispose { viewer?.place(state.pictureId, null) }
+    }
     val shown by animateFloatAsState(if (state.shown) 1f else 0f, Motion.fadeIn(), label = "forumPicture")
     ContentImage(
         imageUri = url,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        onSuccess = { state.onLoaded(true) },
-        onError = { state.onLoaded(false) },
+        onSuccess = { state.onLoaded(it.result) },
+        onError = state::onError,
         modifier = Modifier
             .fillMaxWidth()
             .height(barBottom + PictureBelowBar)
+            .trackCoordinates(coordinates)
             // Wider than its place as it grows, but not over a page beside this one
             .drawWithContent { clipRect(bottom = Float.MAX_VALUE) { this@drawWithContent.drawContent() } }
             .graphicsLayer {

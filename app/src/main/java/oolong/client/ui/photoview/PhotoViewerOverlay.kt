@@ -184,6 +184,7 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
         var phase by remember { mutableStateOf(Phase.Opening) }
         // The picture flies between the thumbnail's side (near; null to fade in place) and the viewer's (far)
         var near by remember { mutableStateOf(from?.takeUnless { reduced }) }
+        var fadeAtThumbnail by remember { mutableStateOf(opening.fadeAtThumbnail) }
         var far by remember {
             val shown = shownRect(container, aspect, readWidth, tall)
             // Looked at part way down already, it opens there: what flies is the part that shows
@@ -286,7 +287,9 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
             val shown = currentZoom?.displayIn(container)?.takeIf { !it.isEmpty } ?: far
             far = shown.dragged(drag, dragScale, container)
             flyingShare = 0f
-            near = picId?.let { viewer.thumbnail(it) }?.takeIf { it.visible && !reduced }?.bounds?.translate(-origin)
+            val target = picId?.let { viewer.thumbnail(it) }?.takeIf { it.visible && !reduced }
+            near = target?.bounds?.translate(-origin)
+            fadeAtThumbnail = target?.fadeAtThumbnail == true
             val placeholder = picId?.let { loadedKeys[it] } ?: opening.thumbnail.takeIf { picId == openedItem?.picId }
             flying = (picture?.originUrl ?: openedItem?.originUrl)?.let { request(context, it, placeholder) }
             flyingCrops = true
@@ -484,7 +487,12 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
                     modifier = Modifier
                         .offsetTo(rect)
                         .graphicsLayer {
-                            alpha = if (near == null) p.coerceIn(0f, 1f) else 1f
+                            // Fade near a background thumbnail so the page's content shows over it.
+                            alpha = when {
+                                near == null -> p.coerceIn(0f, 1f)
+                                fadeAtThumbnail -> (p * 2f).coerceIn(0f, 1f)
+                                else -> 1f
+                            }
                             shape = SmoothCornerShape(corner.dp)
                             clip = true
                         },

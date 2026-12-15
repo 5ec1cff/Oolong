@@ -307,6 +307,7 @@
     <string name="title_search_order_relevant">Relevance</string>
     <string name="title_search_filter_all">All</string>
     <string name="desc_user_avatar">Avatar</string>
+    <string name="desc_forum_head">Forum header image</string>
     <string name="my_info_about">About</string>
     <string name="relative_date_just_now">Just now</string>
     <plurals name="relative_date_minutes">
