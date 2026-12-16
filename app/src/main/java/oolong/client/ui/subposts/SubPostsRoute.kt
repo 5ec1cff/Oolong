@@ -8,9 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
@@ -56,8 +58,14 @@ fun SubPostsRoute(
             when (effect) {
                 SubPostsEffect.NavigateUp -> navigator.navigateUp()
                 is SubPostsEffect.ScrollToSubPost -> viewModel.state.value.indexOfSubPost(effect.subPostId)
-                    ?.let {
-                        listState.scrollToItem(it)
+                    ?.let { index ->
+                        // Once the list has laid the reply out: left where it is when it shows in
+                        // full, with the post above it, and brought to the top otherwise
+                        val layout = snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount > index }
+                        val item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+                        val fits = item != null && item.offset >= 0 &&
+                            item.offset + item.size <= layout.viewportEndOffset - layout.afterContentPadding
+                        if (!fits) listState.scrollToItem(index)
                         launch { landed.land(effect.subPostId) }
                     }
                 // The reply count header, under the post

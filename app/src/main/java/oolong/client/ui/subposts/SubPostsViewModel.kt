@@ -113,8 +113,11 @@ class SubPostsViewModel @AssistedInject constructor(
 
     private val firstKey = FloorCursor(page = 1, subPostId = subPostId.takeIf { loadFromSubPost } ?: 0L)
 
-    /** A reply to scroll to as soon as a page containing it loads. */
-    private var scrollToSubPost: Long? = firstKey.subPostId.takeIf { it != 0L }
+    /**
+     * A reply to scroll to as soon as a page containing it loads: the one opened from, whether the
+     * page loads around it or starts at the first replies, where a thread's reply opened from is.
+     */
+    private var scrollToSubPost: Long? = subPostId.takeIf { it != 0L }
 
     private var scrollToReplies = key.atReplies
 
@@ -140,10 +143,9 @@ class SubPostsViewModel @AssistedInject constructor(
             effects.send(SubPostsEffect.ScrollToReplies)
         }
         scrollToSubPost?.let { id ->
-            if (page.subPosts.items.any { it.id == id }) {
-                scrollToSubPost = null
-                effects.send(SubPostsEffect.ScrollToSubPost(id))
-            }
+            // Looked for on the first page only, so a page loaded later doesn't pull the list away
+            scrollToSubPost = null
+            if (page.subPosts.items.any { it.id == id }) effects.send(SubPostsEffect.ScrollToSubPost(id))
         }
         page.subPosts
     }

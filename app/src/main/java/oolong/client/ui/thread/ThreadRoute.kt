@@ -223,7 +223,9 @@ fun ThreadRoute(
                             threadId = thread.id,
                             postId = event.post.id,
                             subPostId = event.subPostId,
-                            loadFromSubPost = false,
+                            // A reply opened in place may be past the first page, so the page loads
+                            // around it; those the thread came with are on the first page
+                            loadFromSubPost = event.subPostId != 0L && event.post.subPosts.none { it.id == event.subPostId },
                             previewIds = event.post.subPosts.map { it.id },
                         )
                     )
