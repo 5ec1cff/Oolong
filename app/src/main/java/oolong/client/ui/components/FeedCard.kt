@@ -672,9 +672,10 @@ fun ThreadAgreeBtn(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val emphasis = ExtendedTheme.colors.emphasis
+    // Liked in the accent, as a like is everywhere else
+    val liked = ExtendedTheme.colors.accent
     val secondary = ExtendedTheme.colors.textSecondary
-    val contentColor = if (hasAgree) emphasis else secondary
+    val contentColor = if (hasAgree) liked else secondary
     val agreeLatch = remember {
         object {
             val initial = hasAgree
@@ -685,7 +686,7 @@ fun ThreadAgreeBtn(
     val animatedColor = if (!agreeLatch.animated) {
         contentColor
     } else {
-        val anim = remember { Animatable(if (agreeLatch.initial) emphasis else secondary) }
+        val anim = remember { Animatable(if (agreeLatch.initial) liked else secondary) }
         LaunchedEffect(contentColor) {
             anim.animateTo(contentColor, Motion.snap())
         }

@@ -546,6 +546,7 @@ private fun TimelineSubPosts(
                             subPost = subPost,
                             isLz = subPost.author.id == options.threadAuthorId,
                             onClick = { onEvent(ThreadEvent.OpenSubPosts(post, subPost.id)) },
+                            onAgree = { onEvent(ThreadEvent.AgreeSubPost(subPost)) },
                             menuItems = { subPostMenuItems(labels, context, post, subPost, options.hideReply, shortcuts, onEvent) },
                             foldLong = true,
                             photoViewData = { image -> replyPhotoViewData(context, post, image) },
@@ -851,7 +852,7 @@ fun SubPostLine(
     menuItems: () -> List<ContextMenuItem>,
     modifier: Modifier = Modifier,
     foldLong: Boolean = false,
-    onAgree: (() -> Unit)? = null,
+    onAgree: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
     photoViewData: (PostContent.Image) -> PhotoViewData? = { null },
     imageLinks: Boolean = false,
@@ -932,28 +933,13 @@ fun SubPostLine(
                     color = colors.textSecondary,
                     modifier = Modifier.weight(1f).trimToCharacters(TextStyles.footnote.fontSize),
                 )
-                if (onAgree != null) {
-                    // The button pads its icon; shift it so the icon lines up with the text's right edge
-                    PostAgreeBtn(
-                        hasAgreed = subPost.agree.agreed,
-                        agreeNum = subPost.agree.count,
-                        onClick = onAgree,
-                        modifier = Modifier.offset(x = 8.dp).overhanging(),
-                    )
-                } else if (subPost.agree.count > 0) {
-                    Icon(
-                        imageVector = Symbols.Favorite,
-                        contentDescription = stringResource(id = R.string.title_agree),
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = subPost.agree.count.getShortNumString(),
-                        style = TextStyles.footnote,
-                        color = colors.textSecondary,
-                    )
-                }
+                // The button pads its icon; shift it so the icon lines up with the text's right edge
+                PostAgreeBtn(
+                    hasAgreed = subPost.agree.agreed,
+                    agreeNum = subPost.agree.count,
+                    onClick = onAgree,
+                    modifier = Modifier.offset(x = 8.dp).overhanging(),
+                )
                 if (trailing != null) {
                     Spacer(modifier = Modifier.width(12.dp))
                     trailing()

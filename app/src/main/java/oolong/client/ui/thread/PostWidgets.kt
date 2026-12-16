@@ -72,6 +72,19 @@ fun PostAgreeBtn(
                 )
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
+            // The count before the heart, so hearts down a page line up; none shows the heart alone
+            Refocus(targetState = agreeNum, contentAlignment = Alignment.CenterEnd) { num ->
+                if (num > 0) {
+                    Text(
+                        text = num.getShortNumString(),
+                        color = color,
+                        style = MaterialTheme.typography.caption,
+                        textAlign = TextAlign.Center,
+                        // The gap comes and goes with the count
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
+            }
             ToggleIcon(
                 checked = hasAgreed,
                 on = Symbols.FavoriteFill,
@@ -80,18 +93,6 @@ fun PostAgreeBtn(
                 tint = color,
                 modifier = Modifier.size(16.dp)
             )
-            Refocus(targetState = agreeNum) { num ->
-                if (num > 0) {
-                    Text(
-                        text = num.getShortNumString(),
-                        color = color,
-                        style = MaterialTheme.typography.caption,
-                        textAlign = TextAlign.Center,
-                        // The gap comes and goes with the count
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
-            }
         }
     }
 }

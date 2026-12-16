@@ -19,6 +19,7 @@ sealed interface ThreadEvent {
     data object OpenMenu : ThreadEvent
     data object AgreeThread : ThreadEvent
     data class AgreePost(val postId: Long) : ThreadEvent
+    data class AgreeSubPost(val subPost: SubPost) : ThreadEvent
     data class Vote(val optionIds: Set<Int>) : ThreadEvent
     data object OpenForum : ThreadEvent
     data class OpenUser(val userId: Long) : ThreadEvent
@@ -62,7 +63,7 @@ data class ThreadPreferences(
 /** Whether [this] changes something on the server, which a thread read from its saved copy can't. */
 val ThreadEvent.needsServer: Boolean
     get() = when (this) {
-        ThreadEvent.AgreeThread, is ThreadEvent.AgreePost, is ThreadEvent.Vote, is ThreadEvent.Reply,
+        ThreadEvent.AgreeThread, is ThreadEvent.AgreePost, is ThreadEvent.AgreeSubPost, is ThreadEvent.Vote, is ThreadEvent.Reply,
         is ThreadEvent.StoreAt, ThreadEvent.StoreAtLastRead, ThreadEvent.RemoveStore,
         is ThreadEvent.DeletePost, ThreadEvent.DeleteThread, is ThreadEvent.Report, ThreadEvent.ReportThread,
         -> true

@@ -184,6 +184,7 @@ fun ThreadRoute(
                 ThreadEvent.OpenMenu -> Unit
                 ThreadEvent.AgreeThread -> viewModel.agreeThread()
                 is ThreadEvent.AgreePost -> viewModel.agreePost(event.postId)
+                is ThreadEvent.AgreeSubPost -> viewModel.agreeSubPost(event.subPost)
                 is ThreadEvent.ShowMoreSubPosts -> viewModel.openSubPosts(event.post)
                 is ThreadEvent.ShowFewerSubPosts -> viewModel.closeSubPosts(event.postId)
                 is ThreadEvent.Vote -> viewModel.vote(event.optionIds)

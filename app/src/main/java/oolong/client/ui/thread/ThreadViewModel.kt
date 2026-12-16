@@ -15,6 +15,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -60,6 +61,7 @@ import oolong.client.data.post.SentReplies
 import oolong.client.data.thread.FloorCursor
 import oolong.client.data.thread.Posts
 import oolong.client.data.thread.SubPostSortStore
+import oolong.client.data.thread.SubPosts
 import oolong.client.data.thread.ThreadActions
 import oolong.client.data.thread.ThreadCursor
 import oolong.client.data.thread.ThreadLoad
@@ -241,7 +243,13 @@ class ThreadViewModel @AssistedInject constructor(
     private val openingJobs = mutableMapOf<Long, Job>()
     private val floorReplyMemos = mutableMapOf<Long, BlockMemo<SubPost, Pair<SubPost, BlockVerdict?>>>()
 
-    private val floorReplies: Flow<ImmutableMap<Long, FloorReplies>> = combine(opened, blockRuleSource.rules, origin) { opened, rules, origin ->
+    // A reply liked here or on its own page shows liked in the floor too
+    private val openedLatest = opened.withLatestEntities(client) { floors ->
+        floors.mapValues { (_, floor) -> floor.copy(preview = floor.preview.map { SubPosts(it) }, fetched = floor.fetched.map { SubPosts(it) }) }
+            .toPersistentMap()
+    }
+
+    private val floorReplies: Flow<ImmutableMap<Long, FloorReplies>> = combine(openedLatest, blockRuleSource.rules, origin) { opened, rules, origin ->
         if (opened.isEmpty()) {
             floorReplyMemos.clear()
             return@combine persistentMapOf()
@@ -409,6 +417,12 @@ class ThreadViewModel @AssistedInject constructor(
         val thread = meta.value.page?.thread ?: return@launch
         val post = posts.state.value.items.firstOrNull { it.id == postId } ?: return@launch
         runCatching { threads.agreePost(thread.id, thread.forum.id, postId, !post.agree.agreed) }
+            .onFailure { messages.showError(R.string.toast_agree_failed, it) }
+    }
+
+    fun agreeSubPost(subPost: SubPost) = actions.launch("agree-${subPost.id}") {
+        val thread = meta.value.page?.thread ?: return@launch
+        runCatching { threads.agreeSubPost(thread.id, thread.forum.id, subPost.id, !subPost.agree.agreed) }
             .onFailure { messages.showError(R.string.toast_agree_failed, it) }
     }
 
