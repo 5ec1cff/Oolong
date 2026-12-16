@@ -135,7 +135,7 @@ fun ReplyEditor(
         },
         update = { view ->
             view.hint = hint
-            view.isEnabled = enabled
+            view.enableLater(enabled)
             view.onFocused = onFocus
             view.setTextColor(colors.text.toArgb())
             view.setHintTextColor(colors.textSecondary.toArgb())
@@ -158,6 +158,20 @@ internal class ReplyEditText(context: Context) : AppCompatEditText(context) {
 
     /** Sends the reply; false when it can't be sent. */
     var onSend: () -> Boolean = { false }
+
+    private var enabledWanted = true
+
+    /**
+     * Turns the field on or off once the frame's work is done. Turning it on or off restarts the
+     * keyboard's connection, which looks for the next field to move to and so measures the page;
+     * done while Compose applies a change to the page, that measure fails and later ones crash.
+     */
+    fun enableLater(enabled: Boolean) {
+        if (enabled == enabledWanted) return
+        enabledWanted = enabled
+        post { if (isEnabled != enabledWanted) isEnabled = enabledWanted }
+    }
+
     private var fixing = false
 
     init {
