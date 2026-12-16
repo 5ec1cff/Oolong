@@ -20,6 +20,7 @@ import oolong.client.ui.settings.block.LocalBlockShortcuts
 import oolong.client.ui.settings.block.blockMenuItems
 import oolong.client.ui.settings.block.blockMenuLabels
 import oolong.client.ui.thread.SubPostBranch
+import oolong.client.ui.thread.SubPostFloor
 import oolong.client.ui.thread.SubPostLine
 import oolong.client.ui.thread.SubPostStyle
 import oolong.client.ui.thread.floorIndent
@@ -53,7 +54,7 @@ sealed interface SubPostsEvent {
 
 /**
  * A reply inside the post, as a floor shows its replies but in full: on a branch off the rule that
- * runs down from the post, the last one ending it, or in the classic style with no rule at all.
+ * runs down from the post, the last one ending it, or in the classic style as a smaller floor.
  */
 @Composable
 internal fun SubPostReply(
@@ -73,16 +74,31 @@ internal fun SubPostReply(
         block = item.block,
         modifier = Modifier.fillMaxWidth().floorIndent(),
     ) {
+        val onClick = { onEvent(SubPostsEvent.Reply(post, subPost)) }.takeUnless { hideReply }
+        val menuItems = { replyMenuItems(context, blockLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) }
+        val onAgree = { onEvent(SubPostsEvent.AgreeSubPost(subPost.id)) }
+        val photos = { image: PostContent.Image -> replyPhotoViewData(context, post, image) }
+        if (rememberSubPostStyle() == SubPostStyle.Classic) {
+            SubPostFloor(
+                subPost = subPost,
+                isLz = subPost.author.id == threadAuthorId,
+                onClick = onClick,
+                menuItems = menuItems,
+                onAgree = onAgree,
+                onOpenUser = { onEvent(SubPostsEvent.OpenUser(subPost.author.id)) },
+                photoViewData = photos,
+            )
+            return@BlockableContent
+        }
         // BlockableContent only lays out its tip with the modifier, so the reply takes its own
-        val rule = floorRuleColor().takeIf { rememberSubPostStyle() == SubPostStyle.Timeline }
-        SubPostBranch(rule = rule, modifier = Modifier.fillMaxWidth().floorIndent(), rail = true, last = last) {
+        SubPostBranch(rule = floorRuleColor(), modifier = Modifier.fillMaxWidth().floorIndent(), rail = true, last = last) {
             SubPostLine(
                 subPost = subPost,
                 isLz = subPost.author.id == threadAuthorId,
-                onClick = { onEvent(SubPostsEvent.Reply(post, subPost)) }.takeUnless { hideReply },
-                menuItems = { replyMenuItems(context, blockLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) },
-                onAgree = { onEvent(SubPostsEvent.AgreeSubPost(subPost.id)) },
-                photoViewData = { image -> replyPhotoViewData(context, post, image) },
+                onClick = onClick,
+                menuItems = menuItems,
+                onAgree = onAgree,
+                photoViewData = photos,
             )
         }
     }

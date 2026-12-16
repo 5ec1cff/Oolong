@@ -243,8 +243,8 @@ fun List<TextSpan>.toAnnotatedString(
 
 /**
  * A reply inside a post as one line: the author's name in [nameColor], a thread author tag when
- * [isLz], then what they said. With [onImage], each of its pictures is a link that calls it;
- * without, only the text of the reply is kept.
+ * [isLz], then what they said, or only what they said without [withName]. With [onImage], each
+ * of its pictures is a link that calls it; without, only the text of the reply is kept.
  */
 @Composable
 fun rememberSubPostText(
@@ -252,6 +252,7 @@ fun rememberSubPostText(
     isLz: Boolean,
     nameColor: Color = ExtendedTheme.colors.emphasis,
     onImage: ((PostContent.Image) -> Unit)? = null,
+    withName: Boolean = true,
 ): AnnotatedString {
     val context = LocalContext.current
     val accent = ExtendedTheme.colors.accent
@@ -262,14 +263,16 @@ fun rememberSubPostText(
     val links = rememberTextLinkActions()
     val currentOnImage by rememberUpdatedState(onImage)
     val imageLinks = onImage != null
-    return remember(subPost, isLz, nameColor, accent, videoTag, warning, actualHost, imageLink, imageLinks, links) {
+    return remember(subPost, isLz, nameColor, accent, videoTag, warning, actualHost, imageLink, imageLinks, links, withName) {
         buildAnnotatedString {
-            val nameStyle = TextLinkStyles(SpanStyle(color = nameColor, fontWeight = FontWeight.Bold))
-            withLink(links.user(subPost.author.id, nameStyle)) {
-                append(StringUtil.getUsernameAnnotatedString(context, subPost.author.name, subPost.author.nameShow))
+            if (withName) {
+                val nameStyle = TextLinkStyles(SpanStyle(color = nameColor, fontWeight = FontWeight.Bold))
+                withLink(links.user(subPost.author.id, nameStyle)) {
+                    append(StringUtil.getUsernameAnnotatedString(context, subPost.author.name, subPost.author.nameShow))
+                }
+                if (isLz) appendInlineContent("Lz")
+                append(": ")
             }
-            if (isLz) appendInlineContent("Lz")
-            append(": ")
             subPost.content.forEachIndexed { index, block ->
                 when {
                     block is PostContent.Text -> append(block.spans.toAnnotatedString(accent, videoTag, warning, actualHost, links))
