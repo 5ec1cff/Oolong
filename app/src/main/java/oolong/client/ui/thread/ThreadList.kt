@@ -684,4 +684,4 @@ internal fun Modifier.landedGlow(postId: Long, landed: LandedFloor?): Modifier {
 }
 
 private const val LandedHoldMillis = 500L
-private const val LandedAlpha = 0.12f
+internal const val LandedAlpha = 0.12f

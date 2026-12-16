@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -861,8 +862,27 @@ fun SubPostLine(
     val images = remember(subPost.content, imageLinks) {
         if (imageLinks) emptyList() else subPost.content.filterIsInstance<PostContent.Image>()
     }
-    Box(modifier = modifier.fillMaxWidth().longPressMenu(items = menuItems, onClick = onClick)) {
-        Column(modifier = Modifier.padding(bottom = ReplyGap)) {
+    // The space under it parts it from the next; the press shows evenly round the reply instead,
+    // and so does the light when it is the reply landed on
+    val landed = LocalLandedFloor.current
+    val glow = ExtendedTheme.colors.accent.copy(alpha = LandedAlpha)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = ReplyGap)
+            .outset(ReplyPressPad)
+            .drawWithCache {
+                val outline = Corners.md.createOutline(size, layoutDirection, this)
+                onDrawBehind {
+                    if (landed != null && landed.postId == subPost.id) {
+                        drawOutline(outline, glow, alpha = landed.glow.value.coerceIn(0f, 1f))
+                    }
+                }
+            }
+            .longPressMenu(items = menuItems, onClick = onClick, indication = PressFeedback.overlay(Corners.md))
+            .padding(ReplyPressPad),
+    ) {
+        Column {
             Row(verticalAlignment = Alignment.Top) {
                 val center = replyLineCenter()
                 Avatar(
@@ -1205,16 +1225,25 @@ private fun Modifier.overhanging(at: Dp? = null): Modifier = layout { measurable
 /** How far a link's press shows past its words, all round. */
 private val LinkPressPad = 8.dp
 
+/** How far a reply's press shows past it, all round: half the space between replies. */
+private val ReplyPressPad = 8.dp
+
+/**
+ * Lays this out [pad] larger all round than the room it takes, which stays as set: what follows
+ * draws and takes touches out there, as a press shown round something rather than at its edges.
+ */
+private fun Modifier.outset(pad: Dp): Modifier = layout { measurable, constraints ->
+    val px = pad.roundToPx()
+    val placeable = measurable.measure(constraints.offset(2 * px, 2 * px))
+    layout(placeable.width - 2 * px, placeable.height - 2 * px) { placeable.place(-px, -px) }
+}
+
 /**
  * Makes this a link that can be pressed anywhere within [LinkPressPad] of its words, and shows the
  * press there, while it takes only the room of its words: the space around it stays as set.
  */
 private fun Modifier.linkPress(onClick: () -> Unit): Modifier = this
-    .layout { measurable, constraints ->
-        val pad = LinkPressPad.roundToPx()
-        val placeable = measurable.measure(constraints.offset(2 * pad, 2 * pad))
-        layout(placeable.width - 2 * pad, placeable.height - 2 * pad) { placeable.place(-pad, -pad) }
-    }
+    .outset(LinkPressPad)
     .clickable(interactionSource = null, indication = PressFeedback.overlay(Corners.sm), onClick = onClick)
     .padding(LinkPressPad)
 

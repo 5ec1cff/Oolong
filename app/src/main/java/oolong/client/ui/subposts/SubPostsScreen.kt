@@ -78,13 +78,11 @@ import oolong.client.ui.reply.ReplyChromeState
 import oolong.client.ui.reply.ReplyComposer
 import oolong.client.ui.reply.panelShown
 import oolong.client.ui.reply.rememberReplyChromeState
-import oolong.client.ui.thread.LocalLandedFloor
 import oolong.client.ui.thread.PostCardOptions
 import oolong.client.ui.thread.PostItem
 import oolong.client.ui.thread.ThreadEvent
 import oolong.client.ui.thread.ThreadFloor
 import oolong.client.ui.thread.ThreadPreferences
-import oolong.client.ui.thread.landedGlow
 
 /**
  * The replies inside a post, as a page of its own or, with [isSheet], in a bottom sheet over the
@@ -318,18 +316,16 @@ private fun SubPostsContent(
                 }
             }
             itemsIndexed(items = subPosts.items, key = { _, it -> it.subPost.id }) { index, item ->
-                // The reply jumped to lights up once, as a floor jumped to does
-                Box(modifier = Modifier.landedGlow(item.subPost.id, LocalLandedFloor.current)) {
-                    SubPostReply(
-                        post = post,
-                        item = item,
-                        threadAuthorId = state.threadAuthorId,
-                        canDelete = state.viewerId != null && (item.subPost.author.id == state.viewerId || state.threadAuthorId == state.viewerId),
-                        hideReply = preferences.hideReply,
-                        last = index == subPosts.items.lastIndex && !subPosts.hasMore,
-                        onEvent = onEvent,
-                    )
-                }
+                // The reply jumped to lights up once, as a floor jumped to does, in the shape of its press
+                SubPostReply(
+                    post = post,
+                    item = item,
+                    threadAuthorId = state.threadAuthorId,
+                    canDelete = state.viewerId != null && (item.subPost.author.id == state.viewerId || state.threadAuthorId == state.viewerId),
+                    hideReply = preferences.hideReply,
+                    last = index == subPosts.items.lastIndex && !subPosts.hasMore,
+                    onEvent = onEvent,
+                )
             }
             loadMoreFooter(subPosts.append, subPosts.hasMore, onRetry = { onEvent(SubPostsEvent.LoadMore) })
         }
