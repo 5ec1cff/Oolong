@@ -1,6 +1,15 @@
 package oolong.client.navigation
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -8,20 +17,35 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.ModalBottomSheetLayout
-import androidx.compose.material.ModalBottomSheetValue
-import androidx.compose.material.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavMetadataKey
@@ -34,12 +58,16 @@ import androidx.navigation3.scene.SceneStrategyScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import oolong.client.R
 import oolong.client.ui.designsystem.SheetDragHandle
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.scrim
 import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.Radius
 import oolong.core.designsystem.theme.SmoothCornerShape
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Shows the top entry in a modal bottom sheet over the pages below, when it asks for one. The sheet
@@ -75,52 +103,96 @@ private class BottomSheetScene<T : Any>(
     private val removed = CompletableDeferred<Unit>()
     private val hidden = CompletableDeferred<Unit>()
 
-    @OptIn(ExperimentalMaterialApi::class)
     override val content: @Composable () -> Unit = {
-        val state = rememberModalBottomSheetState(
-            ModalBottomSheetValue.Hidden,
-            animationSpec = Motion.settle(),
-            skipHalfExpanded = true,
-        )
+        val state = remember { AnchoredDraggableState(SheetValue.Hidden) }
+        val density = LocalDensity.current
+        val settler = remember(state, density) { SheetSettler(state, density) }
         LaunchedEffect(state) {
-            state.show()
+            snapshotFlow { state.anchors.size }.first { it > 0 }
+            state.animateTo(SheetValue.Expanded, Motion.settle())
             // Swiped down or the scrim tapped: leave the page as back would
-            snapshotFlow { state.currentValue }.first { it == ModalBottomSheetValue.Hidden }
+            snapshotFlow { state.settledValue }.first { it == SheetValue.Hidden }
             if (!removed.isCompleted) onBack()
         }
         // NavDisplay's own handler would pop everything above the page under the sheet
         BackHandler(onBack = onBack)
         LaunchedEffect(state) {
             removed.await()
-            state.hide()
+            if (state.anchors.size > 0) state.animateTo(SheetValue.Hidden, Motion.settle())
             hidden.complete(Unit)
         }
         // The sheet stops short of the top, below the status bar, so the page under it shows above
         // its corners rather than in slivers beside them at the window's own corners
         val topGap = WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding() + SheetTopGap
-        BoxWithConstraints {
+        val scrim = ExtendedTheme.colors.scrim
+        val closeLabel = stringResource(R.string.btn_close)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val fullHeight = constraints.maxHeight.toFloat()
             val sheetHeight = maxHeight - topGap
-            ModalBottomSheetLayout(
-                sheetContent = {
-                    Column(modifier = Modifier.heightIn(max = sheetHeight)) {
-                        // The handle says the sheet can be dragged down to close
-                        SheetDragHandle(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .padding(top = 8.dp),
-                            height = 5.dp,
-                            color = ExtendedTheme.colors.text.copy(alpha = 0.18f),
-                        )
-                        entry.Content()
+            // Dims the page as far as the sheet is up; a tap on it closes the sheet
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(state) {
+                        detectTapGestures { if (state.targetValue != SheetValue.Hidden) onBack() }
                     }
-                },
-                sheetState = state,
-                sheetShape = SmoothCornerShape(Radius.xl, bottom = false),
-                sheetBackgroundColor = ExtendedTheme.colors.sheet,
-                scrimColor = ExtendedTheme.colors.scrim,
-                content = {},
-            )
+                    .semantics {
+                        contentDescription = closeLabel
+                        onClick {
+                            onBack()
+                            true
+                        }
+                    },
+            ) {
+                val offset = state.offset
+                val expanded = state.anchors.positionOf(SheetValue.Expanded)
+                if (offset.isNaN() || expanded.isNaN()) return@Canvas
+                val shown = ((fullHeight - offset) / (fullHeight - expanded)).coerceIn(0f, 1f)
+                drawRect(scrim, alpha = shown)
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = MaxSheetWidth)
+                    .fillMaxWidth()
+                    .heightIn(max = sheetHeight)
+                    .offset { IntOffset(0, state.offset.takeUnless { it.isNaN() }?.roundToInt() ?: constraints.maxHeight) }
+                    .onSizeChanged { size ->
+                        state.updateAnchors(
+                            DraggableAnchors {
+                                SheetValue.Hidden at fullHeight
+                                SheetValue.Expanded at max(0f, fullHeight - size.height)
+                            },
+                            // Opening, closing or open, it stays on its way there
+                            newTarget = state.targetValue,
+                        )
+                    }
+                    .nestedScroll(settler)
+                    .anchoredDraggable(
+                        state = state,
+                        orientation = Orientation.Vertical,
+                        enabled = state.settledValue != SheetValue.Hidden || state.targetValue != SheetValue.Hidden,
+                        // Settling, it lets a touch go to the list inside first, as at rest
+                        startDragImmediately = false,
+                        flingBehavior = AnchoredDraggableDefaults.flingBehavior(
+                            state,
+                            positionalThreshold = { with(density) { PositionalThreshold.toPx() } },
+                            animationSpec = Motion.settle(),
+                        ),
+                    )
+                    .background(ExtendedTheme.colors.sheet, SmoothCornerShape(Radius.xl, bottom = false)),
+            ) {
+                // The handle says the sheet can be dragged down to close
+                SheetDragHandle(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 8.dp),
+                    height = 5.dp,
+                    color = ExtendedTheme.colors.text.copy(alpha = 0.18f),
+                )
+                entry.Content()
+            }
         }
     }
 
@@ -132,5 +204,61 @@ private class BottomSheetScene<T : Any>(
     private companion object {
         const val HIDE_TIMEOUT_MILLIS = 1_000L
         val SheetTopGap = 8.dp
+        val MaxSheetWidth = 640.dp
+    }
+}
+
+private enum class SheetValue { Hidden, Expanded }
+
+/** How far down a let-go sheet must have been dragged to close, and how fast a flick closes it. */
+private val PositionalThreshold = 56.dp
+private val VelocityThreshold = 125.dp
+
+/**
+ * Hands a list's scrolling inside the sheet on to the sheet: up, a sheet dragged down part way goes
+ * back up before the list scrolls; down, what the list can't scroll drags the sheet. A fling
+ * settles the sheet only when it is between its places: settling one at rest runs an animation
+ * all the same, and while it runs the sheet would take the next touch from the list.
+ */
+private class SheetSettler(
+    private val state: AnchoredDraggableState<SheetValue>,
+    private val density: Density,
+) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+        if (available.y < 0 && source == NestedScrollSource.UserInput) Offset(0f, state.dispatchRawDelta(available.y)) else Offset.Zero
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput) Offset(0f, state.dispatchRawDelta(available.y)) else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (available.y < 0 && !atRest()) {
+            settle(available.y)
+            return available
+        }
+        return Velocity.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (atRest()) return Velocity.Zero
+        settle(available.y)
+        return available
+    }
+
+    private fun atRest(): Boolean {
+        val offset = state.offset
+        return offset.isNaN() || state.anchors.closestAnchor(offset)?.let { abs(state.anchors.positionOf(it) - offset) < 0.5f } == true
+    }
+
+    private suspend fun settle(velocity: Float) {
+        val expanded = state.anchors.positionOf(SheetValue.Expanded)
+        val target = with(density) {
+            when {
+                velocity > VelocityThreshold.toPx() -> SheetValue.Hidden
+                velocity < -VelocityThreshold.toPx() -> SheetValue.Expanded
+                state.offset - expanded > PositionalThreshold.toPx() -> SheetValue.Hidden
+                else -> SheetValue.Expanded
+            }
+        }
+        state.animateTo(target, Motion.settle())
     }
 }
