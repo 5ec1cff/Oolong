@@ -1,15 +1,20 @@
 package oolong.client.ui.components
 
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.Icon
@@ -21,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.ApproachLayoutModifierNode
@@ -41,11 +48,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +68,8 @@ import oolong.client.R
 import oolong.client.data.emoticon.EmoticonUtil
 import oolong.client.data.emoticon.EmoticonUtil.emoticonString
 import oolong.client.ui.components.PbContentText
+import oolong.client.ui.designsystem.EmBoxBottom
+import oolong.client.ui.designsystem.EmBoxTop
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.util.pxToDp
@@ -437,6 +446,19 @@ fun rememberTextSize(text: String, style: TextStyle): IntSize {
     }
 }
 
+/**
+ * A label in a capsule, set in a line of text: a level, 楼主 or a moderator's title after a name.
+ *
+ * Fonts differ in how much room they leave above and below their characters, so neither the
+ * capsule nor the label inside it is centred by the font's line. The capsule covers the square a
+ * Chinese character of the line takes, and the label is centred by the strokes it draws: figures
+ * are shorter than Chinese characters and would sit low by their line. Every capsule is then as
+ * tall as the line's characters and level with them, whatever the font.
+ *
+ * [text] sets the width, as wide as it would be in [textStyle] with [padding] beside it; the
+ * label shown is the placeholder's alternate text when there is one. The label is [padding]'s
+ * height smaller than the line.
+ */
 @Composable
 fun buildChipInlineContent(
     text: String,
@@ -451,49 +473,68 @@ fun buildChipInlineContent(
     val layoutDirection = LocalLayoutDirection.current
     return remember(text, textSize, padding, textStyle, chipTextStyle, backgroundColor, color, density, layoutDirection) {
         // All in the density the text is measured and drawn in, whose text scale is the app's own
-        val (heightSp, fontSize, widthSp) = with(density) {
-            val textHeightPx = textStyle.fontSize.toPx() -
+        val (lineSize, labelSize, widthSp) = with(density) {
+            val labelPx = textStyle.fontSize.toPx() -
                 padding.calculateTopPadding().toPx() -
                 padding.calculateBottomPadding().toPx()
             val widthPx = textSize.width +
                 padding.calculateStartPadding(layoutDirection).toPx() +
                 padding.calculateEndPadding(layoutDirection).toPx()
-            Triple(textSize.height.toSp(), textHeightPx.toSp(), widthPx.toSp())
+            Triple(textStyle.fontSize, labelPx.toSp(), widthPx.toSp())
         }
-        val resolvedStyle = chipTextStyle.copy(
-            fontSize = fontSize,
-            lineHeight = fontSize,
-            lineHeightStyle = LineHeightStyle(
-                alignment = LineHeightStyle.Alignment.Center,
-                trim = LineHeightStyle.Trim.Both
-            )
-        )
+        val labelStyle = chipTextStyle.copy(fontSize = labelSize, lineHeight = TextUnit.Unspecified, color = color)
         InlineTextContent(
+            // Standing on the baseline as tall as the middle of a character's square is high, so
+            // its middle is the square's; the capsule, a whole square tall, reaches past it
             placeholder = Placeholder(
                 width = widthSp,
-                height = heightSp,
-                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                height = lineSize * (EmBoxTop - EmBoxBottom),
+                placeholderVerticalAlign = PlaceholderVerticalAlign.AboveBaseline,
             ),
-            children = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = it.takeIf { it.isNotBlank() && it != "\uFFFD" } ?: text,
-                        style = resolvedStyle,
-                        textAlign = TextAlign.Center,
-                        color = color,
+            children = { alternate ->
+                val label = alternate.takeIf { it.isNotBlank() && it != "\uFFFD" } ?: text
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    ChipLabel(
+                        label = label,
+                        style = labelStyle,
+                        backgroundColor = backgroundColor,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(backgroundColor, Corners.full)
-                            .padding(padding)
+                            .requiredHeight(with(density) { lineSize.toDp() }),
                     )
                 }
             }
         )
     }
+}
+
+/** [label] on [backgroundColor] in a capsule, centred by the strokes it draws. */
+@Composable
+private fun ChipLabel(label: String, style: TextStyle, backgroundColor: Color, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    val resolver = LocalFontFamilyResolver.current
+    val density = LocalDensity.current
+    // How far above the baseline the middle of the label's strokes is
+    val inkMiddle = remember(label, style, resolver, density) {
+        val typeface = resolver.resolve(style.fontFamily, style.fontWeight ?: FontWeight.Normal).value as? Typeface
+        val paint = Paint().apply {
+            this.typeface = typeface
+            textSize = with(density) { style.fontSize.toPx() }
+        }
+        val bounds = Rect()
+        paint.getTextBounds(label, 0, label.length, bounds)
+        -(bounds.top + bounds.bottom) / 2f
+    }
+    Spacer(
+        modifier = modifier
+            .background(backgroundColor, Corners.full)
+            .drawWithCache {
+                val layout = measurer.measure(label, style, maxLines = 1, softWrap = false)
+                val top = size.height / 2 + inkMiddle - layout.firstBaseline
+                val left = (size.width - layout.size.width) / 2
+                onDrawBehind { drawText(layout, topLeft = Offset(left, top)) }
+            },
+    )
 }
 
 @Composable
