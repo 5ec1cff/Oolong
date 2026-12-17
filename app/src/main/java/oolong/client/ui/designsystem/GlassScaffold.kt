@@ -175,7 +175,10 @@ fun GlassScaffold(
     val sharedZIndex = if (sharedParent != null) LocalSharedHazeZIndex.current else 0f
     val suppressCapture = sharedParent != null && LocalSuppressSharedHaze.current
     val captureContent = sampleContent && !suppressCapture && glassTier != GlassTier.Solid
-    val contentDrawsBackground = sharedParent != null && captureContent && backgroundColor.alpha > 0f
+    // Drawn inside what the chrome samples, so it shows through the glass: under a shared parent, and
+    // over the wallpaper when opaque (the reader's paper), where it would otherwise see the wallpaper
+    val contentDrawsBackground = captureContent &&
+        ((sharedParent != null && backgroundColor.alpha > 0f) || (wallpaper != null && backgroundColor.alpha >= 1f))
     val canHostTopBarBackground = captureContent && wallpaper == null && chromeStyle != ChromeStyle.Classic
     val topBarEdge = remember { GlassTopBarEdge(canHostTopBarBackground) }
     SideEffect { topBarEdge.canHostBackground = canHostTopBarBackground }
