@@ -471,8 +471,11 @@ val LocalTopBarEnd = staticCompositionLocalOf<(@Composable (room: Dp) -> Unit)?>
  */
 val LocalNavigationRailShown = compositionLocalOf { false }
 
-/** How far from the rail's edge the bar's glass fades in. */
-private val RailEdgeFade = 40.dp
+/**
+ * How far from the rail's edge the bar's glass fades in: no further than the page's margin, so the
+ * content, which starts there, is always under the whole glass or wash.
+ */
+private val RailEdgeFade = 16.dp
 
 /**
  * Keeps what [LocalTopBarEnd] puts at the end of a set of pages' bars, such as search on the main
