@@ -62,6 +62,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -348,11 +349,24 @@ internal fun PhotoViewerOverlay(viewer: PhotoViewer, opening: PhotoOpening, orig
                             }
                         }
                     }
-                    .mousePaging(pagerState, enabled = { phase == Phase.Open && !text.active && zoomStates[pagerState.currentPage].atRest(edge = false) }),
+                    .dragPaging(
+                        pagerState,
+                        enabled = { type, total ->
+                            val zoom = zoomStates[pagerState.currentPage]
+                            when {
+                                phase != Phase.Open || text.active -> false
+                                type == PointerType.Mouse -> zoom.atRest(edge = false)
+                                // A zoomed picture turns the page only from the edge it is already at,
+                                // dragged plainly sideways past it; any other drag moves the picture
+                                else -> !zoom.atRest(edge = false) && zoom.pastHorizontalEdge(total)
+                            }
+                        },
+                    ),
             ) {
                 HorizontalPager(
                     state = pagerState,
-                    userScrollEnabled = !text.active,
+                    // Zoomed in, the picture takes every drag, so moving it about never turns the page
+                    userScrollEnabled = !text.active && currentZoom.atRest(edge = false),
                     pageSpacing = 16.dp,
                     key = { page -> pageKeys.getOrNull(page) ?: page },
                     modifier = Modifier.fillMaxSize(),
@@ -741,15 +755,22 @@ private fun CoilZoomState?.atRest(edge: Boolean = true): Boolean {
     return !edge || zoomable.scrollEdge.vertical.let { it == Edge.START || it == Edge.BOTH }
 }
 
+/** Whether a zoomed picture is at the edge that a drag of [total] would go past, and the drag is plainly sideways. */
+private fun CoilZoomState?.pastHorizontalEdge(total: Offset): Boolean {
+    val edge = this?.zoomable?.scrollEdge?.horizontal ?: return false
+    if (abs(total.x) < 2 * abs(total.y)) return false
+    return if (total.x > 0) edge == Edge.START || edge == Edge.BOTH else edge == Edge.END || edge == Edge.BOTH
+}
+
 /**
- * Turns [pager]'s pages by dragging with a mouse, which the pager itself leaves to the wheel; while
- * [enabled] says not, as when the picture is zoomed in, a drag is left to the picture.
+ * Turns [pager]'s pages by a drag the pager itself doesn't take: a mouse's, which it leaves to the
+ * wheel, and a finger's over a zoomed picture. [enabled] is asked with the pointer's type and how
+ * far it has gone once past the slop; when it says not, the drag is left to the picture.
  */
-private fun Modifier.mousePaging(pager: PagerState, enabled: () -> Boolean): Modifier = pointerInput(pager) {
+private fun Modifier.dragPaging(pager: PagerState, enabled: (PointerType, Offset) -> Boolean): Modifier = pointerInput(pager) {
     coroutineScope {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (down.type != PointerType.Mouse || !enabled()) return@awaitEachGesture
             val slop = viewConfiguration.touchSlop
             val tracker = VelocityTracker()
             var total = Offset.Zero
@@ -757,10 +778,14 @@ private fun Modifier.mousePaging(pager: PagerState, enabled: () -> Boolean): Mod
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                 if (!change.pressed) break
-                val delta = change.positionChange()
+                // The picture under a finger takes its drags first; what the pager would have had is read all the same
+                val delta = change.positionChangeIgnoreConsumed()
                 if (!active) {
                     total += delta
-                    if (abs(total.x) > slop && abs(total.x) > abs(total.y)) active = true else if (abs(total.y) > slop) return@awaitEachGesture
+                    if (abs(total.x) > slop || abs(total.y) > slop) {
+                        if (abs(total.x) > abs(total.y) && enabled(down.type, total)) active = true else return@awaitEachGesture
+                    }
+                    if (!active) continue
                 }
                 if (active) {
                     change.consume()
@@ -782,7 +807,7 @@ private fun Modifier.mousePaging(pager: PagerState, enabled: () -> Boolean): Mod
     }
 }
 
-/** How fast a mouse drag let go turns to the next page however little of it shows. */
+/** How fast a paging drag let go turns to the next page however little of it shows. */
 private val MouseFlingVelocity = 400.dp
 
 private suspend fun release(from: Offset, to: Offset, velocity: Offset = Offset.Zero, onFrame: (Offset) -> Unit) {
