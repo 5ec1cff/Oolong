@@ -618,7 +618,7 @@ class ThreadViewModelTest {
         viewModel.onReadUpTo(3)
         val update = viewModel.storeMarkUpdate()
         assertEquals(3L, update?.id)
-        viewModel.leaveUpdatingStoreMark(update!!)
+        viewModel.leaveUpdatingStoreMark(update!!.id)
         viewModel.clear()
         runCurrent()
 

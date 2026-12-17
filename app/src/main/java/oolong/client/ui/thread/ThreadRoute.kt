@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,7 +32,6 @@ import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
 import oolong.client.data.thread.ThreadSort
-import oolong.client.model.Post
 import oolong.client.model.PostContent
 import oolong.client.navigation.ForumKey
 import oolong.client.navigation.Navigator
@@ -126,13 +126,16 @@ fun ThreadRoute(
     }
 
     val storeMarkDialog = rememberDialogState()
-    var storeMarkUpdate by remember { mutableStateOf<Post?>(null) }
+    // Kept with the dialog, which is shown again after the page is made anew, so it never asks about no floor
+    var storeMarkPostId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var storeMarkFloor by rememberSaveable { mutableIntStateOf(0) }
     // Only a stored thread may ask about its store mark on leaving; any other leaves by the navigation's
     // own back, so the gesture peeks
     MyBackHandler(enabled = chrome.surface == ChromeSurface.None && state.thread?.isStored == true) {
         val update = viewModel.storeMarkUpdate()
         if (update != null) {
-            storeMarkUpdate = update
+            storeMarkPostId = update.id
+            storeMarkFloor = update.floor
             storeMarkDialog.show()
         } else {
             navigator.navigateUp()
@@ -140,10 +143,12 @@ fun ThreadRoute(
     }
     ConfirmDialog(
         dialogState = storeMarkDialog,
-        onConfirm = { storeMarkUpdate?.let(viewModel::leaveUpdatingStoreMark) },
+        onConfirm = { storeMarkPostId?.let(viewModel::leaveUpdatingStoreMark) ?: navigator.navigateUp() },
         onCancel = { navigator.navigateUp() },
+        // Going back again leaves without moving the mark, as 取消 does
+        onBack = { navigator.navigateUp() },
     ) {
-        Text(text = stringResource(R.string.message_update_collect_mark, storeMarkUpdate?.floor ?: 0))
+        Text(text = stringResource(R.string.message_update_collect_mark, storeMarkFloor))
     }
 
     val onEvent: (ThreadEvent) -> Unit = remember(viewModel, navigator, context, coroutineScope, listState, reply, copySheets) {
