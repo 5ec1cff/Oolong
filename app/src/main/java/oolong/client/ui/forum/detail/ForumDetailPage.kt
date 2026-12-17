@@ -49,6 +49,7 @@ import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.designsystem.theme.TiebaLiteTheme
+import oolong.client.ui.designsystem.trimToCharacters
 import oolong.client.ui.designsystem.verticalScrollUnderBar
 import oolong.client.util.StringUtil.getShortNumeralString
 import oolong.core.designsystem.theme.Corners
@@ -212,12 +213,14 @@ private fun RowScope.StatCardItem(
             text = statNum.getShortNumeralString(),
             fontSize = 20.sp,
             fontFamily = oolong.client.ui.designsystem.rememberNumeralFontFamily(),
+            modifier = Modifier.trimToCharacters(20.sp),
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = statText,
             fontSize = 12.sp,
-            color = ExtendedTheme.colors.textSecondary
+            color = ExtendedTheme.colors.textSecondary,
+            modifier = Modifier.trimToCharacters(12.sp),
         )
     }
 }
