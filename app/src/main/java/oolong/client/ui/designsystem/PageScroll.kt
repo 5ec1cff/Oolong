@@ -52,8 +52,12 @@ import kotlin.math.abs
 @Stable
 class PageScrollState internal constructor() {
     internal class Source(val scrolled: () -> Int, val scrollable: ScrollableState?, val toTop: (suspend () -> Unit)?) {
-        /** Where the list starts across the page, so the page in view can be told from its neighbours. */
-        var start by mutableFloatStateOf(0f)
+        /**
+         * Where the list starts across the page, so the page in view can be told from its
+         * neighbours. Nowhere until it is placed: a pager composes the page next to the one in view
+         * ahead of time without placing it, and that page must not pass for the one in view.
+         */
+        var start by mutableFloatStateOf(Float.POSITIVE_INFINITY)
     }
 
     private val sources = mutableStateListOf<Source>()
