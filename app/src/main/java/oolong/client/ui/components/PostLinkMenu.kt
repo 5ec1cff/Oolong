@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -34,6 +35,7 @@ import oolong.client.util.TiebaUtil
 internal fun Modifier.postLinkMenu(text: AnnotatedString, layout: () -> TextLayoutResult?): Modifier {
     val menus = LocalContextMenus.current ?: return this
     if (text.getLinkAnnotations(0, text.length).none { it.item is LinkAnnotation.Url }) return this
+    val postItems by rememberUpdatedState(LocalPostMenuItems.current)
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val copy = stringResource(R.string.title_copy_link)
@@ -64,6 +66,7 @@ internal fun Modifier.postLinkMenu(text: AnnotatedString, layout: () -> TextLayo
                         ContextMenuItem(Symbols.Link, open) { link.linkInteractionListener?.onClick(link) },
                     ),
                     anchor = Rect(at, Size.Zero),
+                    postItems = postItems(),
                 )
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 do {

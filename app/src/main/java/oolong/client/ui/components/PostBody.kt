@@ -187,7 +187,7 @@ private fun PostVideo(video: PostContent.Video) {
 
 @Composable
 private fun PostVoice(voice: PostContent.Voice) {
-    VoicePlayer(url = remember(voice) { voiceUrl(voice.md5) }, duration = voice.duration)
+    VoicePlayer(url = remember(voice) { voiceUrl(voice.md5) }, duration = voice.duration, extraMenuItems = LocalPostMenuItems.current)
 }
 
 private val PostContent.Image.aspectRatio: Float

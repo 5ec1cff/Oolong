@@ -114,12 +114,13 @@ fun Modifier.clickMenu(
  */
 @Composable
 fun Modifier.longPressMenu(
-    items: () -> List<ContextMenuItem>,
+    items: () -> List<ContextMenuItem> = { emptyList() },
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     indication: Indication? = LocalIndication.current,
     fromWhole: Boolean = false,
     interactionSource: MutableInteractionSource? = null,
+    postItems: () -> List<ContextMenuItem> = { emptyList() },
 ): Modifier {
     val menus = LocalContextMenus.current
     val coords = rememberCoordinatesRef()
@@ -130,15 +131,17 @@ fun Modifier.longPressMenu(
         }
     }
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
+    fun show(at: Offset): Boolean {
+        val list = items()
+        val post = postItems()
+        if (menus == null || (list.isEmpty() && post.isEmpty())) return false
+        val whole = if (fromWhole) coords.boundsInWindow() else null
+        menus.show(list, anchor = whole ?: Rect(at, Size.Zero), postItems = post)
+        return true
+    }
     return trackCoordinates(coords)
         // A right click opens the same menu where it lands, with no finger to follow
-        .onSecondaryClick(enabled = enabled && menus != null) { at ->
-            val list = items()
-            if (menus != null && list.isNotEmpty()) {
-                val whole = if (fromWhole) coords.boundsInWindow() else null
-                menus.show(list, anchor = whole ?: Rect(coords.localToWindow(at) ?: at, Size.Zero))
-            }
-        }
+        .onSecondaryClick(enabled = enabled && menus != null) { at -> show(coords.localToWindow(at) ?: at) }
         .pointerInput(menus) {
             if (menus == null) return@pointerInput
             awaitEachGesture {
@@ -160,16 +163,7 @@ fun Modifier.longPressMenu(
             indication = indication,
             enabled = enabled,
             onLongClickLabel = stringResource(R.string.btn_more),
-            onLongClick = menus?.let {
-                {
-                    val list = items()
-                    if (list.isNotEmpty()) {
-                        holder.holding = true
-                        val whole = if (fromWhole) coords.boundsInWindow() else null
-                        menus.show(list, anchor = whole ?: Rect(holder.pressAt, Size.Zero))
-                    }
-                }
-            },
+            onLongClick = menus?.let { { holder.holding = show(holder.pressAt) } },
             onClick = { onClick?.invoke() },
         )
 }

@@ -109,6 +109,7 @@ import oolong.client.ui.components.BlockableContent
 import oolong.client.ui.components.PbContentText
 import oolong.client.ui.components.PostBody
 import oolong.client.ui.components.PostImage
+import oolong.client.ui.components.PostMenuBox
 import oolong.client.ui.components.buildChipInlineContent
 import oolong.client.ui.components.relativeTime
 import oolong.client.ui.components.rememberSubPostText
@@ -120,7 +121,6 @@ import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.Reveal
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.condense
-import oolong.client.ui.designsystem.longPressMenu
 import oolong.client.ui.designsystem.rememberNumeralFontFamily
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
@@ -323,11 +323,9 @@ fun ThreadFloor(
                 )
             }
             Column(modifier = Modifier.padding(start = GutterStart, end = 16.dp)) {
-                Box(
-                    modifier = Modifier.longPressMenu(
-                        items = { postMenuItems(labels, context, post, options.hideReply, isStoreMark, canStore, canDelete, shortcuts, onEvent) },
-                        onClick = { onEvent(ThreadEvent.Reply(post)) }.takeIf { !options.hideReply },
-                    ),
+                PostMenuBox(
+                    items = { postMenuItems(labels, context, post, options.hideReply, isStoreMark, canStore, canDelete, shortcuts, onEvent) },
+                    onClick = { onEvent(ThreadEvent.Reply(post)) }.takeIf { !options.hideReply },
                 ) {
                     Row {
                         Spacer(modifier = Modifier.width(Gutter))
@@ -785,7 +783,7 @@ internal fun ClassicSubPostLine(
             withStyle(SpanStyle(color = colors.textSecondary, fontSize = TextStyles.footnote.fontSize)) { append(time.replace(' ', '\u00A0')) }
         }
     }
-    Box(modifier = Modifier.fillMaxWidth().longPressMenu(items = menuItems, onClick = onClick)) {
+    PostMenuBox(items = menuItems, onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         SubPostPreviewBody(subPost, isLz, colors.textSecondary, photoViewData, trailingText = timeText) { paragraph ->
             PbContentText(
                 text = paragraph,
@@ -905,7 +903,10 @@ fun SubPostFloor(
     val glow = colors.accent.copy(alpha = LandedAlpha)
     // The avatar centred in the gutter, as a floor's is; the press shows evenly round the reply
     val avatarInset = (Gutter - SubPostFloorAvatarSize) / 2
-    Row(
+    PostMenuBox(
+        items = menuItems,
+        onClick = onClick,
+        indication = PressFeedback.overlay(Corners.md),
         modifier = modifier
             .fillMaxWidth()
             .padding(start = GutterStart + avatarInset, end = 16.dp, bottom = SubPostFloorGap)
@@ -917,67 +918,67 @@ fun SubPostFloor(
                         drawOutline(outline, glow, alpha = landed.glow.value.coerceIn(0f, 1f))
                     }
                 }
-            }
-            .longPressMenu(items = menuItems, onClick = onClick, indication = PressFeedback.overlay(Corners.md))
-            .padding(ReplyPressPad),
+            },
     ) {
-        // Its top level with the top of the name's characters
-        Avatar(
-            data = StringUtil.getAvatarUrl(subPost.author.portrait),
-            size = SubPostFloorAvatarSize,
-            contentDescription = subPost.author.nameShow.ifEmpty { subPost.author.name },
-            modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenUser),
-        )
-        Spacer(modifier = Modifier.width(avatarInset))
-        Column(modifier = Modifier.weight(1f)) {
-            ProvideTextStyle(TextStyles.nameCompact.copy(color = colors.text)) {
-                UserNameText(
-                    userName = StringUtil.getUsernameAnnotatedString(context, subPost.author.name, subPost.author.nameShow),
-                    userLevel = 0,
-                    isLz = isLz,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenUser)
-                        .trimToCharacters(TextStyles.nameCompact.fontSize),
-                )
-            }
-            val text = rememberSubPostText(subPost, isLz = false, withName = false)
-            if (text.isNotBlank()) {
-                Spacer(modifier = Modifier.height(SubPostFloorNameToBody))
-                PbContentText(
-                    text = text,
-                    style = TextStyles.reply.copy(color = colors.text),
-                    emoticonSize = 0.9f,
-                    modifier = Modifier.trimToCharacters(TextStyles.reply.fontSize),
-                )
-            }
-            images.forEach { image ->
-                PostImage(
-                    image = image,
-                    photoViewData = photoViewData(image),
-                    size = Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth(ReplyImageWidthFraction)
-                        .wrapContentWidth(Alignment.Start)
-                        .heightIn(max = ReplyImageMaxHeight),
-                )
-            }
-            Row(modifier = Modifier.padding(top = ReplyToTime), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = listOfNotNull(
-                        relativeTime(subPost.time),
-                        shownIpLocation(subPost.author.ipLocation),
-                    ).joinToString(" · "),
-                    style = TextStyles.footnote,
-                    color = colors.textSecondary,
-                    modifier = Modifier.weight(1f).trimToCharacters(TextStyles.footnote.fontSize),
-                )
-                // The button pads its icon; shift it so the icon lines up with the text's right edge
-                PostAgreeBtn(
-                    hasAgreed = subPost.agree.agreed,
-                    agreeNum = subPost.agree.count,
-                    onClick = onAgree,
-                    modifier = Modifier.offset(x = 8.dp).overhanging(),
-                )
+        Row(Modifier.padding(ReplyPressPad)) {
+            // Its top level with the top of the name's characters
+            Avatar(
+                data = StringUtil.getAvatarUrl(subPost.author.portrait),
+                size = SubPostFloorAvatarSize,
+                contentDescription = subPost.author.nameShow.ifEmpty { subPost.author.name },
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenUser),
+            )
+            Spacer(modifier = Modifier.width(avatarInset))
+            Column(modifier = Modifier.weight(1f)) {
+                ProvideTextStyle(TextStyles.nameCompact.copy(color = colors.text)) {
+                    UserNameText(
+                        userName = StringUtil.getUsernameAnnotatedString(context, subPost.author.name, subPost.author.nameShow),
+                        userLevel = 0,
+                        isLz = isLz,
+                        modifier = Modifier
+                            .clickable(onClick = onOpenUser)
+                            .trimToCharacters(TextStyles.nameCompact.fontSize),
+                    )
+                }
+                val text = rememberSubPostText(subPost, isLz = false, withName = false)
+                if (text.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(SubPostFloorNameToBody))
+                    PbContentText(
+                        text = text,
+                        style = TextStyles.reply.copy(color = colors.text),
+                        emoticonSize = 0.9f,
+                        modifier = Modifier.trimToCharacters(TextStyles.reply.fontSize),
+                    )
+                }
+                images.forEach { image ->
+                    PostImage(
+                        image = image,
+                        photoViewData = photoViewData(image),
+                        size = Modifier
+                            .padding(top = 8.dp)
+                            .fillMaxWidth(ReplyImageWidthFraction)
+                            .wrapContentWidth(Alignment.Start)
+                            .heightIn(max = ReplyImageMaxHeight),
+                    )
+                }
+                Row(modifier = Modifier.padding(top = ReplyToTime), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = listOfNotNull(
+                            relativeTime(subPost.time),
+                            shownIpLocation(subPost.author.ipLocation),
+                        ).joinToString(" · "),
+                        style = TextStyles.footnote,
+                        color = colors.textSecondary,
+                        modifier = Modifier.weight(1f).trimToCharacters(TextStyles.footnote.fontSize),
+                    )
+                    // The button pads its icon; shift it so the icon lines up with the text's right edge
+                    PostAgreeBtn(
+                        hasAgreed = subPost.agree.agreed,
+                        agreeNum = subPost.agree.count,
+                        onClick = onAgree,
+                        modifier = Modifier.offset(x = 8.dp).overhanging(),
+                    )
+                }
             }
         }
     }
@@ -1011,7 +1012,10 @@ fun SubPostLine(
     // and so does the light when it is the reply landed on
     val landed = LocalLandedFloor.current
     val glow = ExtendedTheme.colors.accent.copy(alpha = LandedAlpha)
-    Box(
+    PostMenuBox(
+        items = menuItems,
+        onClick = onClick,
+        indication = PressFeedback.overlay(Corners.md),
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = ReplyGap)
@@ -1023,11 +1027,9 @@ fun SubPostLine(
                         drawOutline(outline, glow, alpha = landed.glow.value.coerceIn(0f, 1f))
                     }
                 }
-            }
-            .longPressMenu(items = menuItems, onClick = onClick, indication = PressFeedback.overlay(Corners.md))
-            .padding(ReplyPressPad),
+            },
     ) {
-        Column {
+        Column(Modifier.padding(ReplyPressPad)) {
             Row(verticalAlignment = Alignment.Top) {
                 val center = replyLineCenter()
                 Avatar(
@@ -1158,16 +1160,14 @@ fun ThreadFirstPost(
     val context = LocalContext.current
     val shortcuts = LocalBlockShortcuts.current
     val labels = postMenuLabels()
-    Box(
-        modifier = Modifier.longPressMenu(
-            items = {
-                postMenuItems(labels, context, post, options.hideReply, isStoreMark, canStore = true, canDelete, shortcuts) { event ->
-                    onEvent(if (event is ThreadEvent.Reply) ThreadEvent.Reply(null) else event)
-                }
-            },
-            // Replying to the first floor replies to the thread
-            onClick = { onEvent(ThreadEvent.Reply(null)) }.takeIf { !options.hideReply },
-        ),
+    PostMenuBox(
+        items = {
+            postMenuItems(labels, context, post, options.hideReply, isStoreMark, canStore = true, canDelete, shortcuts) { event ->
+                onEvent(if (event is ThreadEvent.Reply) ThreadEvent.Reply(null) else event)
+            }
+        },
+        // Replying to the first floor replies to the thread
+        onClick = { onEvent(ThreadEvent.Reply(null)) }.takeIf { !options.hideReply },
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 24.dp)) {
             FirstPostContent(

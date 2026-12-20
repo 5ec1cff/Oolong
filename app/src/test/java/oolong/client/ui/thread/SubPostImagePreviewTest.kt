@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -34,6 +35,9 @@ import oolong.client.model.SubPost
 import oolong.client.model.TextSpan
 import oolong.client.testing.LegacyAppRule
 import oolong.client.testing.ScreenshotFrame
+import oolong.client.ui.designsystem.ContextMenuItem
+import oolong.client.ui.designsystem.ContextMenus
+import oolong.client.ui.designsystem.LocalContextMenus
 import oolong.client.ui.photoview.LocalPhotoViewer
 import oolong.client.ui.photoview.PhotoViewer
 import org.junit.Before
@@ -61,25 +65,27 @@ class SubPostImagePreviewTest {
     val composeRule = createComposeRule()
 
     private val viewer = PhotoViewer()
+    private val menus = ContextMenus()
     private var openedReplies = 0
 
     @Before
     fun loadImages() = SubPostImagePreviewData.installImages()
 
     private fun show(reply: SubPost, previews: Boolean = true, classic: Boolean = false) {
+        val replyMenu = { listOf(ContextMenuItem(null, "回复评论") { openedReplies++ }) }
         composeRule.setContent {
             ScreenshotFrame {
-                CompositionLocalProvider(LocalPhotoViewer provides viewer) {
+                CompositionLocalProvider(LocalPhotoViewer provides viewer, LocalContextMenus provides menus) {
                     Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
                         if (classic) {
                             ClassicSubPostLine(
                                 reply, isLz = false,
                                 photoViewData = { SubPostImagePreviewData.photos(reply, it) },
-                                onClick = { openedReplies++ }, menuItems = { emptyList() },
+                                onClick = { openedReplies++ }, menuItems = replyMenu,
                             )
                         } else {
                             SubPostLine(
-                                reply, isLz = false, onClick = { openedReplies++ }, menuItems = { emptyList() }, onAgree = {},
+                                reply, isLz = false, onClick = { openedReplies++ }, menuItems = replyMenu, onAgree = {},
                                 imagePreviews = previews,
                                 photoViewData = { image ->
                                     if (previews) SubPostImagePreviewData.photos(reply, image)
@@ -92,6 +98,27 @@ class SubPostImagePreviewTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `a timeline picture has separate picture and reply menus`() = checkPictureMenu(classic = false)
+
+    @Test
+    fun `a classic picture has separate picture and reply menus`() = checkPictureMenu(classic = true)
+
+    private fun checkPictureMenu(classic: Boolean) {
+        show(SubPostImagePreviewData.reply(2), classic = classic)
+        composeRule.onAllNodesWithContentDescription("图片", useUnmergedTree = true)[1].performTouchInput { longClick() }
+        composeRule.runOnIdle {
+            val request = assertNotNull(menus.request)
+            val items = request.items
+            assertEquals(listOf("下载图片", "分享图片", "复制链接", "回复评论"), items.map { it.label })
+            assertEquals(3, request.postStart)
+            assertEquals(null, viewer.opening)
+            assertEquals(0, openedReplies)
+            items.last().onClick()
+            assertEquals(1, openedReplies)
+        }
     }
 
     @Test

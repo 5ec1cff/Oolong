@@ -67,6 +67,7 @@ fun VoicePlayer(
     url: String,
     duration: Int,
     modifier: Modifier = Modifier,
+    extraMenuItems: () -> List<ContextMenuItem> = { emptyList() },
 ) {
     val context = LocalContext.current
     val colors = ExtendedTheme.colors
@@ -97,6 +98,7 @@ fun VoicePlayer(
         modifier = modifier
             .longPressMenu(
                 items = { listOf(ContextMenuItem(Symbols.Download, save) { saveVoice(context, url) }) },
+                postItems = extraMenuItems,
                 onClick = { VoicePlayback.toggle(context, url) },
                 indication = PressFeedback.overlay(SmoothCornerShape.Capsule),
             ),

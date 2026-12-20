@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +57,62 @@ class SubPostsScreenTest {
     @Before
     fun resetCopyAction() = runBlocking {
         Settings.of(RuntimeEnvironment.getApplication()).save(SettingKeys.DefaultPostCopyAction, PostCopyAction.Select.name)
+    }
+
+    private fun longPressLink() {
+        val node = composeRule.onNodeWithText("链接文字", substring = true, useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val index = layout.layoutInput.text.indexOf("链接文字")
+        node.performTouchInput { longClick(layout.getBoundingBox(index).center) }
+    }
+
+    @Test
+    fun `a link menu separates the web link from the floor link`() {
+        val events = mutableListOf<SubPostsEvent>()
+        val text = PostContent.Text(persistentListOf(TextSpan.Link("链接文字", "https://example.com")))
+        val state = loaded.copy(post = loaded.post!!.copy(content = persistentListOf(text)))
+        composeRule.setContent { ScreenshotFrame { ContextMenuHost { SubPostsScreen(state = state, onEvent = { events += it }) } } }
+
+        longPressLink()
+        val links = composeRule.onAllNodesWithText("复制链接").assertCountEquals(2)
+        val open = composeRule.onNodeWithText("打开链接").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val copy = composeRule.onNodeWithText("选择复制").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(links[0].fetchSemanticsNode().boundsInRoot.bottom <= open.top)
+        assertTrue(open.bottom < copy.top)
+        assertTrue(copy.bottom <= links[1].fetchSemanticsNode().boundsInRoot.top)
+        links[1].performTouchInput { click() }
+        assertEquals(listOf<SubPostsEvent>(SubPostsEvent.CopyLink(77)), events)
+    }
+
+    @Test
+    fun `a link in a reply keeps the copy submenu for that reply`() {
+        val events = mutableListOf<SubPostsEvent>()
+        val text = PostContent.Text(persistentListOf(TextSpan.Link("链接文字", "https://example.com")))
+        val reply = loaded.subPosts.items.first().subPost.copy(content = persistentListOf(text))
+        val state = loaded.copy(subPosts = loaded.subPosts.copy(items = persistentListOf(SubPostItem(reply))))
+        composeRule.setContent { ScreenshotFrame { ContextMenuHost { SubPostsScreen(state = state, onEvent = { events += it }) } } }
+
+        longPressLink()
+        composeRule.onNodeWithText("打开链接").assertIsDisplayed()
+        composeRule.onNodeWithText("选择复制").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("更多操作：选择复制").performTouchInput { click() }
+        composeRule.onNodeWithText("全文+链接复制").performClick()
+        assertEquals(listOf<SubPostsEvent>(SubPostsEvent.Copy(loaded.post!!, reply, PostCopyAction.FullWithLink)), events)
+    }
+
+    @Test
+    fun `a voice menu keeps save above the floor actions`() {
+        val events = mutableListOf<SubPostsEvent>()
+        val state = loaded.copy(post = loaded.post!!.copy(content = persistentListOf(PostContent.Voice("test", 23_000))))
+        composeRule.setContent { ScreenshotFrame { ContextMenuHost { SubPostsScreen(state = state, onEvent = { events += it }) } } }
+
+        composeRule.onNodeWithText("0:23").performTouchInput { longClick() }
+        val save = composeRule.onNodeWithText("保存语音").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(save.bottom < composeRule.onNodeWithText("选择复制").fetchSemanticsNode().boundsInRoot.top)
+        composeRule.onNodeWithText("复制链接").performClick()
+        assertEquals(listOf<SubPostsEvent>(SubPostsEvent.CopyLink(77)), events)
     }
 
     @Test

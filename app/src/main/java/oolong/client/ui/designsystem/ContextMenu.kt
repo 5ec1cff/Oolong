@@ -65,6 +65,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -81,9 +82,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toRect
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.ExperimentalHazeApi
@@ -172,6 +177,8 @@ class ContextMenuPreview(
 @Immutable
 internal class ContextMenuRequest(
     val items: List<ContextMenuItem>,
+    /** First post action, zero for a post alone and null for other menus. */
+    val postStart: Int?,
     /** What the menu grows out of, in the window: a button, or an empty rect where a finger pressed. */
     val anchor: Rect,
     /** The button's icon, which the menu swallows as it opens and gives back as it closes. */
@@ -242,6 +249,9 @@ class ContextMenus internal constructor() {
      * stays in charge until it lifts: report it with [moveFinger] and [liftFinger]. With a
      * [preview], the menu sits under it instead, on the side of the press.
      *
+     * [postItems] opens beside the pressed element's actions, or on its own for plain text.
+     * Above the finger both menus put their first action at the bottom.
+     *
      * @return the menu's id, for [isShowing]
      */
     fun show(
@@ -250,6 +260,7 @@ class ContextMenus internal constructor() {
         icon: ImageVector? = null,
         preview: ContextMenuPreview? = null,
         iconTint: Color = Color.Unspecified,
+        postItems: List<ContextMenuItem> = emptyList(),
     ): Long {
         finger = null
         // Asked again from the same button while it shrinks away, the menu grows back from where
@@ -261,7 +272,9 @@ class ContextMenus internal constructor() {
             return current.id
         }
         handingOver = null
-        request = ContextMenuRequest(items, anchor, icon, iconTint, preview, ++shown)
+        val postStart = items.size.takeIf { postItems.isNotEmpty() }
+        val actions = if (postStart == null) items else items + postItems
+        request = ContextMenuRequest(actions, postStart, anchor, icon, iconTint, preview, ++shown)
         return shown
     }
 
@@ -488,8 +501,6 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
     }
 
     val items = request.items
-    // How many common actions head the menu in one row
-    val compactCount = remember(items) { items.takeWhile { it.compact && it.icon != null }.size }
     // The item whose children show over the menu, and how far they have come out of its row
     var opened by remember { mutableStateOf<Int?>(null) }
     val sub = remember { Animatable(0f) }
@@ -512,15 +523,18 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
     // which moves them on screen without laying them out again.
     val itemPlaces = remember { mutableStateListOf(*Array(items.size) { Rect.Zero }) }
     val arrowPlaces = remember { mutableStateListOf(*Array(items.size) { Rect.Zero }) }
-    var itemsCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val geometry = remember { MenuGeometry() }
-    fun targetAt(local: Offset): MenuTarget? {
-        val index = itemPlaces.indexOfFirst { it.contains(local) }.takeIf { it >= 0 } ?: return null
+    val split = request.postStart?.takeIf { it > 0 }
+    val geometry = remember { MenuGeometry(0 until (split ?: items.size)) }
+    val post = remember { split?.let { MenuGeometry(it until items.size) } }
+    fun MenuGeometry.targetAt(local: Offset): MenuTarget? {
+        val index = indices.firstOrNull { itemPlaces[it].contains(local) } ?: return null
         return MenuTarget(index, arrowPlaces[index].contains(local))
     }
     fun itemAt(position: Offset): MenuTarget? {
-        val local = position - origin - geometry.bounds.topLeft
-        return targetAt(local)
+        val point = position - origin
+        val menu = if (post != null && point in post.bounds) post else geometry
+        if (point !in menu.bounds) return null
+        return menu.targetAt(point - menu.bounds.topLeft)
     }
     val run: (MenuTarget) -> Unit = { target ->
         val index = target.index
@@ -534,7 +548,6 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
     }
     // A finger pressed on the open menu, as against the one still down from the long press
     var pressedOn by remember { mutableStateOf<MenuTarget?>(null) }
-    val itemsScroll = rememberScrollState()
     val hovered = (menus.finger?.let(::itemAt) ?: pressedOn)?.index
     LaunchedEffect(hovered) {
         if (hovered != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -577,30 +590,125 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
     val insets = WindowInsets.safeDrawing
     val anchor = request.anchor.translate(-origin)
 
+    @Composable
+    fun MenuGlass(geometry: MenuGeometry) {
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    val g = grow.value.coerceIn(0f, 1f)
+                    shape = geometry.glassClip()
+                    clip = true
+                    shadowElevation = (if (colors.isNightMode) 32.dp else 24.dp).toPx() * g
+                    // A button has no backing of its own, so the drop condenses out of nothing
+                    // around its icon, and melts back into it; with motion reduced it only fades
+                    alpha = if (reduced) g else if (fromButton) (g / DropFadeIn).coerceIn(0f, 1f) else 1f
+                    ambientShadowColor = MenuShadow
+                    spotShadowColor = MenuShadow
+                }
+                .menuGlass(backdrop)
+                .drawWithContent {
+                    drawContent()
+                    val edge = geometry.glassClip().createOutline(size, layoutDirection, this)
+                    drawOutline(edge, colors.glassEdge, style = Stroke(width = 0.5.dp.toPx() * 2))
+                },
+        )
+    }
+
+    @Composable
+    fun MenuItems(geometry: MenuGeometry) {
+        val itemsScroll = rememberScrollState()
+        var itemsCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        val indices = geometry.indices
+        // Only the first few common actions can share a compact row.
+        val compactCount = remember { indices.takeWhile { items[it].compact && items[it].icon != null }.size }
+        val reversed = geometry.reversed
+        // The items, at their final size and place, scaled into the glass and clipped by it
+        Column(
+            modifier = Modifier
+                .graphicsLayer {
+                    val g = grow.value
+                    val bounds = geometry.bounds
+                    val glass = geometry.glass
+                    // As wide as the glass, from its top left corner
+                    val scale = if (bounds.width > 0f) glass.width / bounds.width else 1f
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    translationX = glass.left - bounds.left
+                    translationY = glass.top - bounds.top
+                    shape = GlassClip(geometry, scale)
+                    clip = true
+                    alpha = (if (reduced) g.coerceIn(0f, 1f) else ((g - 0.2f) / 0.3f).coerceIn(0f, 1f)) * lerp(1f, UnderAlpha, sub.value)
+                    // Under open children the menu stays in sight, blurred, as what they came from
+                    val blur = (if (reduced) 0f else IconBlur.toPx() * (1f - ((g - 0.45f) / 0.4f).coerceIn(0f, 1f))) + (if (reduced) 0f else UnderBlur.toPx() * sub.value)
+                    renderEffect = blurEffect(blur)
+                }
+                // Inside the scaling, so items are measured against the menu as laid out
+                .onPlaced { itemsCoordinates = it }
+                .slideToPick(
+                    scroll = itemsScroll,
+                    at = { geometry.targetAt(it) },
+                    onOver = { pressedOn = it },
+                    onPick = run,
+                )
+                // Wide enough for the head row's labels, which a narrow menu would cut short
+                .widthIn(min = if (post == null) MenuMinWidth else 0.dp, max = maxOf(MenuMaxWidth, CompactCellMinWidth * compactCount + 12.dp))
+                .width(IntrinsicSize.Max)
+                // A menu longer than the screen scrolls
+                .verticalScroll(itemsScroll, reverseScrolling = reversed)
+                .padding(vertical = 6.dp),
+        ) {
+            // The common actions at the head, side by side in one row
+            if (compactCount > 0) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                    for (index in indices.take(compactCount)) {
+                        CompactMenuCell(
+                            item = items[index],
+                            highlighted = hovered == index,
+                            onClick = { run(MenuTarget(index)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .onGloballyPositioned { cell ->
+                                    itemsCoordinates?.let { itemPlaces[index] = it.localBoundingBoxOf(cell) }
+                                },
+                        )
+                    }
+                }
+                if (compactCount < indices.count()) {
+                    Divider(color = colors.divider, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                }
+            }
+            val rows = (indices.first + compactCount)..indices.last
+            val order = if (reversed) rows.reversed() else rows
+            for (index in order) {
+                val item = items[index]
+                // A divider belongs between the same two actions in either direction.
+                if (index != order.first && items[if (reversed) index + 1 else index].startsGroup) {
+                    Divider(color = colors.divider, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+                }
+                MenuRow(
+                    item = item,
+                    highlighted = hovered == index,
+                    onClick = { run(MenuTarget(index)) },
+                    onArrowClick = if (item.childrenOnArrow) ({ run(MenuTarget(index, arrow = true)) }) else null,
+                    arrowModifier = Modifier.onGloballyPositioned { arrow ->
+                        itemsCoordinates?.let { arrowPlaces[index] = it.localBoundingBoxOf(arrow) }
+                    },
+                    modifier = Modifier
+                        .onGloballyPositioned { row ->
+                            itemsCoordinates?.let { itemPlaces[index] = it.localBoundingBoxOf(row) }
+                        }
+                        // Its children's head stands in for it while they show
+                        .graphicsLayer { alpha = if (opened == index) 0f else 1f },
+                )
+            }
+        }
+    }
+
     Layout(
         modifier = Modifier.fillMaxSize(),
         content = {
-            // The glass
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val g = grow.value.coerceIn(0f, 1f)
-                        shape = geometry.glassClip()
-                        clip = true
-                        shadowElevation = (if (colors.isNightMode) 32.dp else 24.dp).toPx() * g
-                        // A button has no backing of its own, so the drop condenses out of nothing
-                        // around its icon, and melts back into it; with motion reduced it only fades
-                        alpha = if (reduced) g else if (fromButton) (g / DropFadeIn).coerceIn(0f, 1f) else 1f
-                        ambientShadowColor = MenuShadow
-                        spotShadowColor = MenuShadow
-                    }
-                    .menuGlass(backdrop)
-                    .drawWithContent {
-                        drawContent()
-                        val edge = geometry.glassClip().createOutline(size, layoutDirection, this)
-                        drawOutline(edge, colors.glassEdge, style = Stroke(width = 0.5.dp.toPx() * 2))
-                    },
-            )
+            MenuGlass(geometry)
             // The button's icon, swallowed by the glass
             Box {
                 request.icon?.let { icon ->
@@ -629,84 +737,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                     )
                 }
             }
-            // The items, at their final size and place, scaled into the glass and clipped by it
-            Column(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val g = grow.value
-                        val bounds = geometry.bounds
-                        val glass = geometry.glass
-                        // As wide as the glass, from its top left corner
-                        val scale = if (bounds.width > 0f) glass.width / bounds.width else 1f
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        translationX = glass.left - bounds.left
-                        translationY = glass.top - bounds.top
-                        shape = GlassClip(geometry, scale)
-                        clip = true
-                        alpha = (if (reduced) g.coerceIn(0f, 1f) else ((g - 0.2f) / 0.3f).coerceIn(0f, 1f)) * lerp(1f, UnderAlpha, sub.value)
-                        // Under open children the menu stays in sight, blurred, as what they came from
-                        val blur = (if (reduced) 0f else IconBlur.toPx() * (1f - ((g - 0.45f) / 0.4f).coerceIn(0f, 1f))) + (if (reduced) 0f else UnderBlur.toPx() * sub.value)
-                        renderEffect = blurEffect(blur)
-                    }
-                    // Inside the scaling, so items are measured against the menu as laid out
-                    .onPlaced { itemsCoordinates = it }
-                    .slideToPick(
-                        scroll = itemsScroll,
-                        at = ::targetAt,
-                        onOver = { pressedOn = it },
-                        onPick = run,
-                    )
-                    // Wide enough for the head row's labels, which a narrow menu would cut short
-                    .widthIn(min = MenuMinWidth, max = maxOf(MenuMaxWidth, CompactCellMinWidth * compactCount + 12.dp))
-                    .width(IntrinsicSize.Max)
-                    // A menu longer than the screen scrolls
-                    .verticalScroll(itemsScroll)
-                    .padding(vertical = 6.dp),
-            ) {
-                // The common actions at the head, side by side in one row
-                if (compactCount > 0) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                        for (index in 0 until compactCount) {
-                            CompactMenuCell(
-                                item = items[index],
-                                highlighted = hovered == index,
-                                onClick = { run(MenuTarget(index)) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .onGloballyPositioned { cell ->
-                                        itemsCoordinates?.let { itemPlaces[index] = it.localBoundingBoxOf(cell) }
-                                    },
-                            )
-                        }
-                    }
-                    if (compactCount < items.size) {
-                        Divider(color = colors.divider, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
-                    }
-                }
-                items.forEachIndexed { index, item ->
-                    if (index < compactCount) return@forEachIndexed
-                    if (item.startsGroup && index > compactCount) {
-                        Divider(color = colors.divider, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
-                    }
-                    MenuRow(
-                        item = item,
-                        highlighted = hovered == index,
-                        onClick = { run(MenuTarget(index)) },
-                        onArrowClick = if (item.childrenOnArrow) ({ run(MenuTarget(index, arrow = true)) }) else null,
-                        arrowModifier = Modifier.onGloballyPositioned { arrow ->
-                            itemsCoordinates?.let { arrowPlaces[index] = it.localBoundingBoxOf(arrow) }
-                        },
-                        modifier = Modifier
-                            .onGloballyPositioned { row ->
-                                itemsCoordinates?.let { itemPlaces[index] = it.localBoundingBoxOf(row) }
-                            }
-                            // Its children's head stands in for it while they show
-                            .graphicsLayer { alpha = if (opened == index) 0f else 1f },
-                    )
-                }
-            }
+            MenuItems(geometry)
             // The preview, at its final size and place, carried by the pressed thing's bounds
             Box(
                 modifier = Modifier.graphicsLayer {
@@ -751,6 +782,10 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                     }
                 }
             }
+            if (post != null) {
+                MenuGlass(post)
+                MenuItems(post)
+            }
         },
     ) { measurables, constraints ->
         val (glassMeasurable, iconMeasurable, itemsMeasurable, previewMeasurable) = measurables
@@ -777,6 +812,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
         val fromRight = anchor.center.x > constraints.maxWidth / 2
         val bounds: Rect
         val items: Placeable
+        var postRows: Placeable? = null
         val previewPlaceable = if (preview != null) {
             val menuGap = PreviewGap.toPx()
             // How tall the menu would be unscrolled, to share the room with the preview
@@ -821,6 +857,28 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                 bounds = Rect(Offset(if (fromRight) final.right - size.width else final.left, final.bottom + menuGap), size)
                 placeable
             }
+        } else if (post != null) {
+            val safe = IntRect(
+                margin.roundToInt(), top.roundToInt(),
+                (constraints.maxWidth - margin).roundToInt().coerceAtLeast(margin.roundToInt()),
+                bottom.roundToInt().coerceAtLeast(top.roundToInt()),
+            )
+            fun Measurable.naturalSize(): IntSize {
+                val width = maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(safe.width)
+                return IntSize(width, maxIntrinsicHeight(width))
+            }
+            val postMeasurable = measurables[5]
+            val layout = layoutPostMenus(
+                safe, anchor.center.round(), itemsMeasurable.naturalSize(), postMeasurable.naturalSize(),
+                gap.roundToInt(), PostMenuGap.roundToPx(), (ItemHeight + 12.dp).roundToPx(),
+            )
+            bounds = layout.element.toRect()
+            post.bounds = layout.post.toRect()
+            geometry.reversed = layout.elementAbove
+            post.reversed = layout.postAbove
+            items = itemsMeasurable.measure(Constraints.fixed(layout.element.width, layout.element.height))
+            postRows = postMeasurable.measure(Constraints.fixed(layout.post.width, layout.post.height))
+            previewMeasurable.measure(Constraints.fixed(0, 0))
         } else {
             items = itemsMeasurable.measure(Constraints(maxHeight = room.roundToInt()))
             val size = Size(items.width.toFloat(), items.height.toFloat())
@@ -830,6 +888,7 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
                 else -> anchor.left
             }.coerceIn(margin, (constraints.maxWidth - size.width - margin).coerceAtLeast(margin))
             val below = (if (fromButton) anchor.top else anchor.center.y + gap) + size.height <= bottom
+            geometry.reversed = request.postStart == 0 && !below
             val y = when {
                 below && fromButton -> anchor.top
                 below -> anchor.center.y + gap
@@ -841,53 +900,62 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
         }
         // With motion reduced the glass is where it ends up from the start, only fading in
         val g = if (reduced && grow.value > 0f) 1f else grow.value
-        val glass: Rect
-        val corner: Float
-        if (fromButton) {
-            // Starts as a round drop around the button's icon; out of something wide, such as a
-            // setting's value and its arrows, as a capsule over all of it
-            val start = if (anchor.isWide) anchor.size else Size(anchor.minDimension, anchor.minDimension)
-            val m = if (reduced) 1f else move.value
-            val center = Offset(lerp(anchor.center.x, bounds.center.x, m), lerp(anchor.center.y, bounds.center.y, m))
-            val half = Offset(lerp(start.width, bounds.width, g), lerp(start.height, bounds.height, g)) / 2f
-            glass = Rect(center - half, center + half)
-            // Round while small, like a drop, easing into the menu's corners
-            corner = min(glass.minDimension / 2, lerp(start.minDimension / 2, Radius.lg.toPx(), g.coerceIn(0f, 1f)))
-        } else {
-            // Grows evenly out of the point of the menu nearest the finger, or under a preview
-            // out of its top edge
-            val pivot = Offset(
-                anchor.center.x.coerceIn(bounds.left, bounds.right),
-                if (preview != null) bounds.top else anchor.center.y.coerceIn(bounds.top, bounds.bottom),
+        fun MenuGeometry.measureGlass(surface: Measurable): Placeable {
+            val bounds = this.bounds
+            val glass: Rect
+            val corner: Float
+            if (fromButton) {
+                // Starts as a round drop around the button's icon; out of something wide, such as a
+                // setting's value and its arrows, as a capsule over all of it
+                val start = if (anchor.isWide) anchor.size else Size(anchor.minDimension, anchor.minDimension)
+                val m = if (reduced) 1f else move.value
+                val center = Offset(lerp(anchor.center.x, bounds.center.x, m), lerp(anchor.center.y, bounds.center.y, m))
+                val half = Offset(lerp(start.width, bounds.width, g), lerp(start.height, bounds.height, g)) / 2f
+                glass = Rect(center - half, center + half)
+                // Round while small, like a drop, easing into the menu's corners
+                corner = min(glass.minDimension / 2, lerp(start.minDimension / 2, Radius.lg.toPx(), g.coerceIn(0f, 1f)))
+            } else {
+                // Grows evenly out of the point of the menu nearest the finger, or under a preview
+                // out of its top edge
+                val pivot = Offset(
+                    anchor.center.x.coerceIn(bounds.left, bounds.right),
+                    if (preview != null) bounds.top else anchor.center.y.coerceIn(bounds.top, bounds.bottom),
+                )
+                glass = Rect(
+                    lerp(pivot.x, bounds.left, g),
+                    lerp(pivot.y, bounds.top, g),
+                    lerp(pivot.x, bounds.right, g),
+                    lerp(pivot.y, bounds.bottom, g),
+                )
+                corner = Radius.lg.toPx() * g.coerceAtLeast(0f)
+            }
+            // All the room the glass takes, from a button's drop to the menu, and a little more for
+            // the springs carrying it past
+            val area = (if (fromButton) bounds.union(if (anchor.isWide) anchor else Rect(anchor.center, anchor.minDimension / 2)) else bounds)
+                .inflate(GlassSlack.toPx())
+            this.glass = glass
+            this.corner = corner
+            this.area = area
+            return surface.measure(
+                Constraints.fixed(area.width.roundToInt().coerceAtLeast(0), area.height.roundToInt().coerceAtLeast(0)),
             )
-            glass = Rect(
-                lerp(pivot.x, bounds.left, g),
-                lerp(pivot.y, bounds.top, g),
-                lerp(pivot.x, bounds.right, g),
-                lerp(pivot.y, bounds.bottom, g),
-            )
-            corner = Radius.lg.toPx() * g.coerceAtLeast(0f)
         }
-        // All the room the glass takes, from a button's drop to the menu, and a little more for
-        // the springs carrying it past
-        val area = (if (fromButton) bounds.union(if (anchor.isWide) anchor else Rect(anchor.center, anchor.minDimension / 2)) else bounds)
-            .inflate(GlassSlack.toPx())
         geometry.bounds = bounds
-        menus.bounds = bounds
-        geometry.glass = glass
-        geometry.corner = corner
-        geometry.area = area
-        val glassPlaceable = glassMeasurable.measure(
-            Constraints.fixed(area.width.roundToInt().coerceAtLeast(0), area.height.roundToInt().coerceAtLeast(0)),
-        )
+        menus.bounds = (post?.bounds?.union(bounds) ?: bounds).translate(origin)
+        val glassPlaceable = geometry.measureGlass(glassMeasurable)
+        val postGlass = post?.measureGlass(measurables[4])
         val icon = iconMeasurable.measure(Constraints())
         layout(constraints.maxWidth, constraints.maxHeight) {
-            glassPlaceable.place(area.left.roundToInt(), area.top.roundToInt())
+            glassPlaceable.place(geometry.area.left.roundToInt(), geometry.area.top.roundToInt())
             icon.place(
                 (anchor.center.x - icon.width / 2f).roundToInt(),
                 (anchor.center.y - icon.height / 2f).roundToInt(),
             )
             items.place(bounds.left.roundToInt(), bounds.top.roundToInt())
+            if (post != null) {
+                postGlass?.place(post.area.left.roundToInt(), post.area.top.roundToInt())
+                postRows?.place(post.bounds.left.roundToInt(), post.bounds.top.roundToInt())
+            }
             previewPlaceable.place(
                 (if (preview != null) geometry.preview.left else 0f).roundToInt(),
                 (if (preview != null) geometry.preview.top else 0f).roundToInt(),
@@ -898,10 +966,11 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
     val open = opened
     val openRow = open?.let { itemPlaces.getOrNull(it) }
     if (open != null && openRow != null) {
+        val owner = if (post != null && open in post.indices) post else geometry
         ChildMenu(
             item = items[open],
-            from = openRow.translate(geometry.bounds.topLeft),
-            menu = geometry.bounds,
+            from = openRow.translate(owner.bounds.topLeft),
+            menu = owner.bounds,
             progress = { sub.value },
             backdrop = backdrop,
             onFold = ::foldChildren,
@@ -910,8 +979,8 @@ private fun ContextMenuOverlay(menus: ContextMenus, request: ContextMenuRequest,
             },
             // Closing the menu carries them along with its items, into the same drop
             modifier = Modifier.graphicsLayer {
-                val bounds = geometry.bounds
-                val glass = geometry.glass
+                val bounds = owner.bounds
+                val glass = owner.glass
                 val scale = if (bounds.width > 0f) glass.width / bounds.width else 1f
                 scaleX = scale
                 scaleY = scale
@@ -1312,7 +1381,8 @@ private fun Modifier.previewBackdrop(backdrop: HazeState): Modifier {
  * Where the menu's parts are, worked out in layout and drawn from. State, so that what draws them
  * follows every change: the drop keeps moving home after it has stopped shrinking.
  */
-private class MenuGeometry {
+private class MenuGeometry(val indices: IntRange) {
+    var reversed by mutableStateOf(false)
     var bounds by mutableStateOf(Rect.Zero)
     var glass by mutableStateOf(Rect.Zero)
     var corner by mutableFloatStateOf(0f)
@@ -1393,6 +1463,7 @@ private val PreviewBackdropBlur = 20.dp
 private const val PreviewDim = 0.12f
 private const val PreviewDimNight = 0.3f
 private val FingerGap = 20.dp
+private val PostMenuGap = 12.dp
 private val Margin = 12.dp
 private val IconBlur = 20.dp
 private val MenuMinWidth = 180.dp

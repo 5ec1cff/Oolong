@@ -35,7 +35,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
@@ -72,13 +71,10 @@ import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.trackCoordinates
 import oolong.client.ui.photoview.LocalPhotoFloors
 import oolong.client.ui.photoview.LocalPhotoViewer
-import oolong.client.ui.photoview.PhotoPeek
 import oolong.client.ui.photoview.PhotoThumbnail
 import oolong.client.ui.photoview.photoMenuItems
-import oolong.client.ui.photoview.photoPreview
 import oolong.client.util.NetworkUtil
 import oolong.core.designsystem.theme.Motion
-import kotlin.math.abs
 
 /** How much black lies over pictures in night mode, when the user asks for it. */
 private const val NightDim = 0.3f
@@ -239,7 +235,6 @@ fun NetworkImage(
             var menuOpen: Boolean = false
             var pressedAt: Offset = Offset.Zero
             var dragShadow: Bitmap? = null
-            var peek: PhotoPeek? = null
         }
     }
 
@@ -261,7 +256,11 @@ fun NetworkImage(
     }
     val haptic = LocalHapticFeedback.current
     val menus = LocalContextMenus.current
+    val postItems by rememberUpdatedState(LocalPostMenuItems.current)
     val originUrl = photoViewData?.picItems?.getOrNull(photoViewData.index)?.originUrl
+    fun showMenu(url: String, at: Offset) {
+        menus?.show(photoMenuItems(context, url), anchor = Rect(at, Size.Zero), postItems = postItems())
+    }
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val floors = LocalPhotoFloors.current
@@ -280,27 +279,6 @@ fun NetworkImage(
         }
     }
     val moreLabel = stringResource(R.string.btn_more)
-    val density = LocalDensity.current
-    // The picture's menu for a press [at] in the window, under a look at the picture where the
-    // thumbnail is only part of it
-    val showMenu: (Offset) -> Unit = { at ->
-        val from = coords.windowRect()
-        val aspect = layoutHolder.aspectRatio
-        val peek = if (viewer != null && contentScale == ContentScale.Crop && from != null && aspect > 0f) PhotoPeek(at, density) else null
-        layoutHolder.peek = peek
-        if (menus != null && originUrl != null) {
-            menus.show(
-                items = photoMenuItems(context, originUrl),
-                anchor = Rect(at, Size.Zero),
-                preview = if (peek == null || from == null || viewer == null || photoViewData == null) null else {
-                    photoPreview(peek, originUrl, from, aspect, layoutHolder.memoryCacheKey) { place, share ->
-                        viewer.open(photoViewData, from = place, thumbnail = layoutHolder.memoryCacheKey, aspect = aspect, floors = floors, share = share)
-                        menus.handOver { viewer.awaitSettled() }
-                    }
-                },
-            )
-        }
-    }
 
     Box(
         modifier = Modifier
@@ -324,7 +302,7 @@ fun NetworkImage(
                                         }
                                         if (layoutHolder.menuOpen) layoutHolder.dragShadow = loaded
                                     }
-                                    showMenu(anchorAt)
+                                    showMenu(originUrl, anchorAt)
                                 }
                             }
                         } else {
@@ -337,8 +315,7 @@ fun NetworkImage(
             // A right click opens the menu where it lands; with no finger held, nothing drags out
             .onSecondaryClick(enabled = enableClick && menus != null && originUrl != null && shouldLoad) { at ->
                 if (menus != null && originUrl != null) {
-                    showMenu(coords.localToWindow(at) ?: at)
-                    layoutHolder.peek?.fingerLifted()
+                    showMenu(originUrl, coords.localToWindow(at) ?: at)
                 }
             }
             // The taps above, for screen readers too; the menu opens at the picture's middle
@@ -351,8 +328,7 @@ fun NetworkImage(
                     if (menus != null && originUrl != null && shouldLoad) {
                         onLongClick(label = moreLabel) {
                             val center = coords.windowRect()?.center ?: Offset.Zero
-                            showMenu(center)
-                            layoutHolder.peek?.fingerLifted()
+                            showMenu(originUrl, center)
                             true
                         }
                     }
@@ -370,28 +346,21 @@ fun NetworkImage(
                             if (layoutHolder.menuOpen) menus.liftFinger(coords.localToWindow(change.position) ?: change.position)
                             layoutHolder.menuOpen = false
                             layoutHolder.dragShadow = null
-                            layoutHolder.peek?.fingerLifted()
-                            layoutHolder.peek = null
                             break
                         }
                         if (!layoutHolder.menuOpen) continue
                         val position = coords.localToWindow(change.position) ?: continue
                         val moved = position - layoutHolder.pressedAt
-                        // Up and down, the finger reads a tall picture held up
-                        val peek = layoutHolder.peek
-                        peek?.fingerAt(position)
-                        val reading = peek?.isTall == true && abs(moved.y) >= abs(moved.x)
                         // Away from the press and not toward the menu, the finger lifts the picture
                         // itself: the menu goes and the picture drags out, for an app beside this one
                         val towardMenu = menus.bounds?.let {
                             it.inflate(menuMargin).contains(position) ||
                                 it.distanceTo(layoutHolder.pressedAt) - it.distanceTo(position) > moved.getDistance() / 2
                         } == true
-                        if (originUrl != null && !reading && !towardMenu && moved.getDistance() > dragDistance) {
+                        if (originUrl != null && !towardMenu && moved.getDistance() > dragDistance) {
                             val shadow = layoutHolder.dragShadow
                             layoutHolder.menuOpen = false
                             layoutHolder.dragShadow = null
-                            layoutHolder.peek = null
                             menus.dismiss()
                             view.startPictureDrag(original = originUrl, shownUrl = imageUri, shown = shadow)
                             break
