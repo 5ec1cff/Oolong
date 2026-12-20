@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -40,6 +41,7 @@ import oolong.client.arch.LoadState
 import oolong.client.model.ForumTab
 import oolong.client.navigation.transition.FramedSinglePaneSceneStrategy
 import oolong.client.navigation.transition.FullScreenBackAction
+import oolong.client.navigation.transition.FullScreenBackDefaults
 import oolong.client.navigation.transition.FullScreenBackState
 import oolong.client.navigation.transition.LocalFullScreenBack
 import oolong.client.navigation.transition.LocalPageOrigins
@@ -545,15 +547,49 @@ class FullScreenBackTest {
     }
 
     @Test
-    fun `even a fast swipe below twenty five percent returns to the current page`() {
+    fun `a fast rightward swipe below twenty five percent finishes returning`() {
         show()
         composeRule.onRoot().performTouchInput {
-            swipe(Offset(width * 0.1f, 700f), Offset(width * 0.34f, 700f), durationMillis = 32)
+            swipe(Offset(width * 0.1f, 700f), Offset(width * 0.34f, 700f), durationMillis = 48)
+        }
+        composeRule.runOnIdle { assertEquals(1, stack.size) }
+    }
+
+    @Test
+    fun `a short fast drag held still before release stays on the page`() {
+        show()
+        composeRule.onRoot().performTouchInput {
+            down(Offset(width * 0.1f, 700f))
+            repeat(3) { moveBy(Offset(width * 0.08f, 0f), delayMillis = 16) }
+            advanceEventTime(200)
+            up()
         }
         composeRule.runOnIdle {
             assertEquals(2, stack.size)
             assertFalse(swipe.holding)
         }
+    }
+
+    @Test
+    fun `only a fast mainly rightward fling can finish a short drag`() {
+        assertTrue(swipe.start("page", root = false, width = 1_000f))
+        swipe.offset = 200f
+        assertFalse(swipe.shouldComplete(Velocity(3_499f, 0f)))
+        assertTrue(swipe.shouldComplete(Velocity(3_500f, -3_500f)))
+        assertFalse(swipe.shouldComplete(Velocity(3_500f, -4_000f)))
+        assertFalse(swipe.shouldComplete(Velocity(-4_000f, 0f)))
+        swipe.offset = 300f
+        assertTrue(swipe.shouldComplete(Velocity(-4_000f, 0f)))
+    }
+
+    @Test
+    fun `settling time follows the distance left to the chosen edge`() {
+        assertEquals(180, FullScreenBackDefaults.settleDurationMillis(0.1f, complete = true))
+        assertEquals(100, FullScreenBackDefaults.settleDurationMillis(0.5f, complete = true))
+        assertEquals(50, FullScreenBackDefaults.settleDurationMillis(0.9f, complete = true))
+        assertEquals(120, FullScreenBackDefaults.settleDurationMillis(0.2f, complete = false))
+        assertEquals(160, FullScreenBackDefaults.settleDurationMillis(0.5f, complete = false))
+        assertEquals(320, FullScreenBackDefaults.settleDurationMillis(1f, complete = false))
     }
 
     @Test
@@ -571,9 +607,9 @@ class FullScreenBackTest {
         assertEquals(0.4f, swipe.scrimAlpha, 0.001f)
         swipe.offset = 250f
         assertEquals(0.3f, swipe.scrimAlpha, 0.001f)
-        assertFalse(swipe.shouldComplete)
+        assertFalse(swipe.shouldComplete(Velocity.Zero))
         swipe.offset = 1_000f
         assertEquals(0f, swipe.scrimAlpha)
-        assertTrue(swipe.shouldComplete)
+        assertTrue(swipe.shouldComplete(Velocity.Zero))
     }
 }

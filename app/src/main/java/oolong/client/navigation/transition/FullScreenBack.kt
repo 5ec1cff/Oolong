@@ -36,11 +36,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -51,9 +54,13 @@ import kotlin.math.abs
 /** The full-screen gesture's tuning values, separate from the system predictive-back preview. */
 internal object FullScreenBackDefaults {
     const val CompleteThreshold = 0.25f
+    const val FlingVelocityPxPerSecond = 3_500f
     const val InitialScrimTransparency = 0.6f
     const val InitialScrimAlpha = 1f - InitialScrimTransparency
-    const val SettleDurationMillis = 180
+
+    fun settleDurationMillis(progress: Float, complete: Boolean): Int =
+        if (complete) (200 * (1f - progress)).toInt().coerceAtLeast(50)
+        else (320 * progress).toInt().coerceAtLeast(120)
 }
 
 /** Separate from PagePeek so a full-screen drag does not change the system back animation. */
@@ -74,7 +81,10 @@ class FullScreenBackState {
     private var width by mutableFloatStateOf(0f)
     val progress: Float get() = if (width > 0f) (offset / width).coerceIn(0f, 1f) else 0f
     val scrimAlpha: Float get() = FullScreenBackDefaults.InitialScrimAlpha * (1f - progress)
-    internal val shouldComplete: Boolean get() = progress > FullScreenBackDefaults.CompleteThreshold
+    internal fun shouldComplete(velocity: Velocity): Boolean =
+        progress > FullScreenBackDefaults.CompleteThreshold ||
+            (velocity.x >= FullScreenBackDefaults.FlingVelocityPxPerSecond && velocity.x >= abs(velocity.y))
+
     internal val holding get() = topKey != null
     internal var prepareRoot: () -> Boolean = { false }
     internal var restoreWindow: () -> Unit = {}
@@ -194,7 +204,8 @@ internal fun SwipeBackPage(
         state.settling = true
         animation = scope.launch {
             val value = Animatable(state.offset)
-            value.animateTo(if (complete) width else 0f, tween(FullScreenBackDefaults.SettleDurationMillis)) { state.offset = this.value }
+            val duration = FullScreenBackDefaults.settleDurationMillis(state.progress, complete)
+            value.animateTo(if (complete) width else 0f, tween(duration)) { state.offset = this.value }
             if (complete) {
                 state.settling = false
                 state.hidden = true
@@ -224,10 +235,12 @@ internal fun SwipeBackPage(
             }
             .pointerInput(state, key, root, edge) {
                 if (state == null) return@pointerInput
+                val tracker = VelocityTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val start = coordinates?.localToRoot(down.position) ?: down.position
                     if (!currentEnabled || state.holding || !state.canLeave() || down.position.x < edge || down.position.x > size.width - edge || view.blocksSwipeAt(start)) return@awaitEachGesture
+                    tracker.addPointerInputChange(down)
                     state.candidatePointer = down.id
                     var owned = false
                     try {
@@ -239,6 +252,7 @@ internal fun SwipeBackPage(
                             // down to show a press, which does not mean it owns a horizontal drag.
                             if (!change.previousPressed && change.pressed) continue
                             if (event.changes.size != 1 || state.blockedPointer == down.id) break
+                            tracker.addPointerInputChange(change)
                             val position = coordinates?.localToRoot(change.position) ?: change.position
                             val delta = position - start
                             if (!owned) {
@@ -256,7 +270,7 @@ internal fun SwipeBackPage(
                             if (owned) change.consume()
                             if (!change.pressed) {
                                 if (owned) {
-                                    settle(state.shouldComplete)
+                                    settle(state.shouldComplete(tracker.calculateVelocity()))
                                     owned = false
                                 }
                                 break
