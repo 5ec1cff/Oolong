@@ -30,6 +30,7 @@ import oolong.core.network.protos.ThreadInfo
 import oolong.core.network.protos.User
 import oolong.core.network.protos.feed.LayoutFactory
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailResponseData
+import oolong.core.network.protos.forumRuleDetail.ForumRuleSection
 import oolong.core.network.protos.frsPage.FrsPageResponseData
 import oolong.core.network.sign.SignRemoteDataSource
 import java.util.concurrent.ConcurrentHashMap
@@ -381,6 +382,16 @@ private fun ForumRuleDetailResponseData.toForumRuleDetail(emoticons: EmoticonReg
             nameShow = bazhu.name_show,
             portrait = bazhu.portrait,
         ),
-        rules = rules.map { ForumRuleItem(it.title, it.content.toPostContent(emoticons)) }.toImmutableList(),
+        rules = if (sections.isNotEmpty()) {
+            sections.map { it.toRuleItem(emoticons) }
+        } else {
+            rules.map { ForumRuleItem(it.title, it.content.toPostContent(emoticons)) }
+        }.toImmutableList(),
     )
 }
+
+/** A section of the rules as its moderators wrote it, each paragraph a block of its own. */
+private fun ForumRuleSection.toRuleItem(emoticons: EmoticonRegistry) = ForumRuleItem(
+    title = title,
+    content = paragraphs.flatMap { it.content.toPostContent(emoticons) }.toImmutableList(),
+)
