@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import oolong.client.R
 import oolong.client.arch.LoadStatus
 import oolong.client.data.thread.NewReplies
+import oolong.client.data.thread.ThreadQuery
 import oolong.client.data.thread.ThreadSort
 import oolong.client.media.ImageUtil
 import oolong.client.model.LoadPicPageData
@@ -82,6 +84,7 @@ import oolong.client.ui.components.SharedThreadCard
 import oolong.client.ui.components.loadMoreFooter
 import oolong.client.ui.designsystem.Container
 import oolong.client.ui.designsystem.ContentSwap
+import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.EndPull
 import oolong.client.ui.designsystem.GlassTopBarItemHeight
 import oolong.client.ui.designsystem.LocalPressedByGlass
@@ -91,6 +94,8 @@ import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.SegmentedControl
 import oolong.client.ui.designsystem.ToggleIcon
 import oolong.client.ui.designsystem.WavyLoader
+import oolong.client.ui.designsystem.choiceMenuItems
+import oolong.client.ui.designsystem.clickMenu
 import oolong.client.ui.designsystem.floatingGlass
 import oolong.client.ui.designsystem.matchedGeometryAnchor
 import oolong.client.ui.designsystem.motionItem
@@ -354,8 +359,8 @@ internal fun ThreadHeader(
             Spacer(modifier = Modifier.weight(1f))
             // Controls, so their text grows only as far as the bars' does, leaving the count its room
             CapTextScale {
-                SortSwitch(
-                    newestFirst = state.query.sort == ThreadSort.NewestFirst,
+                SortButton(
+                    query = state.query,
                     onEvent = onEvent,
                     modifier = Modifier.padding(end = 8.dp),
                 )
@@ -371,25 +376,62 @@ internal fun ThreadHeader(
     }
 }
 
-/** The header's newest-first switch: as tall as the switch beside it, its track darker while on. */
+/**
+ * The header's order button, opening the orders to pick from: as tall as the switch beside it,
+ * its track darker while the replies aren't oldest first.
+ */
 @Composable
-private fun SortSwitch(newestFirst: Boolean, onEvent: (ThreadEvent) -> Unit, modifier: Modifier = Modifier) {
+private fun SortButton(query: ThreadQuery, onEvent: (ThreadEvent) -> Unit, modifier: Modifier = Modifier) {
     val colors = ExtendedTheme.colors
-    val track by animateColorAsState(if (newestFirst) colors.text.copy(alpha = 0.12f) else colors.chip, Motion.snap(), label = "sortTrack")
-    FilterSwitch(
-        checked = newestFirst,
-        label = stringResource(R.string.title_sort),
-        notice = stringResource(if (newestFirst) R.string.toast_oldest_first else R.string.toast_newest_first),
-        onToggle = { onEvent(ThreadEvent.ToggleSort) },
+    val turned = query.sort != ThreadSort.OldestFirst
+    val track by animateColorAsState(if (turned) colors.text.copy(alpha = 0.12f) else colors.chip, Motion.snap(), label = "sortTrack")
+    val items = sortMenuItems(query, onEvent)
+    Box(
         modifier = modifier
-            .size(SortSwitchSize)
-            .background(track, CircleShape),
+            .size(SortButtonSize)
+            .clip(CircleShape)
+            .background(track)
+            .clickMenu(items = items, indication = PressFeedback.overlay(CircleShape))
+            .sortSemantics(query.sort),
+        contentAlignment = Alignment.Center,
     ) {
-        SortIcon(flipped = newestFirst, tint = if (newestFirst) colors.text else colors.textSecondary)
+        SortIcon(sort = query.sort, tint = if (turned) colors.text else colors.textSecondary)
     }
 }
 
-private val SortSwitchSize = 38.dp
+private val SortButtonSize = 38.dp
+
+/** The orders the replies can take, the one they're in checked; a saved copy has no server's pick. */
+@Composable
+internal fun sortMenuItems(query: ThreadQuery, onEvent: (ThreadEvent) -> Unit): () -> List<ContextMenuItem> {
+    val names = ThreadSort.entries.associateWith { stringResource(it.title) }
+    return {
+        val sorts = if (query.offline) MenuSorts - ThreadSort.Hottest else MenuSorts
+        choiceMenuItems(sorts.map { it to names.getValue(it) }, query.sort) { onEvent(ThreadEvent.SetSort(it)) }
+    }
+}
+
+private val MenuSorts = listOf(ThreadSort.Hottest, ThreadSort.OldestFirst, ThreadSort.NewestFirst)
+
+/** The name of an order of the replies. */
+internal val ThreadSort.title: Int
+    get() = when (this) {
+        ThreadSort.Hottest -> R.string.sort_hottest
+        ThreadSort.OldestFirst -> R.string.sort_oldest_first
+        ThreadSort.NewestFirst -> R.string.sort_newest_first
+    }
+
+/** Read out as the order button, saying the order the replies are in. */
+@Composable
+private fun Modifier.sortSemantics(sort: ThreadSort): Modifier {
+    val label = stringResource(R.string.title_sort)
+    val value = stringResource(sort.title)
+    return semantics {
+        contentDescription = label
+        stateDescription = value
+        role = Role.DropdownList
+    }
+}
 
 @Composable
 private fun LoadPreviousButton(loading: Boolean, onEvent: (ThreadEvent) -> Unit) {
@@ -507,11 +549,11 @@ private fun rememberPhotoViewData(state: ThreadState): (Post, PostContent.Image)
  */
 @Composable
 internal fun ThreadFilterSwitches(
-    seeLz: Boolean,
-    newestFirst: Boolean,
+    query: ThreadQuery,
     onEvent: (ThreadEvent) -> Unit,
     shown: () -> Float,
 ) {
+    val seeLz = query.seeLz
     val colors = ExtendedTheme.colors
     val visible by remember(shown) { derivedStateOf { shown() > 0.05f } }
     val drawn by remember(shown) { derivedStateOf { shown() > 0f } }
@@ -538,15 +580,20 @@ internal fun ThreadFilterSwitches(
         val pill = if (colors.background.alpha < 1f) colors.sheet else colors.background
         // Their glass answers presses on them as one piece
         CompositionLocalProvider(LocalPressedByGlass provides true) {
-            BarSwitch(
-                checked = newestFirst,
-                enabled = visible,
-                label = stringResource(R.string.title_sort),
-                notice = stringResource(if (newestFirst) R.string.toast_oldest_first else R.string.toast_newest_first),
-                onToggle = { onEvent(ThreadEvent.ToggleSort) },
-            ) { on ->
-                val sortTint by animateColorAsState(if (on) pill else colors.textSecondary, Motion.snap(), label = "sortTint")
-                SortIcon(flipped = on, tint = sortTint)
+            val turned = query.sort != ThreadSort.OldestFirst
+            val sortPill by animateColorAsState(if (turned) colors.text else colors.text.copy(alpha = 0f), Motion.snap(), label = "sortPill")
+            val sortTint by animateColorAsState(if (turned) pill else colors.textSecondary, Motion.snap(), label = "sortTint")
+            Box(
+                modifier = Modifier
+                    .size(GlassTopBarItemHeight - SwitchInset * 2)
+                    .clip(CircleShape)
+                    .background(sortPill)
+                    // On the bar's glass, which answers the press
+                    .clickMenu(items = sortMenuItems(query, onEvent), enabled = visible, indication = null)
+                    .sortSemantics(query.sort),
+                contentAlignment = Alignment.Center,
+            ) {
+                SortIcon(sort = query.sort, tint = sortTint)
             }
             BarSwitch(
                 checked = seeLz,
@@ -641,16 +688,33 @@ private fun FilterSwitch(
     }
 }
 
-/** The order icon, turned upside down for newest first. */
+/** The order icon, turned upside down for newest first, and a flame for the server's pick. */
 @Composable
-internal fun SortIcon(flipped: Boolean, tint: Color) {
-    val turn by animateFloatAsState(if (flipped) 1f else 0f, Motion.snap(), label = "sortTurn")
-    Icon(
-        imageVector = Symbols.Sort,
-        contentDescription = null,
-        tint = tint,
-        modifier = Modifier.graphicsLayer { scaleY = 1f - 2f * turn },
-    )
+internal fun SortIcon(sort: ThreadSort, tint: Color) {
+    val turn by animateFloatAsState(if (sort == ThreadSort.NewestFirst) 1f else 0f, Motion.snap(), label = "sortTurn")
+    val hot by animateFloatAsState(if (sort == ThreadSort.Hottest) 1f else 0f, Motion.snap(), label = "sortHot")
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = Symbols.Sort,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.graphicsLayer {
+                scaleY = 1f - 2f * turn
+                alpha = (1f - hot).coerceIn(0f, 1f)
+            },
+        )
+        Icon(
+            imageVector = Symbols.LocalFireDepartment,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.graphicsLayer {
+                alpha = hot.coerceIn(0f, 1f)
+                val scale = 0.6f + 0.4f * hot
+                scaleX = scale
+                scaleY = scale
+            },
+        )
+    }
 }
 
 private val SwitchInset = 4.dp

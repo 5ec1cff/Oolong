@@ -44,7 +44,10 @@
     <string name="title_pure_read">Reader</string>
     <string name="tip_login">Sign in to view</string>
     <string name="text_loading">Loading…</string>
-    <string name="title_sort">Newest first</string>
+    <string name="title_sort">Order</string>
+    <string name="sort_hottest">Top</string>
+    <string name="sort_oldest_first">Oldest first</string>
+    <string name="sort_newest_first">Newest first</string>
     <string name="title_see_lz">OP only</string>
     <string name="title_collect_on">Unsave</string>
     <string name="title_reply">Reply</string>
@@ -259,8 +262,6 @@
     <string name="toast_save_pic_failed">Couldn\'t save the picture</string>
     <string name="toast_share_pic_failed">Couldn\'t share the picture</string>
     <string name="toast_share_unavailable">Couldn\'t share</string>
-    <string name="toast_newest_first">Newest first</string>
-    <string name="toast_oldest_first">Oldest first</string>
     <string name="toast_all_posts">All posts</string>
     <string name="title_translucent_theme_blur">Blur</string>
     <string name="title_select_color">Accent color</string>

@@ -65,6 +65,7 @@ keep fill
 keyboard
 layers
 link
+local_fire_department
 location_on
 mood
 more_horiz

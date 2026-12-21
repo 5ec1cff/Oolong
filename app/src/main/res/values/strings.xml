@@ -43,7 +43,10 @@
     <string name="title_pure_read">沉浸阅读</string>
     <string name="tip_login">登录后查看</string>
     <string name="text_loading">正在加载…</string>
-    <string name="title_sort">倒序浏览</string>
+    <string name="title_sort">排序</string>
+    <string name="sort_hottest">推荐</string>
+    <string name="sort_oldest_first">正序</string>
+    <string name="sort_newest_first">倒序</string>
     <string name="title_see_lz">只看楼主</string>
     <string name="title_collect_on">取消收藏</string>
     <string name="title_reply">回复</string>
@@ -254,8 +257,6 @@
     <string name="toast_save_pic_failed">无法保存图片</string>
     <string name="toast_share_pic_failed">无法分享图片</string>
     <string name="toast_share_unavailable">无法分享</string>
-    <string name="toast_newest_first">最新在前</string>
-    <string name="toast_oldest_first">最早在前</string>
     <string name="toast_all_posts">查看全部</string>
     <string name="title_translucent_theme_blur">模糊</string>
     <string name="title_select_color">强调色</string>

@@ -33,7 +33,6 @@ import oolong.client.data.draft.DraftContent
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
-import oolong.client.data.thread.ThreadSort
 import oolong.client.model.PostContent
 import oolong.client.navigation.ForumKey
 import oolong.client.navigation.Navigator
@@ -210,11 +209,9 @@ fun ThreadRoute(
                     viewModel.setSeeLz(event.seeLz)
                 }
 
-                ThreadEvent.ToggleSort -> {
-                    listState.keepRepliesStart()
-                    viewModel.setSort(
-                        if (current.query.sort == ThreadSort.NewestFirst) ThreadSort.OldestFirst else ThreadSort.NewestFirst
-                    )
+                is ThreadEvent.SetSort -> {
+                    if (event.sort != current.query.sort) listState.keepRepliesStart()
+                    viewModel.setSort(event.sort)
                 }
 
                 ThreadEvent.OpenReader -> navigator.navigate(

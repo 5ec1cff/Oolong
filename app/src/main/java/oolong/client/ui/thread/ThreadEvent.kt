@@ -1,5 +1,6 @@
 package oolong.client.ui.thread
 
+import oolong.client.data.thread.ThreadSort
 import oolong.client.model.Post
 import oolong.client.model.PostContent
 import oolong.client.model.SubPost
@@ -13,7 +14,7 @@ sealed interface ThreadEvent {
     data object LoadLatest : ThreadEvent
     data object LoadPrevious : ThreadEvent
     data class SetSeeLz(val seeLz: Boolean) : ThreadEvent
-    data object ToggleSort : ThreadEvent
+    data class SetSort(val sort: ThreadSort) : ThreadEvent
     data object OpenReader : ThreadEvent
     data class JumpToPage(val page: Int) : ThreadEvent
     data object OpenMenu : ThreadEvent

@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import oolong.client.R
 import oolong.client.data.offline.OfflineThreadInfo
-import oolong.client.data.thread.ThreadSort
 import oolong.client.model.Post
 import oolong.client.ui.designsystem.ConfirmDialog
 import oolong.client.ui.designsystem.GlassScaffold
@@ -72,7 +71,6 @@ fun ThreadScreen(
     val jumpDialog = rememberDialogState()
     val deleteDialog = rememberDialogState()
     var deleting by remember { mutableStateOf<Post?>(null) }
-    val newestFirst = state.query.sort == ThreadSort.NewestFirst
     val viewer = state.viewer.user
     val context = LocalContext.current
     val offlineEntry by rememberOfflineEntry(state.query.threadId)
@@ -131,8 +129,7 @@ fun ThreadScreen(
                     filter = if (state.thread != null) {
                         {
                             ThreadFilterSwitches(
-                                seeLz = state.query.seeLz,
-                                newestFirst = state.query.sort == ThreadSort.NewestFirst,
+                                query = state.query,
                                 onEvent = handleEvent,
                                 shown = filterShown,
                             )
@@ -167,8 +164,7 @@ fun ThreadScreen(
                             ThreadMenu(
                                 seeLz = state.query.seeLz,
                                 stored = thread.isStored,
-                                newestFirst = newestFirst,
-                                canJump = state.query.canJump,
+                                query = state.query,
                                 currentPage = state.currentPage,
                                 totalPage = state.totalPage,
                                 onEvent = onEvent,

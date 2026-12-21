@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import oolong.client.R
+import oolong.client.data.thread.ThreadQuery
+import oolong.client.data.thread.ThreadSort
 import oolong.client.ui.designsystem.ContextMenuItem
 import oolong.client.ui.designsystem.Refocus
 import oolong.client.ui.designsystem.ToggleIcon
@@ -56,8 +58,7 @@ import oolong.core.designsystem.theme.pressScale
 internal fun ColumnScope.ThreadMenu(
     seeLz: Boolean,
     stored: Boolean,
-    newestFirst: Boolean,
-    canJump: Boolean,
+    query: ThreadQuery,
     currentPage: Int,
     totalPage: Int,
     offlineLabel: String,
@@ -92,7 +93,7 @@ internal fun ColumnScope.ThreadMenu(
                 text = stringResource(id = R.string.title_jump_page),
                 icon = Symbols.SwitchAccessShortcut,
                 detail = if (currentPage > 0) "$currentPage / $totalPage" else stringResource(R.string.tip_total_pages, totalPage),
-                enabled = canJump,
+                enabled = query.canJump,
                 onClick = {
                     onClose()
                     onJumpToPage()
@@ -110,13 +111,18 @@ internal fun ColumnScope.ThreadMenu(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The order turned over for newest first, as the switch in the top bar
+            // The order the replies are in, the others to pick in a menu out of the button
+            val sortPress = remember { MutableInteractionSource() }
             MenuButton(
-                text = stringResource(id = R.string.title_sort),
-                checked = newestFirst,
-                role = Role.Switch,
-                onClick = { onEvent(ThreadEvent.ToggleSort) },
-            ) { tint -> SortIcon(flipped = newestFirst, tint = tint) }
+                text = stringResource(query.sort.title),
+                checked = query.sort != ThreadSort.OldestFirst,
+                interactionSource = sortPress,
+                clickModifier = Modifier.clickMenu(
+                    items = sortMenuItems(query, onEvent),
+                    indication = PressFeedback.overlay(TileShape),
+                    interactionSource = sortPress,
+                ),
+            ) { tint -> SortIcon(sort = query.sort, tint = tint) }
             MenuButton(stringResource(id = R.string.title_copy_link), Symbols.Link) {
                 onClose()
                 onEvent(ThreadEvent.CopyLink)

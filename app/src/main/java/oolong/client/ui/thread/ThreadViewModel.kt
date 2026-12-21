@@ -289,8 +289,8 @@ class ThreadViewModel @AssistedInject constructor(
             firstPost = page?.firstPost,
             posts = items,
             viewer = page?.viewer ?: Viewer(null),
-            // Newest first, the replies loaded go on by post, not by page, so which page shows is unknown
-            currentPage = if (query.sort == ThreadSort.NewestFirst) 0 else meta.maxPage,
+            // In other orders, the replies loaded don't go by the pages oldest first, so which page shows is unknown
+            currentPage = if (query.sort == ThreadSort.OldestFirst) meta.maxPage else 0,
             totalPage = page?.totalPage ?: 0,
             floorReplies = floorReplies,
         )
