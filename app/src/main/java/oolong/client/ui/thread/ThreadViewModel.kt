@@ -303,7 +303,8 @@ class ThreadViewModel @AssistedInject constructor(
         sentReplies.to(args.threadId).onEach { onReplySent(it.postId, inPost = it.inPost) }.launchIn(viewModelScope)
         combine(meta.map { it.page?.thread }.filterNotNull(), readUpTo) { thread, postId -> thread to postId }
             .debounce(HISTORY_DELAY)
-            .onEach { (thread, postId) -> history.save(thread, query.value.seeLz, findPost(postId), meta.value.page?.firstPost) }
+            // A reply the server picked without its floor marks no place to go on reading from
+            .onEach { (thread, postId) -> history.save(thread, query.value.seeLz, findPost(postId)?.takeIf { it.floor > 0 }, meta.value.page?.firstPost) }
             .launchIn(viewModelScope)
         // The replies under each post come in the new order, and those opened go back to them
         subPostSort?.changes?.drop(1)?.onEach {

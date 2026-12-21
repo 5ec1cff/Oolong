@@ -86,7 +86,7 @@ fun ThreadRoute(
         val people = sequence {
             current.thread?.author?.let { yield(it to lzRole) }
             current.posts.items.forEach { item ->
-                yield(item.post.author to String.format(floorRole, item.post.floor))
+                yield(item.post.author to if (item.post.floor > 0) String.format(floorRole, item.post.floor) else "")
                 item.post.subPosts.forEach { yield(it.author to "") }
             }
         }

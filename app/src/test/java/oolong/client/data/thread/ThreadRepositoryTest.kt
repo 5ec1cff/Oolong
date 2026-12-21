@@ -230,6 +230,16 @@ class ThreadRepositoryTest {
     }
 
     @Test
+    fun `the server's pick keeps its replies without floors and goes on by page alone`() = runTest {
+        respond(data(listOf(post(1, 1, lz), post(500, 0), post(501, 0)), ProtoPage(current_page = 2, total_page = 67, has_more = 1, has_prev = 1)))
+
+        val posts = repository.page(ThreadQuery(9_000, sort = ThreadSort.Hottest), ThreadCursor.Number(2)).posts
+        assertEquals(listOf(500L, 501L), posts.items.map { it.id })
+        assertEquals(ThreadCursor.Number(3), posts.next)
+        assertEquals(null, posts.prev)
+    }
+
+    @Test
     fun `an author id of 0 falls back to the author's own id`() = runTest {
         respond(data(listOf(post(2, 2, author = replier, authorId = 0))))
 

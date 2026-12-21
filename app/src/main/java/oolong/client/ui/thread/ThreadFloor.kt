@@ -259,7 +259,7 @@ fun ThreadFloor(
             BlockTip(
                 reason = reason,
                 onShow = onShow,
-                label = stringResource(id = R.string.block_tip_floor, post.floor),
+                label = if (post.floor > 0) stringResource(id = R.string.block_tip_floor, post.floor) else stringResource(id = R.string.block_tip_label),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         },
@@ -375,7 +375,8 @@ fun ThreadFloor(
             }
             FloorBadge(
                 post = post,
-                showFloor = showFloor,
+                // The server's pick of replies leaves their floors out
+                showFloor = showFloor && post.floor > 0,
                 onClick = { onEvent(ThreadEvent.OpenUser(post.author.id)) },
                 modifier = Modifier
                     .padding(start = GutterStart, top = FloorTop)

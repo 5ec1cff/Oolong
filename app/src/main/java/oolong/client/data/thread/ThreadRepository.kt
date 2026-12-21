@@ -332,8 +332,9 @@ internal fun PbPageResponseData.toThreadPage(sort: ThreadSort, emoticons: Emotic
                 content = post.content.withPlayableVideo(thread.videoInfo),
             )
         }
-    // Floor 0 holds adverts dressed as replies
-    val posts = post_list.filter { it.floor > 1 }.map(mapper::post)
+    // Floor 0 holds adverts dressed as replies, except in the server's pick, whose replies past
+    // its first page all come without their floors
+    val posts = post_list.filter { it.floor > 1 || (sort == ThreadSort.Hottest && it.floor == 0) }.map(mapper::post)
     // A page of only adverts is not the end of the thread
     val hasReplies = post_list.any { it.floor != 1 }
     val hasMore = page.has_more != 0 && hasReplies

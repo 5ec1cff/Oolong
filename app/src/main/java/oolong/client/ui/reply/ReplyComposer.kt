@@ -381,11 +381,14 @@ private fun ReplyToChip(replyTo: ReplyTo, onDrop: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Text(
-            text = stringResource(id = R.string.reply_floor, replyTo.floor),
-            fontSize = 12.sp,
-            color = colors.textSecondary,
-        )
+        // Replies the server picked come without their floor
+        if (replyTo.floor > 0) {
+            Text(
+                text = stringResource(id = R.string.reply_floor, replyTo.floor),
+                fontSize = 12.sp,
+                color = colors.textSecondary,
+            )
+        }
         ComposerIconButton(
             icon = Symbols.Close,
             contentDescription = stringResource(id = R.string.reply_to_thread),

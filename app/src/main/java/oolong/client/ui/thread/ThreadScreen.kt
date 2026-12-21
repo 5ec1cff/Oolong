@@ -230,7 +230,7 @@ fun ThreadScreen(
         Text(
             text = stringResource(
                 id = R.string.message_confirm_delete,
-                deleting?.let { stringResource(id = R.string.tip_post_floor, it.floor) }
+                deleting?.let { if (it.floor > 0) stringResource(id = R.string.tip_post_floor, it.floor) else stringResource(id = R.string.this_reply) }
                     ?: stringResource(id = R.string.this_thread)
             )
         )
