@@ -56,10 +56,13 @@ internal fun postMenuLabels() = PostMenuLabels(
     block = blockMenuLabels(),
 )
 
-/** Saving the pictures of [content] at once, where there are several: one alone has it in its own menu. */
+/** Saving the pictures of [content] together, without stickers. */
 internal fun savePicturesItem(context: Context, label: String, content: List<PostContent>): ContextMenuItem? {
-    val urls = content.filterIsInstance<PostContent.Image>().filterNot { it.sticker }.map { it.originUrl }
-    if (urls.size < 2) return null
+    val urls = content.mapNotNull { block ->
+        if (block !is PostContent.Image || block.sticker) return@mapNotNull null
+        block.originUrl.takeIf { it.isNotBlank() } ?: block.urls.firstOrNull { it.isNotBlank() }
+    }
+    if (urls.isEmpty()) return null
     return ContextMenuItem(Symbols.Download, label) { ImageUtil.downloadAll(context, urls) }
 }
 
@@ -111,3 +114,4 @@ internal fun subPostMenuItems(
     add(ContextMenuItem(Symbols.Flag, labels.report, startsGroup = true) { onEvent(ThreadEvent.Report(subPost.id)) })
     if (shortcuts != null) addAll(blockMenuItems(labels.block, shortcuts, subPost.author, forum = null, text = subPost.content.wordText))
 }
+

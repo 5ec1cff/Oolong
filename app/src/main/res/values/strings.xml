@@ -214,7 +214,6 @@
     <string name="video_save_failed">无法保存视频</string>
     <string name="video_save_no_permission">无法保存视频，需要「存储」权限</string>
     <string name="menu_copy">复制</string>
-    <string name="menu_save_all_pictures">保存全部图片</string>
     <string name="button_load_new">加载最新</string>
     <string name="menu_top">置顶</string>
     <string name="menu_top_del">取消置顶</string>
@@ -244,10 +243,9 @@
     <string name="menu_save_audio">保存语音</string>
     <string name="title_hot_message_list">话题榜</string>
     <string name="toast_photo_saved">已保存到 %1$s</string>
-    <plurals name="toast_saving_pictures">
-        <item quantity="other">正在保存 %1$d 张图片</item>
-    </plurals>
-    <string name="toast_some_pictures_saved">已保存 %1$d 张，%2$d 张未能保存</string>
+    <string name="menu_save_all_pictures">保存所有图片</string>
+    <string name="toast_saving_pictures">正在保存 %1$d 张图片</string>
+    <string name="toast_pictures_saved">已保存 %1$d/%2$d 张图片</string>
     <string name="title_settings_default_sort_type">默认排序</string>
     <string name="toast_load_failed">无法加载</string>
     <string name="button_undo">撤销</string>
