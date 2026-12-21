@@ -59,6 +59,7 @@ import oolong.client.data.block.check
 import oolong.client.data.history.ThreadHistory
 import oolong.client.data.post.SentReplies
 import oolong.client.data.thread.FloorCursor
+import oolong.client.data.thread.NewReplies
 import oolong.client.data.thread.Posts
 import oolong.client.data.thread.SubPostSortStore
 import oolong.client.data.thread.SubPosts
@@ -114,7 +115,7 @@ data class ThreadState(
     val firstPost: Post? = null,
     val posts: PagerState<PostItem> = PagerState(),
     val viewer: Viewer = Viewer(null),
-    /** The furthest page loaded, and the number of pages, for jumping to a page. */
+    /** The furthest page loaded, 0 when unknown, and the number of pages, for jumping to a page. */
     val currentPage: Int = 0,
     val totalPage: Int = 0,
     /** The floors opened to more of their replies, by post id. */
@@ -288,7 +289,8 @@ class ThreadViewModel @AssistedInject constructor(
             firstPost = page?.firstPost,
             posts = items,
             viewer = page?.viewer ?: Viewer(null),
-            currentPage = meta.maxPage,
+            // Newest first, the replies loaded go on by post, not by page, so which page shows is unknown
+            currentPage = if (query.sort == ThreadSort.NewestFirst) 0 else meta.maxPage,
             totalPage = page?.totalPage ?: 0,
             floorReplies = floorReplies,
         )
@@ -323,13 +325,13 @@ class ThreadViewModel @AssistedInject constructor(
     /** Pulling up past the end: looks for replies newer than the last one loaded. */
     fun loadLatest() {
         val last = posts.state.value.items.lastOrNull() ?: return
-        if (query.value.sort == ThreadSort.NewestFirst) return
+        if (query.value.sort.newReplies != NewReplies.AtEnd) return
         posts.loadMore(from = ThreadCursor.After(last.id))
     }
 
     /** The page before the first one loaded, or the newer posts when newest first. */
     fun loadPrevious() {
-        if (query.value.sort == ThreadSort.NewestFirst) {
+        if (query.value.sort.newReplies == NewReplies.AtTop) {
             val newest = posts.state.value.items.firstOrNull() ?: return refresh()
             val meta = meta.value
             posts.loadPrevious(
@@ -340,9 +342,13 @@ class ThreadViewModel @AssistedInject constructor(
         }
     }
 
-    /** Only oldest first is paged by number; newest first has no page numbers to jump to. */
+    /**
+     * Opens the replies at page [page], which holds the same replies in both orders by time. Not in
+     * the server's pick, which has no pages to jump to, nor newest first in a saved copy, whose
+     * pages run the other way.
+     */
     fun jumpToPage(page: Int) {
-        if (query.value.sort == ThreadSort.NewestFirst) return
+        if (!query.value.canJump) return
         refreshFrom(ThreadCursor.Number(page), scrollToFirstReply = true)
     }
 
@@ -529,11 +535,19 @@ class ThreadViewModel @AssistedInject constructor(
     private fun onReplySent(newPostId: Long, inPost: Long? = null) {
         repository.changed(args.threadId)
         if (inPost != null) return reloadPost(inPost)
-        scrollToPost = newPostId
-        when {
-            query.value.sort == ThreadSort.NewestFirst -> loadPrevious()
-            posts.state.value.hasMore -> refreshFrom(ThreadCursor.Anchor(newPostId))
-            else -> posts.loadMore(from = ThreadCursor.Anchor(newPostId))
+        when (query.value.sort.newReplies) {
+            NewReplies.AtTop -> {
+                scrollToPost = newPostId
+                loadPrevious()
+            }
+
+            NewReplies.AtEnd -> {
+                scrollToPost = newPostId
+                if (posts.state.value.hasMore) refreshFrom(ThreadCursor.Anchor(newPostId)) else posts.loadMore(from = ThreadCursor.Anchor(newPostId))
+            }
+
+            // The server's pick has no place for it; it shows where it is picked once loaded again
+            NewReplies.Nowhere -> Unit
         }
     }
 

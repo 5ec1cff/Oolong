@@ -34,10 +34,31 @@ import oolong.core.network.protos.Post as ProtoPost
 import oolong.core.network.protos.SubPostList as ProtoSubPost
 import oolong.core.network.protos.User as ProtoUser
 
-enum class ThreadSort(val value: Int) {
-    OldestFirst(0),
-    NewestFirst(1),
-    Hottest(2),
+/**
+ * The order of a thread's replies, as the server names it by [value].
+ *
+ * @param newReplies where replies written after the list loaded come in
+ * @param byPage whether the replies come in numbered pages that can be jumped to; a page's number
+ *   means the same replies in both orders by time
+ */
+enum class ThreadSort(val value: Int, val newReplies: NewReplies, val byPage: Boolean) {
+    OldestFirst(0, NewReplies.AtEnd, byPage = true),
+    NewestFirst(1, NewReplies.AtTop, byPage = true),
+
+    /** The server's pick of replies, which pages by number but can't be jumped in. */
+    Hottest(2, NewReplies.Nowhere, byPage = false),
+}
+
+/** Where replies written after a thread's list loaded come in. */
+enum class NewReplies {
+    /** Above the newest loaded, by pulling down. */
+    AtTop,
+
+    /** Past the last loaded, by pulling up at the end. */
+    AtEnd,
+
+    /** Only with the list loaded again. */
+    Nowhere,
 }
 
 /** What the thread page shows: which thread, in which order, and whose posts. */
@@ -51,7 +72,10 @@ data class ThreadQuery(
     val fromStore: Boolean = false,
     /** Read from the copy saved to read offline, not from the server. */
     val offline: Boolean = false,
-)
+) {
+    /** Whether its pages can be jumped to: a saved copy's pages run the other way newest first. */
+    val canJump: Boolean get() = sort.byPage && !(offline && sort == ThreadSort.NewestFirst)
+}
 
 /** Where a page of a thread starts. */
 @Immutable
@@ -339,6 +363,7 @@ internal fun PbPageResponseData.toThreadPage(sort: ThreadSort, emoticons: Emotic
             items = posts,
             next = when {
                 !hasMore -> null
+                // Older replies go on from the oldest loaded, as new ones move the pages along
                 sort == ThreadSort.NewestFirst -> posts.lastOrNull()?.let { ThreadCursor.Anchor(it.id) }
                 else -> ThreadCursor.Number(page.current_page + 1)
             },
@@ -348,7 +373,7 @@ internal fun PbPageResponseData.toThreadPage(sort: ThreadSort, emoticons: Emotic
                 // Posts newer than the newest loaded, with the page after this one while there is one
                 sort == ThreadSort.NewestFirst ->
                     ThreadCursor.newerThan(posts.first().id, page.current_page, page.total_page)
-                !hasPrevious -> null
+                sort == ThreadSort.Hottest || !hasPrevious -> null
                 else -> ThreadCursor.Before(posts.first().id, page.current_page - 1)
             },
         ),

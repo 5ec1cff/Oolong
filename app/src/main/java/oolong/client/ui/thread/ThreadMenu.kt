@@ -57,6 +57,7 @@ internal fun ColumnScope.ThreadMenu(
     seeLz: Boolean,
     stored: Boolean,
     newestFirst: Boolean,
+    canJump: Boolean,
     currentPage: Int,
     totalPage: Int,
     offlineLabel: String,
@@ -87,12 +88,11 @@ internal fun ColumnScope.ThreadMenu(
                     Icon(LzIcon.Letters, contentDescription = null, tint = letters)
                 }
             }
-            // Pages run the other way when the newest come first, where there is nothing to jump to
             MenuTile(
                 text = stringResource(id = R.string.title_jump_page),
                 icon = Symbols.SwitchAccessShortcut,
-                detail = "$currentPage / $totalPage",
-                enabled = !newestFirst,
+                detail = if (currentPage > 0) "$currentPage / $totalPage" else stringResource(R.string.tip_total_pages, totalPage),
+                enabled = canJump,
                 onClick = {
                     onClose()
                     onJumpToPage()

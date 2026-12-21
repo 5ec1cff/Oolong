@@ -168,6 +168,7 @@ fun ThreadScreen(
                                 seeLz = state.query.seeLz,
                                 stored = thread.isStored,
                                 newestFirst = newestFirst,
+                                canJump = state.query.canJump,
                                 currentPage = state.currentPage,
                                 totalPage = state.totalPage,
                                 onEvent = onEvent,
@@ -241,6 +242,12 @@ fun ThreadScreen(
         onValueChange = { newVal, _ -> "^[0-9]*$".toRegex().matches(newVal) },
         title = { Text(text = stringResource(id = R.string.title_jump_page)) },
     ) {
-        Text(text = stringResource(id = R.string.tip_jump_page, state.currentPage, state.totalPage))
+        Text(
+            text = if (state.currentPage > 0) {
+                stringResource(id = R.string.tip_jump_page, state.currentPage, state.totalPage)
+            } else {
+                stringResource(id = R.string.tip_total_pages, state.totalPage)
+            },
+        )
     }
 }

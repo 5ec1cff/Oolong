@@ -55,6 +55,7 @@
     <string name="title_main">Home</string>
     <string name="title_jump_page">Go to page</string>
     <string name="tip_jump_page">Page %1$d of %2$d</string>
+    <string name="tip_total_pages">%d pages</string>
     <string name="title_default">Oolong</string>
     <string name="title_my_collect">Saved</string>
     <string name="title_my_likes">Likes</string>

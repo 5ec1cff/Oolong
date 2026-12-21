@@ -67,6 +67,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import oolong.client.R
 import oolong.client.arch.LoadStatus
+import oolong.client.data.thread.NewReplies
 import oolong.client.data.thread.ThreadSort
 import oolong.client.media.ImageUtil
 import oolong.client.model.LoadPicPageData
@@ -184,10 +185,11 @@ private fun ThreadPosts(
 
     TrackReadPosition(listState, firstPost?.id, onEvent)
 
-    val newestFirst = state.query.sort == ThreadSort.NewestFirst
+    // Newest first, pulling down brings the replies written since, as reloading would
+    val newAtTop = state.query.sort.newReplies == NewReplies.AtTop
     // The first load shows its own indicator in the list
     val pullRefreshing = !loadingFirstTime &&
-        (if (newestFirst) posts.prepend == LoadStatus.Loading else posts.refresh == LoadStatus.Loading)
+        (if (newAtTop) posts.prepend == LoadStatus.Loading else posts.refresh == LoadStatus.Loading)
     val options = PostCardOptions(
         threadAuthorId = state.thread?.author?.id ?: firstPost?.author?.id ?: 0L,
         hideBlocked = preferences.hideBlocked,
@@ -204,13 +206,13 @@ private fun ThreadPosts(
     LoadMoreEffect(listState, enabled = posts.hasMore && posts.append == LoadStatus.Idle, onLoadMore = { onEvent(ThreadEvent.LoadMore) })
     PullRefresh(
         refreshing = pullRefreshing,
-        onRefresh = { onEvent(if (newestFirst) ThreadEvent.LoadPrevious else ThreadEvent.Refresh) },
-        enabled = posts.hasPrevious || newestFirst,
+        onRefresh = { onEvent(if (newAtTop) ThreadEvent.LoadPrevious else ThreadEvent.Refresh) },
+        enabled = posts.hasPrevious || state.query.sort.newReplies != NewReplies.AtEnd,
         indicatorTop = padding.calculateTopPadding(),
         endPull = when {
             firstLoad || posts.hasMore -> EndPull.None
-            newestFirst -> EndPull.Tease
-            else -> EndPull.Action { onEvent(ThreadEvent.LoadLatest) }
+            state.query.sort.newReplies == NewReplies.AtEnd -> EndPull.Action { onEvent(ThreadEvent.LoadLatest) }
+            else -> EndPull.Tease
         },
     ) {
         MyLazyColumn(
@@ -226,7 +228,7 @@ private fun ThreadPosts(
             if (state.thread != null) {
                 item(key = THREAD_HEADER_KEY) { ThreadHeader(state, onEvent) }
             }
-            if (posts.hasPrevious && !newestFirst) {
+            if (state.showsLoadPrevious) {
                 item(key = "LoadPrevious") { LoadPreviousButton(loading = posts.prepend == LoadStatus.Loading, onEvent = onEvent) }
             }
             itemsIndexed(
@@ -269,7 +271,7 @@ private fun ThreadPosts(
             loadMoreFooter(
                 append = if (firstLoad) posts.refresh else posts.append,
                 hasMore = posts.hasMore,
-                pullToLoadLatest = !newestFirst && !firstLoad,
+                pullToLoadLatest = state.query.sort.newReplies == NewReplies.AtEnd && !firstLoad,
                 // While the replies load anew, as after switching to the author's posts or the
                 // other order, the floor and the reply header can stay where they were
                 fillScreen = firstLoad && state.thread != null,
@@ -423,12 +425,16 @@ private fun LoadPreviousButton(loading: Boolean, onEvent: (ThreadEvent) -> Unit)
     }
 }
 
+/** Whether the list starts with a button for the page before, which newest first is pulled for. */
+private val ThreadState.showsLoadPrevious: Boolean
+    get() = posts.hasPrevious && query.sort.newReplies != NewReplies.AtTop
+
 /** Where [postId] is in the list, or null when it isn't loaded. */
 internal fun ThreadState.indexOfPost(postId: Long): Int? {
     if (postId == firstPost?.id) return 0
     val index = posts.items.indexOfFirst { it.post.id == postId }
     if (index == -1) return null
-    val loadPrevious = if (posts.hasPrevious && query.sort != ThreadSort.NewestFirst) 1 else 0
+    val loadPrevious = if (showsLoadPrevious) 1 else 0
     return FIRST_REPLY_INDEX + 1 + loadPrevious + index
 }
 

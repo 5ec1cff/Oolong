@@ -539,9 +539,21 @@ class ThreadViewModelTest {
     }
 
     @Test
-    fun `jumping to a page is only possible oldest first`() = runTest {
-        respond(data(listOf(post(70))), data(listOf(post(31))))
+    fun `newest first jumps to the page holding the same replies as oldest first`() = runTest {
+        respond(data(listOf(post(70))), data(listOf(post(45), post(44))))
         val viewModel = createViewModel(sortType = ThreadSort.NewestFirst.value)
+        runCurrent()
+
+        viewModel.jumpToPage(3)
+        runCurrent()
+        coVerify { remote.page(9_000, 3, 0, 1, false, false, false, 0, 0, "", 0) }
+        assertEquals(listOf(45L, 44L), viewModel.state.value.posts.items.map { it.post.id })
+    }
+
+    @Test
+    fun `the server's pick of replies has no pages to jump to`() = runTest {
+        respond(data(listOf(post(70))), data(listOf(post(31))))
+        val viewModel = createViewModel(sortType = ThreadSort.Hottest.value)
         runCurrent()
 
         viewModel.jumpToPage(3)
