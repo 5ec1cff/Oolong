@@ -142,6 +142,11 @@ enum class SubPostSort(val value: String) {
     }
 }
 
+/** The order the user picked for threads to open in. */
+fun interface ThreadSortDefault {
+    fun sort(): ThreadSort
+}
+
 /** Where the [SubPostSort] the user chose is kept. */
 interface SubPostSortStore {
     var sort: SubPostSort

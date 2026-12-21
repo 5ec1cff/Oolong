@@ -38,11 +38,12 @@ val HabitSettings = settingsPage(R.string.title_settings_read_habit, HabitSettin
             SubPostSort.Hot.value to R.string.sub_post_sort_hot,
             SubPostSort.Earliest.value to R.string.sub_post_sort_earliest,
         )
+        switch(SettingKeys.ThreadDescSort, R.string.settings_thread_desc_sort)
         switch(SettingKeys.HideIpLocation, R.string.title_hide_ip_location)
     }
     group(R.string.settings_group_collected) {
         switch(SettingKeys.CollectThreadSeeLz, R.string.settings_collect_thread_see_lz)
-        switch(SettingKeys.CollectThreadDescSort, R.string.settings_collect_thread_desc_sort)
+        switch(SettingKeys.CollectThreadDescSort, R.string.settings_thread_desc_sort)
     }
     group(R.string.settings_group_image) {
         choice(SettingKeys.ImageLoadType, R.string.title_settings_image_load_type,

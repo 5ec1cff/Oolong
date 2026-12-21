@@ -211,7 +211,7 @@
     <string name="title_top_forum">Pinned</string>
     <string name="title_settings_read_habit">Browsing</string>
     <string name="settings_collect_thread_see_lz">Open in OP-only view</string>
-    <string name="settings_collect_thread_desc_sort">Open newest first</string>
+    <string name="settings_thread_desc_sort">Open newest first</string>
     <plurals name="toast_feed_refresh">
         <item quantity="one">%1$d new update</item>
         <item quantity="other">%1$d new updates</item>

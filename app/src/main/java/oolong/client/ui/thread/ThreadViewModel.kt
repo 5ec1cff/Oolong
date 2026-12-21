@@ -69,6 +69,7 @@ import oolong.client.data.thread.ThreadPage
 import oolong.client.data.thread.ThreadQuery
 import oolong.client.data.thread.ThreadRepository
 import oolong.client.data.thread.ThreadSort
+import oolong.client.data.thread.ThreadSortDefault
 import oolong.client.data.thread.Threads
 import oolong.client.model.Post
 import oolong.client.model.PostContent
@@ -144,8 +145,9 @@ class ThreadViewModel @AssistedInject constructor(
     readerPositions: ReaderPositions,
     sentReplies: SentReplies,
     subPostSort: SubPostSortStore? = null,
+    defaultSort: ThreadSortDefault? = null,
 ) : ViewModel() {
-    private val query = MutableStateFlow(args.query())
+    private val query = MutableStateFlow(args.query(defaultSort?.sort() ?: ThreadSort.OldestFirst))
 
     /** What each loaded page says about the thread, as opposed to its posts. */
     private val meta = MutableStateFlow(Meta())

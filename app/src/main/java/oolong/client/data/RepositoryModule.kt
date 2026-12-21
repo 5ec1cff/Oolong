@@ -50,6 +50,8 @@ import oolong.client.data.settings.Settings
 import oolong.client.data.thread.EmoticonRegistry
 import oolong.client.data.thread.SubPostSort
 import oolong.client.data.thread.SubPostSortStore
+import oolong.client.data.thread.ThreadSort
+import oolong.client.data.thread.ThreadSortDefault
 import oolong.client.data.web.WebSessions
 import oolong.client.diagnostics.FileRecentResponses
 import oolong.client.diagnostics.RecentResponses
@@ -91,6 +93,10 @@ abstract class RepositoryModule {
         @Provides
         fun provideActivityThreadFilter(settings: Settings): ActivityThreadFilter =
             ActivityThreadFilter { settings[SettingKeys.BlockActivity] }
+
+        @Provides
+        fun provideThreadSortDefault(settings: Settings): ThreadSortDefault =
+            ThreadSortDefault { if (settings[SettingKeys.ThreadDescSort]) ThreadSort.NewestFirst else ThreadSort.OldestFirst }
 
         @Provides
         fun provideSubPostSortStore(settings: Settings): SubPostSortStore = object : SubPostSortStore {

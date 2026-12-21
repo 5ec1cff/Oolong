@@ -207,7 +207,7 @@
     <string name="title_top_forum">置顶</string>
     <string name="title_settings_read_habit">浏览</string>
     <string name="settings_collect_thread_see_lz">打开时只看楼主</string>
-    <string name="settings_collect_thread_desc_sort">打开时倒序浏览</string>
+    <string name="settings_thread_desc_sort">打开时倒序浏览</string>
     <plurals name="toast_feed_refresh">
         <item quantity="other">更新了 %1$d 条动态</item>
     </plurals>

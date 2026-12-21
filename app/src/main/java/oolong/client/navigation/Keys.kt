@@ -17,7 +17,8 @@ data class ThreadKey(
     val forumId: Long? = null,
     val postId: Long = 0,
     val seeLz: Boolean = false,
-    val sortType: Int = 0,
+    /** The order to open in, null for the order the user picked for threads. */
+    val sortType: Int? = null,
     val from: String = "",
     val extra: ThreadPageExtra? = null,
     val scrollToReply: Boolean = false,

@@ -44,6 +44,9 @@ object SettingKeys {
 
     val CollectThreadDescSort = Setting.boolean("collect_thread_desc_sort", false)
 
+    /** Whether a thread opens newest floors first, unless it is opened at a floor or in an order. */
+    val ThreadDescSort = Setting.boolean("thread_desc_sort", false)
+
     val CustomPrimaryColor = Setting.optionalString("custom_primary_color")
 
     val DefaultSortType = Setting.string("default_sort_type", "0")
