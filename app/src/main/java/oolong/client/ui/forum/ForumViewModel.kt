@@ -50,9 +50,13 @@ import oolong.client.model.ThreadSummary
 import oolong.client.navigation.ForumKey
 import oolong.core.network.identity.SessionProvider
 
-/** A thread in a forum's list, and how the block rules block it, if they do. */
+/**
+ * A thread in a forum's list, how the block rules block it, if they do, and whether this list has
+ * it pinned to its top: the list's own to say, as the thread, one copy everywhere, is as the last
+ * list to load it told it, and only some tell of pins.
+ */
 @Immutable
-data class ForumThreadItem(val thread: ThreadSummary, val block: BlockVerdict? = null) {
+data class ForumThreadItem(val thread: ThreadSummary, val block: BlockVerdict? = null, val pinned: Boolean = false) {
     val blocked: Boolean get() = block != null
 }
 
@@ -117,6 +121,9 @@ class ForumViewModel @AssistedInject constructor(
         val switched: ForumTab? = null,
     )
 
+    /** The threads each tab's list has pinned to its top. */
+    private val pinned = MutableStateFlow<Map<ForumTab, Set<Long>>>(emptyMap())
+
     /** Block flags for each tab's threads, which most state changes leave as they are. */
     private val blocked = mutableMapOf<ForumTab, BlockMemo<ThreadSummary, ForumThreadItem>>()
 
@@ -130,14 +137,14 @@ class ForumViewModel @AssistedInject constructor(
     }
 
     val state: StateFlow<ForumState> =
-        combine(forum, selection, listStates, blockRuleSource.rules, joining) { forum, selection, lists, rules, joining ->
+        combine(forum, selection, combine(listStates, pinned, ::Pair), blockRuleSource.rules, joining) { forum, selection, (lists, pinned), rules, joining ->
             ForumState(
                 forumName = forumName,
                 forum = forum,
                 selectedTab = selection.tab,
                 sortType = selection.sortType,
                 goodClassId = selection.goodClassId,
-                lists = lists.mapValues { (tab, list) -> list.withItems(items(tab, list.items, rules)) }.toImmutableMap(),
+                lists = lists.mapValues { (tab, list) -> list.withItems(items(tab, list.items, rules, pinned[tab].orEmpty())) }.toImmutableMap(),
                 loggedIn = sessionProvider.currentSession() != null,
                 joining = joining,
                 switching = selection.switched?.takeIf { lists[it]?.refresh == LoadStatus.Loading },
@@ -257,15 +264,21 @@ class ForumViewModel @AssistedInject constructor(
                 }
                 tbs = page.tbs ?: tbs
             }
+            // Pinned threads come with the first page
+            if (cursor == ForumCursor.first(tab)) {
+                pinned.update { it + (tab to page.threads.items.filter { thread -> thread.isTop == true }.mapTo(mutableSetOf()) { thread -> thread.id }) }
+            }
             page.threads
         }
         pagers.update { it + (tab to pager) }
         return pager
     }
 
-    private fun items(tab: ForumTab, threads: List<ThreadSummary>, rules: BlockRules): ImmutableList<ForumThreadItem> {
+    private fun items(tab: ForumTab, threads: List<ThreadSummary>, rules: BlockRules, pinned: Set<Long>): ImmutableList<ForumThreadItem> {
         val memo = blocked.getOrPut(tab) { BlockMemo() }
-        return memo.map(rules, threads) { ForumThreadItem(it, rules.check(it, BlockPlace.Forum)) }.toImmutableList()
+        return memo.map(rules, threads) { ForumThreadItem(it, rules.check(it, BlockPlace.Forum)) }
+            .map { if (it.thread.id in pinned) it.copy(pinned = true) else it }
+            .toImmutableList()
     }
 
     @AssistedFactory

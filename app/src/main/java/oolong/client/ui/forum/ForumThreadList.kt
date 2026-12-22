@@ -97,8 +97,8 @@ internal fun ForumThreadList(
         else -> 1f
     }
     val items = list.items
-    val tops = remember(items) { items.filter { it.thread.isTop == true } }
-    val threads = remember(items) { items.filter { it.thread.isTop != true } }
+    val tops = remember(items) { items.filter { it.pinned } }
+    val threads = remember(items) { items.filterNot { it.pinned } }
     // One line alone is not worth folding
     val foldable = tops.size >= 2
     val folded = foldable && topsFolded

@@ -46,7 +46,6 @@ internal object ForumPreviewData {
             id = id,
             threadId = id,
             title = title,
-            isTop = if (top) 1 else 0,
             author = User(id = id, name = "user$id", nameShow = "用户 $id"),
             lastTimeInt = 1_700_000_000,
             createTime = 1_700_000_000,
@@ -55,7 +54,8 @@ internal object ForumPreviewData {
             agree = Agree(agreeNum = id, hasAgree = if (id == 3L) 1 else 0),
             _abstract = listOf(Abstract(type = 0, text = "第 $id 个帖子的摘要")),
             forumInfo = SimpleForum(id = 52, name = "测试"),
-        ).toThreadSummary { _, _ -> }
+        ).toThreadSummary { _, _ -> },
+        pinned = top,
     )
 
     private val threads = persistentListOf(

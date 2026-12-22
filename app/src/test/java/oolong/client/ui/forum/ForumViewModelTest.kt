@@ -153,6 +153,25 @@ class ForumViewModelTest {
     }
 
     @Test
+    fun `a pinned thread stays pinned when another tab lists it as any other`() = runTest {
+        respond(
+            frsPage(threads = listOf(thread(1).copy(isTop = 1), thread(2).copy(isTop = 1), thread(3))),
+            frsPage(threads = listOf(thread(2))),
+        )
+        val viewModel = createViewModel()
+        runCurrent()
+
+        viewModel.selectTab(ForumTab.Good)
+        runCurrent()
+        viewModel.selectTab(ForumTab.Latest)
+        runCurrent()
+
+        val state = viewModel.state.value
+        assertEquals(listOf(1L, 2L), state.list(ForumTab.Latest).items.filter { it.pinned }.map { it.thread.id })
+        assertEquals(emptyList(), state.list(ForumTab.Good).items.filter { it.pinned })
+    }
+
+    @Test
     fun `changing the order reloads the latest threads and remembers it`() = runTest {
         respond(frsPage(), frsPage(threads = listOf(thread(5))))
         val viewModel = createViewModel()
