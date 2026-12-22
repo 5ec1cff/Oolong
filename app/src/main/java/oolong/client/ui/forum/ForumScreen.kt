@@ -65,6 +65,7 @@ import oolong.client.ui.designsystem.rememberSharedHeaderState
 import oolong.client.ui.designsystem.sharedHeaderPinned
 import oolong.client.ui.designsystem.states.DefaultErrorScreen
 import oolong.client.ui.designsystem.states.StateScreen
+import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.ui.designsystem.toListStart
 import oolong.client.ui.designsystem.underSharedHeader
@@ -226,14 +227,17 @@ private fun ForumContent(
                 contentPadding = contentPadding,
                 key = { tabs.getOrNull(it)?.toString() ?: it },
                 wash = if (picture.shown) Color.Unspecified else pageWash(),
-                backdrop = if (picture.expected) ({ ForumPicture(picture, contentPadding.calculateTopPadding()) }) else null,
-                // The header and the lists follow a pull; the colour behind them stays
+                backdrop = if (picture.expected) ({ ForumPicture(picture, contentPadding.calculateTopPadding(), pull = { header.pull() }) }) else null,
+                // The header and the lists follow a pull, and a picture grows with them; the
+                // colour behind them stays
                 frame = { content ->
                     PullRefresh(
                         refreshing = refreshing,
                         onRefresh = { onEvent(ForumEvent.Refresh) },
                         indicatorTop = contentPadding.calculateTopPadding(),
                         endPull = if (currentList.hasMore) EndPull.None else EndPull.Tease,
+                        // Comes out over the picture, as the bar's buttons are
+                        indicatorColor = if (picture.shown) Color.White else ExtendedTheme.colors.emphasis,
                     ) { content() }
                 },
                 header = { ForumHeader(forum = forum, underPicture = picture.expected, loggedIn = state.loggedIn, joining = state.joining, onEvent = onEvent, modifier = Modifier.fillMaxWidth()) },

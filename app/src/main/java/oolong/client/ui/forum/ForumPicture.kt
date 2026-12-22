@@ -12,11 +12,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -55,10 +58,11 @@ internal fun rememberForumPicture(url: String?): ForumPictureState {
 /**
  * The forum's picture from the top of the screen, melting into the page where the header's avatar
  * and name are, [barBottom] being where the bar's rows end. Black over its top keeps the bar's
- * white buttons clear of a light picture.
+ * white buttons clear of a light picture. Pulled down by [pull], it grows from the top of the
+ * screen, so it stays behind the header going down.
  */
 @Composable
-internal fun ForumPicture(state: ForumPictureState, barBottom: Dp) {
+internal fun ForumPicture(state: ForumPictureState, barBottom: Dp, pull: () -> Float) {
     val url = state.url ?: return
     val shown by animateFloatAsState(if (state.shown) 1f else 0f, Motion.fadeIn(), label = "forumPicture")
     ContentImage(
@@ -70,7 +74,13 @@ internal fun ForumPicture(state: ForumPictureState, barBottom: Dp) {
         modifier = Modifier
             .fillMaxWidth()
             .height(barBottom + PictureBelowBar)
+            // Wider than its place as it grows, but not over a page beside this one
+            .drawWithContent { clipRect(bottom = Float.MAX_VALUE) { this@drawWithContent.drawContent() } }
             .graphicsLayer {
+                val scale = 1f + pull() / size.height.coerceAtLeast(1f)
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0.5f, 0f)
                 alpha = shown
                 compositingStrategy = CompositingStrategy.Offscreen
             }
@@ -86,6 +96,8 @@ internal fun ForumPicture(state: ForumPictureState, barBottom: Dp) {
                 onDrawWithContent {
                     drawContent()
                     drawRect(shade, size = shadeSize)
+                    // Darker as it is pulled, for the white loader to show on a light picture
+                    drawRect(Color.Black, alpha = PulledShade * (pull() / PulledShadeAt.toPx()).coerceIn(0f, 1f))
                     drawRect(melt, blendMode = BlendMode.DstIn)
                 }
             },
@@ -107,6 +119,10 @@ internal val PictureRoom = 80.dp
 
 /** The page's colour around the avatar, where it meets the picture. */
 internal val AvatarRing = 3.dp
+
+/** How much darker the picture gets when pulled down, and how far down it is by then. */
+private const val PulledShade = 0.3f
+private val PulledShadeAt = 56.dp
 
 /** How far below the bar the picture and the black over it go. */
 private val PictureBelowBar = 138.dp
