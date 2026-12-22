@@ -93,7 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
-import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import oolong.client.R
@@ -596,7 +596,7 @@ private fun TimelineSubPosts(
                             onAgree = { onEvent(ThreadEvent.AgreeSubPost(subPost)) },
                             menuItems = { subPostMenuItems(labels, context, post, subPost, options.hideReply, shortcuts, onEvent) },
                             foldLong = true,
-                            photoViewData = { image -> replyPhotoViewData(context, post, image) },
+                            photoViewData = { image -> replyPhotoViewData(context, post, subPost, image) },
                             imageLinks = true,
                             trailing = if (collapseOnLast && subPost === subPosts.last()) {
                                 { CollapseLink(onCollapse!!) }
@@ -747,7 +747,7 @@ private fun ClassicSubPosts(
                 ClassicSubPostLine(
                     subPost = subPost,
                     isLz = subPost.author.id == options.threadAuthorId,
-                    photoViewData = { image -> replyPhotoViewData(context, post, image) },
+                    photoViewData = { image -> replyPhotoViewData(context, post, subPost, image) },
                     onClick = { onEvent(ThreadEvent.OpenSubPosts(post, subPost.id)) },
                     menuItems = { subPostMenuItems(labels, context, post, subPost, options.hideReply, shortcuts, onEvent) },
                 )
@@ -1335,20 +1335,27 @@ private fun ActionPill(icon: ImageVector, text: String, active: Boolean, activeI
 @Composable
 private fun rememberNumeralFamily(): FontFamily = rememberNumeralFontFamily()
 
-/** A reply's picture alone in the viewer: the thread's picture list doesn't have the replies' pictures. */
-internal fun replyPhotoViewData(context: Context, post: Post, image: PostContent.Image) = PhotoViewData(
-    picItems = persistentListOf(
-        PicItem(
-            picId = image.id,
-            picIndex = 1,
-            url = ImageUtil.getUrl(context, true, image.originUrl, *image.urls.toTypedArray()),
-            originUrl = image.originUrl,
-            showOriginBtn = image.showOriginButton,
-            originSize = image.originSize,
-            postId = post.id,
-        ),
-    ),
-)
+/**
+ * [image] in the viewer, among the pictures of the reply [subPost] it is in: the thread's picture
+ * list doesn't have the replies' pictures.
+ */
+internal fun replyPhotoViewData(context: Context, post: Post, subPost: SubPost, image: PostContent.Image): PhotoViewData {
+    val images = subPost.content.filterIsInstance<PostContent.Image>()
+    return PhotoViewData(
+        picItems = images.mapIndexed { index, it ->
+            PicItem(
+                picId = it.id,
+                picIndex = index + 1,
+                url = ImageUtil.getUrl(context, true, it.originUrl, *it.urls.toTypedArray()),
+                originUrl = it.originUrl,
+                showOriginBtn = it.showOriginButton,
+                originSize = it.originSize,
+                postId = post.id,
+            )
+        }.toImmutableList(),
+        index = images.indexOf(image).coerceAtLeast(0),
+    )
+}
 
 /** Where the middle of a reply's first line is, from the top of its characters. */
 @Composable

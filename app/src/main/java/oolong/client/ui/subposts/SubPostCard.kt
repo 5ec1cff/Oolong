@@ -77,7 +77,7 @@ internal fun SubPostReply(
         val onClick = { onEvent(SubPostsEvent.Reply(post, subPost)) }.takeUnless { hideReply }
         val menuItems = { replyMenuItems(context, blockLabels, post, subPost, hideReply, canDelete, shortcuts, onEvent) }
         val onAgree = { onEvent(SubPostsEvent.AgreeSubPost(subPost.id)) }
-        val photos = { image: PostContent.Image -> replyPhotoViewData(context, post, image) }
+        val photos = { image: PostContent.Image -> replyPhotoViewData(context, post, subPost, image) }
         if (rememberSubPostStyle() == SubPostStyle.Classic) {
             SubPostFloor(
                 subPost = subPost,
