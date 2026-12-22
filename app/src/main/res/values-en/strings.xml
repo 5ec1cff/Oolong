@@ -188,6 +188,7 @@
     <string name="title_start_app_permission">Allow %1$s to open %2$s?</string>
     <string name="name_multi_app">an app</string>
     <string name="settings_forum_single">Single-column forum list</string>
+    <string name="title_start_tab">Open on launch</string>
     <string name="title_hide_explore">Hide “Explore”</string>
     <string name="title_feed_auto_refresh">Refresh “Explore” on open</string>
     <string name="summary_feed_auto_refresh">Load new For you and Following threads when the app opens</string>

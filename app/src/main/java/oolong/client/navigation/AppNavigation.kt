@@ -224,7 +224,8 @@ fun AppNavDisplay(
     // Room for a phone-sized sheet with the pages showing round it
     val roomy = wide && windowSizeClass.heightSizeClass != WindowHeightSizeClass.Compact
 
-    val tabs = rememberSaveable(saver = MainTabs.Saver) { MainTabs() }
+    val settings = rememberSettings()
+    val tabs = rememberSaveable(saver = MainTabs.Saver) { MainTabs(selected = settings[SettingKeys.StartTab]) }
     val notificationCountFlow = LocalNotificationCountFlow.current
     LaunchedEffect(notificationCountFlow) {
         notificationCountFlow.collect { tabs.messageCount = it }

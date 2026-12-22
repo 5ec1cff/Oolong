@@ -10,6 +10,7 @@ import oolong.client.navigation.HabitSettingsKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
+import oolong.client.ui.main.MainTabs
 import oolong.client.ui.settings.components.SettingsScreen
 import oolong.client.ui.settings.components.settingsPage
 
@@ -18,6 +19,11 @@ val HabitSettings = settingsPage(R.string.title_settings_read_habit, HabitSettin
     group(R.string.settings_group_home) {
         switch(SettingKeys.ListSingle, R.string.settings_forum_single)
         switch(SettingKeys.HomePageShowHistoryForum, R.string.settings_home_page_show_history_forum)
+        choice(SettingKeys.StartTab, R.string.title_start_tab,
+            MainTabs.HOME to R.string.title_main,
+            MainTabs.EXPLORE to R.string.title_explore,
+            MainTabs.NOTIFICATIONS to R.string.title_notifications,
+        )
         switch(SettingKeys.HideExplore, R.string.title_hide_explore)
         switch(SettingKeys.FeedAutoRefresh, R.string.title_feed_auto_refresh, summary = { stringResource(id = R.string.summary_feed_auto_refresh) })
     }

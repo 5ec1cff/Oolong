@@ -282,8 +282,11 @@ fun MainPage(
             }
         }
     }
-    MyBackHandler(enabled = tabs.selected != MainTabs.HOME) {
-        tabs.selected = MainTabs.HOME
+    // Back leads to the tab the app starts on, and leaves from there
+    val chosenStart by settingAsState(SettingKeys.StartTab)
+    val startTab = chosenStart.takeIf { chosen -> navigationItems.any { it.id == chosen } } ?: MainTabs.HOME
+    MyBackHandler(enabled = navigationItems[selectedIndex].id != startTab) {
+        tabs.selected = startTab
     }
     // After the tabs' handler, so it is asked first: back from results goes to the history
     MyBackHandler(enabled = search.open) {

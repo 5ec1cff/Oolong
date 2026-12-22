@@ -141,6 +141,9 @@ object SettingKeys {
     /** Search kept at the top of the home page rather than beside the bottom bar. */
     val SearchAtTop = Setting.boolean("searchAtTop", false)
 
+    /** The main tab the app starts on, by its id in [oolong.client.ui.main.MainTabs]. */
+    val StartTab = Setting.string("startTab", "home")
+
     /** Whether the main tabs swipe, on a phone where their bar is at the bottom. */
     val MainTabSwipe = Setting.boolean("mainTabSwipe", true)
 

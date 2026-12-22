@@ -184,6 +184,7 @@
     <string name="title_start_app_permission">要允许 %1$s 打开你的%2$s吗？</string>
     <string name="name_multi_app">应用</string>
     <string name="settings_forum_single">吧列表单列显示</string>
+    <string name="title_start_tab">启动时打开</string>
     <string name="title_hide_explore">隐藏「动态」入口</string>
     <string name="title_feed_auto_refresh">自动刷新「动态」</string>
     <string name="summary_feed_auto_refresh">打开应用时加载新的推荐与关注</string>
