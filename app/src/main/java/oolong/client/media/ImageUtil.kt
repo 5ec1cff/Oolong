@@ -35,6 +35,7 @@ import coil3.transform.CircleCropTransformation
 import coil3.transform.RoundedCornersTransformation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import oolong.client.R
@@ -259,38 +260,52 @@ object ImageUtil {
             if (taskCallback != null) downloadForShare(context, url, taskCallback)
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            downloadAboveQ(context, url)
-            return
+        url ?: return
+        saving(context) {
+            val image = context.downloadImage(url)
+            reportSaved(context, image?.let { writeDownloadToGallery(context, url, it) })
         }
-        askPermission(
-            context,
-            PermissionData(
-                listOf(
-                    PermissionUtils.READ_EXTERNAL_STORAGE,
-                    PermissionUtils.WRITE_EXTERNAL_STORAGE
-                ),
-                context.getString(R.string.tip_permission_storage)
-            ),
-            R.string.toast_no_permission_save_photo
-        ) {
-            downloadBelowQ(context, url)
+    }
+
+    /** Saves the pictures at [urls] to the gallery, so that one showing the newest first has them in this order. */
+    fun downloadAll(context: Context, urls: List<String>) {
+        saving(context) {
+            withContext(Dispatchers.Main) {
+                context.toastShort(context.resources.getQuantityString(R.plurals.toast_saving_pictures, urls.size, urls.size))
+            }
+            var place: String? = null
+            var saved = 0
+            for (url in urls.asReversed()) {
+                val written = context.downloadImage(url)?.let { writeDownloadToGallery(context, url, it) } ?: continue
+                place = written
+                saved++
+                // The gallery tells times apart by the second
+                delay(1000 - System.currentTimeMillis() % 1000)
+            }
+            val at = place ?: return@saving reportSaved(context, null)
+            withContext(Dispatchers.Main) {
+                context.toastShort(
+                    if (saved == urls.size) {
+                        context.getString(R.string.toast_photo_saved, at)
+                    } else {
+                        context.getString(R.string.toast_some_pictures_saved, saved, urls.size - saved)
+                    }
+                )
+            }
         }
     }
 
     /** Saves [file], a picture of the app's own such as an edited one, to the gallery. */
-    fun saveToGallery(context: Context, file: File) {
-        val save = {
-            CoroutineScope(Dispatchers.IO).launch {
-                val bytes = file.readBytes()
-                val mime = PictureFormat.of(bytes)?.mimeType ?: "image/jpeg"
-                writeToGallery(context, bytes, file.name, mime)
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            save()
-            return
-        }
+    fun saveToGallery(context: Context, file: File) = saving(context) {
+        val bytes = file.readBytes()
+        val mime = PictureFormat.of(bytes)?.mimeType ?: "image/jpeg"
+        reportSaved(context, writeToGallery(context, bytes, file.name, mime))
+    }
+
+    /** Runs [save] in the background once the app may write to the gallery, which old systems ask the user. */
+    private fun saving(context: Context, save: suspend () -> Unit) {
+        val start: () -> Unit = { CoroutineScope(Dispatchers.IO).launch { save() } }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return start()
         askPermission(
             context,
             PermissionData(
@@ -301,38 +316,19 @@ object ImageUtil {
                 context.getString(R.string.tip_permission_storage)
             ),
             R.string.toast_no_permission_save_photo
-        ) { save() }
-    }
-
-    private fun downloadAboveQ(context: Context, url: String?) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return
-        }
-        url ?: return
-        CoroutineScope(Dispatchers.IO).launch {
-            val image = context.downloadImage(url) ?: return@launch saveFailed(context)
-            writeDownloadToGallery(context, url, image)
-        }
-    }
-
-    private fun downloadBelowQ(context: Context, url: String?) {
-        url ?: return
-        CoroutineScope(Dispatchers.IO).launch {
-            val image = context.downloadImage(url) ?: return@launch saveFailed(context)
-            writeDownloadToGallery(context, url, image)
-        }
+        ) { start() }
     }
 
     /** Writes [image], downloaded from [url], to the gallery named and typed as what it really is. */
-    private suspend fun writeDownloadToGallery(context: Context, url: String, image: ByteArray) {
+    private fun writeDownloadToGallery(context: Context, url: String, image: ByteArray): String? {
         // The address may say JPEG for a WebP or a GIF
         val format = PictureFormat.of(image) ?: PictureFormat.Jpeg
         val fileName = FileUtil.changeFileExtension(URLUtil.guessFileName(url, null, format.mimeType), ".${format.extension}")
-        writeToGallery(context, image, fileName, format.mimeType)
+        return writeToGallery(context, image, fileName, format.mimeType)
     }
 
-    /** Writes [image] to the app's folder in the gallery as [fileName], and says where. */
-    private suspend fun writeToGallery(context: Context, image: ByteArray, fileName: String, mimeType: String) {
+    /** Writes [image] to the app's folder in the gallery as [fileName]. Returns where, or null when it can't. */
+    private fun writeToGallery(context: Context, image: ByteArray, fileName: String, mimeType: String): String? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val relativePath = Environment.DIRECTORY_PICTURES + File.separator + FileUtil.FILE_FOLDER
             val values = ContentValues().apply {
@@ -344,34 +340,31 @@ object ImageUtil {
             val cr = context.contentResolver
             val uri: Uri = runCatching {
                 cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            }.getOrNull() ?: return saveFailed(context)
-            try {
+            }.getOrNull() ?: return null
+            return try {
                 cr.openFileDescriptor(uri, "w")?.use {
                     FileOutputStream(it.fileDescriptor).use { outputStream -> outputStream.write(image) }
                 }
-                withContext(Dispatchers.Main) {
-                    context.toastShort(context.getString(R.string.toast_photo_saved, relativePath))
-                }
+                relativePath
             } catch (e: Exception) {
                 Log.w(TAG, "saveToGallery failed: $fileName", e)
                 cr.delete(uri, null, null)
-                saveFailed(context)
+                null
             }
         } else {
             val pictureFolder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
             val appDir = File(pictureFolder, FileUtil.FILE_FOLDER)
-            if (!appDir.exists() && !appDir.mkdirs()) return saveFailed(context)
+            if (!appDir.exists() && !appDir.mkdirs()) return null
             val destFile = File(appDir, fileName)
-            if (runCatching { destFile.writeBytes(image) }.isFailure) return saveFailed(context)
+            if (runCatching { destFile.writeBytes(image) }.isFailure) return null
             context.sendBroadcast(Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(destFile)))
-            withContext(Dispatchers.Main) {
-                context.toastShort(context.getString(R.string.toast_photo_saved, destFile.path))
-            }
+            return destFile.path
         }
     }
 
-    private suspend fun saveFailed(context: Context) = withContext(Dispatchers.Main) {
-        context.toastShort(R.string.toast_save_pic_failed)
+    /** Says a picture was saved to [place], or null, that it couldn't be. */
+    private suspend fun reportSaved(context: Context, place: String?) = withContext(Dispatchers.Main) {
+        context.toastShort(place?.let { context.getString(R.string.toast_photo_saved, it) } ?: context.getString(R.string.toast_save_pic_failed))
     }
 
     private fun checkGifFile(file: File) {

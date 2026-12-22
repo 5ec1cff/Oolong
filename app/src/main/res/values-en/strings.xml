@@ -205,6 +205,7 @@
     <string name="video_save_failed">Couldn\'t save video</string>
     <string name="video_save_no_permission">Can\'t save videos without storage access</string>
     <string name="menu_copy">Copy</string>
+    <string name="menu_save_all_pictures">Save all images</string>
     <string name="button_load_new">Load latest</string>
     <string name="menu_top">Pin</string>
     <string name="menu_top_del">Unpin</string>
@@ -235,6 +236,11 @@
     <string name="menu_save_audio">Save audio</string>
     <string name="title_hot_message_list">Trending topics</string>
     <string name="toast_photo_saved">Saved to %1$s</string>
+    <plurals name="toast_saving_pictures">
+        <item quantity="one">Saving %1$d image</item>
+        <item quantity="other">Saving %1$d images</item>
+    </plurals>
+    <string name="toast_some_pictures_saved">Saved %1$d, couldn\'t save %2$d</string>
     <string name="title_settings_default_sort_type">Default sort</string>
     <string name="toast_load_failed">Couldn\'t load</string>
     <string name="button_undo">Undo</string>

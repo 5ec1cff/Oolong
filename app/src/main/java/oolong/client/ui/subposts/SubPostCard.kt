@@ -27,6 +27,7 @@ import oolong.client.ui.thread.floorIndent
 import oolong.client.ui.thread.floorRuleColor
 import oolong.client.ui.thread.rememberSubPostStyle
 import oolong.client.ui.thread.replyPhotoViewData
+import oolong.client.ui.thread.savePicturesItem
 
 /** Everything the user can do on the sub-post page. */
 sealed interface SubPostsEvent {
@@ -123,6 +124,7 @@ private fun replyMenuItems(
     }
     add(ContextMenuItem(Symbols.ContentCopy, context.getString(R.string.menu_copy)) { onEvent(SubPostsEvent.Copy(subPost.content)) })
     add(ContextMenuItem(Symbols.Link, context.getString(R.string.title_copy_link)) { onEvent(SubPostsEvent.CopyLink(post.id, subPost.id)) })
+    savePicturesItem(context, context.getString(R.string.menu_save_all_pictures), subPost.content)?.let { add(it) }
     add(ContextMenuItem(Symbols.Flag, context.getString(R.string.title_report), startsGroup = true) { onEvent(SubPostsEvent.Report(subPost.id)) })
     if (canDelete) add(ContextMenuItem(Symbols.Delete, context.getString(R.string.title_delete)) { onEvent(SubPostsEvent.Delete(subPost)) })
     if (shortcuts != null) addAll(blockMenuItems(blockLabels, shortcuts, subPost.author, forum = null, text = subPost.content.wordText))
