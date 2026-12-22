@@ -1,5 +1,6 @@
 package oolong.client.ui.designsystem
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -86,6 +87,7 @@ object AppToast {
     @Composable
     internal fun Host(content: @Composable () -> Unit) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val activity = LocalActivity.current
         DisposableEffect(lifecycle) {
             var counted = false
             val observer = LifecycleEventObserver { _, _ ->
@@ -112,6 +114,8 @@ object AppToast {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // A new message cuts the wait of the one showing short and refocuses in its place
                 latest.collectLatest { message ->
+                    // One closing leaves it to the screen it gives way to, or nobody would see it
+                    if (message != null && activity?.isFinishing == true) return@collectLatest
                     if (message == null) {
                         visible = false
                         return@collectLatest
