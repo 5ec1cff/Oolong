@@ -12,6 +12,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +21,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import coil3.memory.MemoryCache
+import kotlinx.coroutines.flow.first
 import oolong.client.R
 import oolong.client.media.ImageUtil
 import oolong.client.model.PhotoViewData
@@ -46,6 +48,8 @@ internal data class PhotoOpening(
     val id: Long,
     /** Where the pictures' floors are told and gone to ([LocalPhotoFloors]); null where they aren't. */
     val floors: PhotoFloors?,
+    /** How much of the picture is above what shows of it at first, for a tall one looked at before; 0 from its top. */
+    val share: Float = 0f,
 )
 
 /** Tells the floor a picture's post is on and goes to it: in the thread under the viewer, or by opening the thread. */
@@ -92,12 +96,21 @@ class PhotoViewer internal constructor() {
 
     private var opened = 0L
 
+    /** Whether the picture opened has arrived and covers the window. */
+    internal var settled by mutableStateOf(false)
+
+    /** Waits for the picture opened to cover the window, or to be closed before it does. */
+    suspend fun awaitSettled() {
+        snapshotFlow { settled || opening == null }.first { it }
+    }
+
     /**
      * Shows [data], growing out of [from] when given.
      *
      * @param thumbnail what the thumbnail showed, kept on screen until the original arrives
      * @param aspect the picture's height over its width, or 0 when not known
      * @param floors where the pictures' floors are told and gone to ([LocalPhotoFloors])
+     * @param share how much of a tall picture is above what [from] shows of it
      */
     fun open(
         data: PhotoViewData,
@@ -105,8 +118,10 @@ class PhotoViewer internal constructor() {
         thumbnail: MemoryCache.Key? = null,
         aspect: Float = 0f,
         floors: PhotoFloors? = null,
+        share: Float = 0f,
     ) {
-        opening = PhotoOpening(data, from, thumbnail, aspect, ++opened, floors)
+        settled = false
+        opening = PhotoOpening(data, from, thumbnail, aspect, ++opened, floors, share)
     }
 
     /** Registers a lazy bounds [provider] for picture [picId]'s thumbnail; null removes it. */
