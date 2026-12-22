@@ -23,6 +23,7 @@ import androidx.compose.material.LocalContentColor
 import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
@@ -342,26 +346,31 @@ fun IconText(
             remember(iconInlineContent, inlineContent) { iconInlineContent + inlineContent }
         }
     }
-    Text(
-        text,
-        if (resolvedInline.isEmpty()) modifier else modifier.inlineContentSafe(),
-        color,
-        fontSize,
-        fontStyle,
-        fontWeight,
-        fontFamily,
-        letterSpacing,
-        textDecoration,
-        textAlign,
-        lineHeight,
-        overflow,
-        softWrap,
-        maxLines,
-        minLines,
-        resolvedInline,
-        onTextLayout,
-        style
-    )
+    // A small thing takes touches up to 48dp round it, which for a link in a paragraph is the lines
+    // above and below: there only its own words open it
+    val touch = LocalViewConfiguration.current
+    CompositionLocalProvider(LocalViewConfiguration provides remember(touch) { ExactTouch(touch) }) {
+        Text(
+            text,
+            if (resolvedInline.isEmpty()) modifier else modifier.inlineContentSafe(),
+            color,
+            fontSize,
+            fontStyle,
+            fontWeight,
+            fontFamily,
+            letterSpacing,
+            textDecoration,
+            textAlign,
+            lineHeight,
+            overflow,
+            softWrap,
+            maxLines,
+            minLines,
+            resolvedInline,
+            onTextLayout,
+            style
+        )
+    }
 }
 
 /**
@@ -699,4 +708,9 @@ private class LookaheadConstraintsNode : Modifier.Node(), ApproachLayoutModifier
         val placeable = measurable.measure(lookahead ?: constraints)
         return layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
+}
+
+/** [base], with nothing taking touches beyond its own bounds. */
+private class ExactTouch(base: ViewConfiguration) : ViewConfiguration by base {
+    override val minimumTouchTargetSize: DpSize get() = DpSize.Zero
 }
