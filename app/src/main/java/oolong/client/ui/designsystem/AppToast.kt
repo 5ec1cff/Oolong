@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -66,13 +67,20 @@ object AppToast {
 
     /**
      * Shows [text] with an [action] button for a while, and returns whether the button was
-     * tapped; false at once when the app is not in front.
+     * tapped; false at once when the app is not in front. The message goes with whoever asks, as
+     * when the page it is about is left.
      */
     suspend fun ask(text: String, action: String): Boolean {
         if (hosts == 0) return false
         val answer = CompletableDeferred<Boolean>()
-        replaceWith(Message(text, action, answer))
-        return answer.await()
+        val message = Message(text, action, answer)
+        replaceWith(message)
+        return try {
+            answer.await()
+        } catch (e: CancellationException) {
+            latest.compareAndSet(message, null)
+            throw e
+        }
     }
 
     @Composable
@@ -104,7 +112,10 @@ object AppToast {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // A new message cuts the wait of the one showing short and refocuses in its place
                 latest.collectLatest { message ->
-                    if (message == null) return@collectLatest
+                    if (message == null) {
+                        visible = false
+                        return@collectLatest
+                    }
                     shown = message
                     visible = true
                     try {
