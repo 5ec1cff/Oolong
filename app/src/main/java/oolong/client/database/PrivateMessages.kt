@@ -9,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -65,7 +66,7 @@ data class PrivateChatEntity(
 )
 
 /**
- * A text account [owner] wrote to [peerId] that the server has not taken yet: being sent, or
+ * A text or picture account [owner] wrote to [peerId] that the server has not taken yet: being sent, or
  * failed. Once taken it becomes a [PrivateMessageEntity] under the id the server gave it, and the
  * same message pulled later is that one again.
  */
@@ -85,6 +86,12 @@ data class PrivateOutboxEntity(
     val failed: Boolean,
     /** Why the server turned it down, when it said. */
     val reason: String?,
+    /** For a picture, the name of the file it waits in; null for a text. */
+    val picture: String? = null,
+    @ColumnInfo(name = "picture_width", defaultValue = "0") val pictureWidth: Int = 0,
+    @ColumnInfo(name = "picture_height", defaultValue = "0") val pictureHeight: Int = 0,
+    /** For a picture once uploaded, what the message holds: sent again, it isn't uploaded again. */
+    val uploaded: String? = null,
 )
 
 /** What account [owner] has written to [peerId] and not sent: the conversation's draft. */
@@ -183,8 +190,15 @@ interface PrivateMessageDao {
     @Query("SELECT MAX(record_id) FROM private_outbox WHERE owner = :owner AND peer_id = :peerId")
     suspend fun lastRecordId(owner: Long, peerId: Long): Long?
 
-    @Upsert
-    suspend fun upsertOutbox(item: PrivateOutboxEntity)
+    @Insert
+    suspend fun insertOutbox(item: PrivateOutboxEntity)
+
+    /** Changes a message still waiting; one deleted meanwhile, with its conversation, stays deleted. */
+    @Update
+    suspend fun updateOutbox(item: PrivateOutboxEntity): Int
+
+    @Query("SELECT picture FROM private_outbox WHERE owner = :owner AND peer_id = :peerId AND picture IS NOT NULL")
+    suspend fun waitingPictures(owner: Long, peerId: Long): List<String>
 
     @Query("DELETE FROM private_outbox WHERE owner = :owner AND record_id = :recordId")
     suspend fun deleteOutbox(owner: Long, recordId: Long)

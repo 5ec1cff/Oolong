@@ -1,5 +1,8 @@
 package oolong.client.data.privatemessage
 
+import android.net.Uri
+import androidx.core.net.toFile
+import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -39,6 +42,7 @@ import oolong.client.database.PrivateMessageCursorEntity
 import oolong.client.database.PrivateMessageDao
 import oolong.client.database.PrivateMessageEntity
 import oolong.client.database.PrivateOutboxEntity
+import oolong.client.media.upload.UploadPicture
 import oolong.client.media.voiceUrl
 import oolong.client.model.PrivateChat
 import oolong.client.model.PrivateMessage
@@ -47,6 +51,7 @@ import oolong.client.model.User
 import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
 import oolong.core.network.im.ImMessageRefusedException
+import oolong.core.network.im.ImPicture
 import oolong.core.network.im.ImVoice
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -166,45 +171,65 @@ class PrivateMessageRepository @Inject constructor(
         } else {
             combine(dao.latest(uid, peerId, limit), dao.outbox(uid, peerId)) { kept, waiting ->
                 kept.asReversed().map { entity -> entity.toMessage().let { m -> sentKeys[m.id]?.let { m.copy(key = it) } ?: m } } +
-                    waiting.map { it.toMessage() }
+                    waiting.map { it.toMessage(pictures) }
             }
         }
     }
 
+    /** Makes the picture at [uri] ready for [send]. */
+    suspend fun preparePicture(uri: Uri): UploadPicture = pictures.prepare(uri)
+
     /**
-     * Sends [text] to [peerId]: kept as being sent at once, then as sent under the server's id,
-     * or as failed. Nothing is sent again on its own; see [resend].
+     * Sends [picture], if any, and then [text], unless it is empty, to [peerId], each a message of
+     * its own: kept as being sent at once, then as sent under the server's id, or as failed.
+     * Nothing is sent again on its own; see [resend].
      */
-    suspend fun send(peerId: Long, text: String) {
+    suspend fun send(peerId: Long, text: String, picture: UploadPicture? = null) {
         val uid = owner.value ?: return
-        val item = pulling.withLock {
+        val waiting = picture?.let { pictures.wait(uid, it.file) }
+        val items = pulling.withLock {
             // Above every message of the conversation's, as the server numbers the user's own
             val base = maxOf((dao.lastId(uid, peerId) ?: 0) * 100, dao.lastRecordId(uid, peerId) ?: 0)
-            PrivateOutboxEntity(
+            val item = PrivateOutboxEntity(
                 owner = uid,
                 recordId = base + 1,
                 peerId = peerId,
-                text = text,
+                text = "",
                 time = System.currentTimeMillis() / 1000,
                 failed = false,
                 reason = null,
-            ).also { dao.upsertOutbox(it) }
+            )
+            buildList {
+                if (picture != null) add(item.copy(picture = waiting, pictureWidth = picture.width, pictureHeight = picture.height))
+                if (text.isNotEmpty()) add(item.copy(recordId = item.recordId + size, text = text))
+            }.onEach { dao.insertOutbox(it) }
         }
-        deliver(item)
+        items.forEach { deliver(it) }
     }
 
-    /** Sends again a text that failed, under the same record id. */
+    /** Sends again a message that failed, under the same record id. */
     suspend fun resend(message: PrivateMessage) {
         val uid = owner.value ?: return
         val item = dao.outboxItem(uid, -message.id)?.takeIf { it.failed } ?: return
         val sending = item.copy(failed = false, reason = null)
-        dao.upsertOutbox(sending)
+        dao.updateOutbox(sending)
         deliver(sending)
     }
 
-    private suspend fun deliver(item: PrivateOutboxEntity) {
+    private suspend fun deliver(waiting: PrivateOutboxEntity) {
+        var item = waiting
         try {
-            val sent = server.send(item.peerId, item.text, item.recordId)
+            if (item.picture != null && item.uploaded == null) {
+                item = item.copy(uploaded = server.uploadPicture(pictures.waiting(item.owner, item.picture)))
+                // Its conversation was deleted while it was uploading
+                if (dao.updateOutbox(item) == 0) return
+            }
+            val picture = item.uploaded?.let { ImPicture.parse(it) }
+            // Saved before it shows as sent, to show on without a gap; saved then if this fails
+            if (picture != null) pictures.get(item.owner, picture.large)
+            if (owner.value != item.owner) throw IOException("The account changed")
+            val type = if (item.picture != null) ImMessage.Picture else ImMessage.Text
+            val sent = server.send(item.peerId, type, item.uploaded ?: item.text, item.recordId)
             // Shown on under the same key, so the list sees one message settle rather than one go and another come
             sentKeys[sent.messageId] = -item.recordId
             pulling.withLock {
@@ -215,22 +240,23 @@ class PrivateMessageRepository @Inject constructor(
                         id = sent.messageId,
                         peerId = item.peerId,
                         fromMe = true,
-                        type = ImMessage.Text,
+                        type = type,
                         text = item.text,
-                        picture = null,
-                        pictureWidth = 0,
-                        pictureHeight = 0,
+                        picture = picture?.large,
+                        pictureWidth = picture?.width ?: 0,
+                        pictureHeight = picture?.height ?: 0,
                         time = item.time,
                     ),
                 )
             }
+            item.picture?.let { pictures.deleteWaiting(item.owner, listOf(it)) }
         } catch (e: CancellationException) {
-            withContext(NonCancellable) { dao.upsertOutbox(item.copy(failed = true)) }
+            withContext(NonCancellable) { dao.updateOutbox(item.copy(failed = true)) }
             throw e
         } catch (e: ImMessageRefusedException) {
-            dao.upsertOutbox(item.copy(failed = true, reason = e.message.takeIf { it.isNotBlank() }))
+            dao.updateOutbox(item.copy(failed = true, reason = e.message.takeIf { it.isNotBlank() }))
         } catch (e: Exception) {
-            dao.upsertOutbox(item.copy(failed = true))
+            dao.updateOutbox(item.copy(failed = true))
         }
     }
 
@@ -280,6 +306,9 @@ class PrivateMessageRepository @Inject constructor(
     /** The saved file of the picture at [url], saving it first; null when it can't be had. */
     suspend fun picture(url: String): java.io.File? {
         val uid = owner.value ?: return null
+        // One waiting to be sent is a file already
+        val uri = url.toUri()
+        if (uri.scheme == "file") return uri.toFile()
         return pictures.get(uid, url)
     }
 
@@ -300,9 +329,11 @@ class PrivateMessageRepository @Inject constructor(
         val uid = owner.value ?: return
         pulling.withLock {
             val gone = dao.pictures(uid, peerId)
+            val waiting = dao.waitingPictures(uid, peerId)
             dao.deleteChat(uid, peerId)
             // A picture sent in another conversation too stays for that one
             pictures.delete(uid, gone, kept = dao.allPictures(uid))
+            pictures.deleteWaiting(uid, waiting)
         }
     }
 
@@ -545,12 +576,16 @@ internal fun PrivateMessageEntity.toMessage() = PrivateMessage(
     time = time,
 )
 
-/** A text not taken by the server yet, under the negative of its record id so it can't be taken for a kept one. */
-internal fun PrivateOutboxEntity.toMessage() = PrivateMessage(
+/** A message not taken by the server yet, under the negative of its record id so it can't be taken for a kept one. */
+internal fun PrivateOutboxEntity.toMessage(pictures: PrivateMessagePictures) = PrivateMessage(
     id = -recordId,
     peerId = peerId,
     fromMe = true,
-    content = PrivateMessage.Content.Text(text),
+    content = if (picture != null) {
+        PrivateMessage.Content.Picture(url = pictures.waiting(owner, picture).toUri().toString(), width = pictureWidth, height = pictureHeight)
+    } else {
+        PrivateMessage.Content.Text(text)
+    },
     time = time,
     delivery = if (failed) PrivateMessage.Delivery.Failed else PrivateMessage.Delivery.Sending,
     failure = reason,

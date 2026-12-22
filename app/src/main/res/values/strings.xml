@@ -104,6 +104,7 @@
     <string name="private_message_picture">[图片]</string>
     <string name="private_message_voice">[语音]</string>
     <string name="private_message_unsupported">暂不支持的消息</string>
+    <string name="private_message_picture_unreadable">无法读取这张图片</string>
     <string name="private_message_me">我</string>
     <string name="private_message_read">已读</string>
     <string name="private_chat_delete">删除对话</string>

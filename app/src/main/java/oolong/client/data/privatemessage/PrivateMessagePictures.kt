@@ -1,11 +1,16 @@
 package oolong.client.data.privatemessage
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import oolong.client.media.image.downloadImage
 import oolong.client.media.pictureName
+import oolong.client.media.upload.ImageUploader
+import oolong.client.media.upload.UploadPicture
+import oolong.client.media.upload.preparePictureForUpload
 import java.io.File
+import java.util.UUID
 
 /**
  * Private messages' pictures, each saved once as a file by its name, apart from the database:
@@ -29,6 +34,44 @@ class PrivateMessagePictures(private val context: Context) {
         val partial = File(file.parentFile, file.name + ".part")
         partial.writeBytes(bytes)
         if (partial.renameTo(file)) file else null
+    }
+
+    /**
+     * Makes the picture at [uri] ready to send, in a temporary file: read now, as the right to
+     * read a picked one doesn't last.
+     */
+    suspend fun prepare(uri: Uri): UploadPicture = withContext(Dispatchers.IO) {
+        val source = File.createTempFile("picked", ".tmp", context.cacheDir)
+        val output = File.createTempFile("private", ".tmp", context.cacheDir)
+        try {
+            checkNotNull(context.contentResolver.openInputStream(uri)).use { input -> source.outputStream().use { input.copyTo(it) } }
+            preparePictureForUpload(source, output, ImageUploader.IMAGE_MAX_SIZE.toLong(), ImageUploader.IMAGE_MAX_PIXELS)
+        } catch (e: Throwable) {
+            output.delete()
+            throw e
+        } finally {
+            source.delete()
+        }
+    }
+
+    /** Where the picture named [name] waits while account [owner] sends it. */
+    fun waiting(owner: Long, name: String): File = File(File(File(root, owner.toString()), Waiting), name)
+
+    /** Moves [picture] to where it waits to be sent, and gives the name it waits under. */
+    suspend fun wait(owner: Long, picture: File): String = withContext(Dispatchers.IO) {
+        val name = UUID.randomUUID().toString()
+        val file = waiting(owner, name)
+        file.parentFile?.mkdirs()
+        if (!picture.renameTo(file)) {
+            picture.copyTo(file)
+            picture.delete()
+        }
+        name
+    }
+
+    /** Deletes account [owner]'s pictures that waited under [names]. */
+    suspend fun deleteWaiting(owner: Long, names: Collection<String>) = withContext(Dispatchers.IO) {
+        names.forEach { waiting(owner, it).delete() }
     }
 
     /** Deletes account [owner]'s saved pictures of [urls], other than those still in [kept]. */
@@ -55,5 +98,6 @@ class PrivateMessagePictures(private val context: Context) {
     private companion object {
         const val Root = "messages"
         const val Pictures = "pictures"
+        const val Waiting = "waiting"
     }
 }

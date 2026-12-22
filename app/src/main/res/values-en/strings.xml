@@ -107,6 +107,7 @@
     <string name="private_message_picture">[Picture]</string>
     <string name="private_message_voice">[Voice]</string>
     <string name="private_message_unsupported">Message not supported yet</string>
+    <string name="private_message_picture_unreadable">Can\'t read this picture</string>
     <string name="private_message_me">Me</string>
     <string name="private_message_read">Read</string>
     <string name="private_chat_delete">Delete chat</string>

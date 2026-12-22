@@ -701,47 +701,13 @@ internal fun PictureStrip(
     ) {
         // Pictures fade in and out and the rest glide over, the add button with them
         itemsIndexed(images, key = { _, uri -> uri }) { index, uri ->
-            Box(
-                modifier = Modifier
-                    .motionItem(this)
-                    .size(ThumbnailSize)
-                    .maskTo(Corners.sm)
-                    .background(colors.chip)
-            ) {
-                AsyncImage(
-                    model = uri,
-                    contentDescription = stringResource(id = R.string.desc_image),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(ThumbnailSize)
-                        // Where the editor grows out of, and goes back to
-                        .onGloballyPositioned { onPlaced(index, it.boundsInWindow()) }
-                        .clickable(role = Role.Button) { onEdit(index) },
-                )
-                // Taken in a larger corner than the round mark shows, to be easy to hit
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(RemoveTarget)
-                        .clickable(role = Role.Button) { onRemove(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.55f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Symbols.Close,
-                            contentDescription = stringResource(id = R.string.desc_remove_image),
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
+            PictureThumbnail(
+                uri = uri,
+                onEdit = { onEdit(index) },
+                onRemove = { onRemove(index) },
+                onPlaced = { onPlaced(index, it) },
+                modifier = Modifier.motionItem(this),
+            )
         }
         if (images.size < MaxImages) {
             item(key = AddPictureKey) {
@@ -759,6 +725,51 @@ internal fun PictureStrip(
                         tint = colors.textSecondary,
                     )
                 }
+            }
+        }
+    }
+}
+
+/** A picture to be sent: tapping it opens the editor, out of where [onPlaced] tells it is, and its corner removes it. */
+@Composable
+internal fun PictureThumbnail(uri: String, onEdit: () -> Unit, onRemove: () -> Unit, onPlaced: (Rect) -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(ThumbnailSize)
+            .maskTo(Corners.sm)
+            .background(ExtendedTheme.colors.chip)
+    ) {
+        AsyncImage(
+            model = uri,
+            contentDescription = stringResource(id = R.string.desc_image),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(ThumbnailSize)
+                // Where the editor grows out of, and goes back to
+                .onGloballyPositioned { onPlaced(it.boundsInWindow()) }
+                .clickable(role = Role.Button, onClick = onEdit),
+        )
+        // Taken in a larger corner than the round mark shows, to be easy to hit
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(RemoveTarget)
+                .clickable(role = Role.Button, onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Symbols.Close,
+                    contentDescription = stringResource(id = R.string.desc_remove_image),
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
     }

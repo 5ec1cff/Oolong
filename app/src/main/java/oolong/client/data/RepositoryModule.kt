@@ -56,6 +56,7 @@ import oolong.client.data.web.WebSessions
 import oolong.client.diagnostics.FileRecentResponses
 import oolong.client.diagnostics.RecentResponses
 import oolong.core.network.im.ImRemoteDataSource
+import oolong.core.network.upload.UploadRemoteDataSource
 import oolong.core.network.user.UserRemoteDataSource
 import java.io.File
 import javax.inject.Singleton
@@ -164,7 +165,7 @@ abstract class RepositoryModule {
 
         @Provides
         @Singleton
-        fun providePrivateMessageServer(remote: ImRemoteDataSource): PrivateMessageServer = ImServer(remote)
+        fun providePrivateMessageServer(remote: ImRemoteDataSource, uploads: UploadRemoteDataSource): PrivateMessageServer = ImServer(remote, uploads)
 
         @Provides
         @Singleton

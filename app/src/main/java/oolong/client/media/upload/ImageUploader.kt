@@ -40,7 +40,7 @@ class ImageUploader(
         const val ORIGIN_IMAGE_MAX_SIZE = 10485760
 
         /** The most pixels a picture drawn again for upload keeps, compressed and as the original. */
-        private const val IMAGE_MAX_PIXELS = 16_000_000L
+        const val IMAGE_MAX_PIXELS = 16_000_000L
         private const val ORIGIN_IMAGE_MAX_PIXELS = 32_000_000L
 
         const val PIC_WATER_TYPE_NO = "0"

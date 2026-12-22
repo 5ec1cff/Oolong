@@ -153,7 +153,7 @@ class ImRemoteDataSourceTest {
     fun `sends a text with its record id, encrypted`() = runBlocking {
         serveSend(CommitPersonalMsgResponse(data_ = CommitPersonalMsgResponseData(msgId = 902, groupId = 55, recordId = 90_001, toUid = 7)))
 
-        val sent = dataSource.send(toUid = 7, text = "测试", recordId = 90_001)
+        val sent = dataSource.send(toUid = 7, content = "测试", recordId = 90_001)
 
         received.poll(5, TimeUnit.SECONDS)
         val frame = received.poll(5, TimeUnit.SECONDS)!!
@@ -174,7 +174,7 @@ class ImRemoteDataSourceTest {
             )
         )
 
-        val error = assertFailsWith<ImMessageRefusedException> { dataSource.send(toUid = 7, text = "x", recordId = 1) }
+        val error = assertFailsWith<ImMessageRefusedException> { dataSource.send(toUid = 7, content = "x", recordId = 1) }
 
         assertEquals(3, error.code)
         assertEquals("对方设置了不接收私信", error.message)
@@ -184,7 +184,7 @@ class ImRemoteDataSourceTest {
     fun `an error from the server fails the send`() = runBlocking {
         serveSend(CommitPersonalMsgResponse(error = ImError(errorno = 110003, errmsg = "未登录")))
 
-        val error = assertFailsWith<TiebaServerException> { dataSource.send(toUid = 7, text = "x", recordId = 1) }
+        val error = assertFailsWith<TiebaServerException> { dataSource.send(toUid = 7, content = "x", recordId = 1) }
 
         assertEquals(110003, error.code)
     }

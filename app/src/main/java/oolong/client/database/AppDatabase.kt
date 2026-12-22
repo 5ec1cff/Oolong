@@ -20,8 +20,8 @@ import androidx.room.RoomDatabase
         PrivateOutboxEntity::class,
         PrivateDraftEntity::class,
     ],
-    version = 14,
-    autoMigrations = [AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 12, to = 13)],
+    version = 15,
+    autoMigrations = [AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 12, to = 13), AutoMigration(from = 14, to = 15)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao

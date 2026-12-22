@@ -9,7 +9,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import oolong.core.network.CommonParams
 import oolong.core.network.TiebaProfile
@@ -33,6 +36,7 @@ import oolong.core.network.protos.im.UpdateClientInfoRequestData
 import oolong.core.network.protos.im.UpdateClientInfoResponse
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 /** A group of messages on the server: the private messages, or other kinds. */
 data class ImGroup(val id: Long, val type: Int, val lastMessageId: Long) {
@@ -161,6 +165,25 @@ data class ImPicture(val large: String, val small: String, val width: Int, val h
                 height = size.getOrNull(1) ?: 0,
             )
         }
+
+        /** The longer side a picture has in the conversation, at most. */
+        private const val ShownSide = 640
+
+        /**
+         * What a message holds that sends the uploaded picture [id], at [url] in [width] by
+         * [height]. The conversation shows the same one: the server's smaller one is a thumbnail.
+         */
+        fun content(id: Long, url: String, width: Int, height: Int): String = buildJsonArray {
+            val scale = minOf(1f, ShownSide / maxOf(width, height, 1).toFloat())
+            addJsonObject {
+                put("bsize", "${(width * scale).roundToInt()},${(height * scale).roundToInt()}")
+                put("big_src", url)
+                put("type", "3")
+                put("src", url)
+                if (id > 0) put("picId", id)
+                put("big_size", "$width,$height")
+            }
+        }.toString()
     }
 }
 
@@ -176,7 +199,7 @@ data class ImPush(val groupId: Long, val groupType: Int, val messageId: Long, va
 /**
  * The private message server, reached over a WebSocket opened on demand: the handshake, the
  * groups it lists, a group's messages after a given one, the server's pushes while the connection
- * is open, sending a text and telling how far the user has read.
+ * is open, sending a message and telling how far the user has read.
  */
 class ImRemoteDataSource(
     private val commonParams: CommonParams,
@@ -292,11 +315,11 @@ class ImRemoteDataSource(
      * them; the server answers with it. Fails with [ImMessageRefusedException] when the server
      * turns the message down.
      */
-    suspend fun send(toUid: Long, text: String, recordId: Long): ImSent {
+    suspend fun send(toUid: Long, content: String, recordId: Long, type: Int = ImMessage.Text): ImSent {
         connect()
         val open = checkNotNull(connection)
         val request = CommitPersonalMsgRequest(
-            CommitPersonalMsgRequestData(toUid = toUid, msgType = ImMessage.Text, content = text, recordId = recordId)
+            CommitPersonalMsgRequestData(toUid = toUid, msgType = type, content = content, recordId = recordId)
         )
         val answer = open.request(SendCmd, request.encode())
         val response = CommitPersonalMsgResponse.ADAPTER.decode(answer.payload)

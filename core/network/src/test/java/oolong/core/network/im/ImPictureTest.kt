@@ -18,6 +18,14 @@ class ImPictureTest {
     }
 
     @Test
+    fun `what a sent picture holds reads back as that picture`() {
+        val content = ImPicture.content(id = 5, url = "http://p/b.jpg", width = 675, height = 900)
+
+        assertEquals("""[{"bsize":"480,640","big_src":"http://p/b.jpg","type":"3","src":"http://p/b.jpg","picId":5,"big_size":"675,900"}]""", content)
+        assertEquals(ImPicture("http://p/b.jpg", "http://p/b.jpg", 480, 640), ImPicture.parse(content))
+    }
+
+    @Test
     fun `no address or no JSON is no picture`() {
         assertNull(ImPicture.parse("""[{"bsize":"1,1"}]"""))
         assertNull(ImPicture.parse("hi"))

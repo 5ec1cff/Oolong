@@ -1,7 +1,9 @@
 package oolong.client.ui.chat
 
 import android.content.Context
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
@@ -52,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -74,15 +77,18 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import oolong.client.R
@@ -92,6 +98,8 @@ import oolong.client.data.privatemessage.PrivateMessageRepository
 import oolong.client.data.privatemessage.PrivateMessageSync
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.rememberSettings
+import oolong.client.media.PickMediasContract
+import oolong.client.media.upload.UploadPicture
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PicItem
 import oolong.client.model.PrivateMessage
@@ -119,21 +127,28 @@ import oolong.client.ui.designsystem.states.DefaultLoadingScreen
 import oolong.client.ui.designsystem.states.StateScreen
 import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
+import oolong.client.ui.editor.EditRequest
+import oolong.client.ui.editor.EditorPlace
+import oolong.client.ui.editor.LocalImageEditor
 import oolong.client.ui.main.notifications.chats.FollowPrivateMessages
 import oolong.client.ui.reply.ComposerIconButton
 import oolong.client.ui.reply.EmoticonPanel
 import oolong.client.ui.reply.PanelButton
+import oolong.client.ui.reply.PictureThumbnail
 import oolong.client.ui.reply.ReplyEditor
 import oolong.client.ui.reply.ReplyEditorState
 import oolong.client.ui.reply.rememberPanelDock
 import oolong.client.ui.reply.rememberReplyEditorState
 import oolong.client.ui.reply.springHeight
 import oolong.client.util.TiebaUtil
+import oolong.client.util.toastShort
 import oolong.core.designsystem.theme.Corners
 import oolong.core.designsystem.theme.Motion
 import oolong.core.designsystem.theme.PressFeedback
+import oolong.core.designsystem.theme.Radius
 import oolong.core.designsystem.theme.pressScale
 import java.io.File
+import java.util.UUID
 
 private const val PageSize = 60
 
@@ -179,12 +194,38 @@ class PrivateChatViewModel @dagger.assisted.AssistedInject constructor(
         viewModelScope.launch { repository.markRead(peerId) }
     }
 
-    /** Sends [text]; it shows at once, and as failed if the server doesn't take it. */
+    private val _picked = MutableStateFlow<UploadPicture?>(null)
+
+    /** The picture to be sent with the next message, ready to go; null for none. */
+    val picked: StateFlow<UploadPicture?> = _picked.asStateFlow()
+
+    /** Takes the picture at [uri] to be sent next, in place of the one taken before. */
+    fun pick(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val picture = repository.preparePicture(uri)
+                _picked.getAndUpdate { picture }?.file?.delete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                context.toastShort(R.string.private_message_picture_unreadable)
+            }
+        }
+    }
+
+    fun removePicture() {
+        _picked.getAndUpdate { null }?.file?.delete()
+    }
+
+    override fun onCleared() = removePicture()
+
+    /** Sends the picture picked and [text], whichever there is; they show at once, and as failed if the server doesn't take them. */
     fun send(text: String) {
-        // Not tied to the page: a text on its way finishes even if the page is left
+        val picture = _picked.getAndUpdate { null }
+        // Not tied to the page: a message on its way finishes even if the page is left
         applicationScope.launch {
             repository.saveDraft(peerId, "")
-            repository.send(peerId, text)
+            repository.send(peerId, text, picture)
         }
     }
 
@@ -255,8 +296,10 @@ fun PrivateChatPage(
     DisposableEffect(viewModel) {
         onDispose { if (draftRead) viewModel.saveDraft(editor.text) }
     }
+    val picked by viewModel.picked.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(PickMediasContract) { uris -> uris.firstOrNull()?.let(viewModel::pick) }
     var panel by rememberSaveable { mutableStateOf(false) }
-    // Each text sent brings the list back to the newest message
+    // Each message sent brings the list back to the newest message
     var sent by remember { mutableIntStateOf(0) }
     val openProfile = { navigator.navigate(UserProfileKey(key.peerId)) }
     GlassScaffold(
@@ -269,6 +312,10 @@ fun PrivateChatPage(
         bottomBar = {
             ChatComposer(
                 editor = editor,
+                picture = picked,
+                onPickPicture = { picker.launch(1) },
+                onPictureEdited = viewModel::pick,
+                onRemovePicture = viewModel::removePicture,
                 panel = panel,
                 onPanel = { show, _ -> panel = show },
                 onSend = { text ->
@@ -335,8 +382,9 @@ private fun ChatList(
     // Near the top, which is the list's end, older messages come in
     val nearTop by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= state.layoutInfo.totalItemsCount - 10 } == true } }
     LaunchedEffect(nearTop, list.size) { if (nearTop) onLoadOlder() }
-    // Once the text sent is in the list, from wherever the list was scrolled to
-    LaunchedEffect(sent) { if (sent > 0) state.animateScrollToItem(0) }
+    // Each message sent, once it is in the list, from wherever the list was scrolled to
+    val newest = list.lastOrNull()?.takeIf { it.fromMe }?.key
+    LaunchedEffect(newest) { if (sent > 0 && newest != null) state.animateScrollToItem(0) }
     // Newest at the bottom, where the list starts
     MyLazyColumn(
         modifier = Modifier
@@ -395,23 +443,10 @@ private fun MessageRow(message: PrivateMessage, pictures: PictureView, onResend:
             color = ExtendedTheme.colors.textSecondary,
         )
 
-        is PrivateMessage.Content.Text -> Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End.takeIf { message.fromMe } ?: Alignment.Start) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DeliveryMark(message, onResend)
-                Bubble(message.fromMe) { TextBubble(content.text, message.fromMe) }
-            }
-            if (message.delivery == PrivateMessage.Delivery.Failed) {
-                Text(
-                    text = message.failure ?: stringResource(R.string.private_message_send_failed),
-                    modifier = Modifier.padding(top = 2.dp, end = 4.dp),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colors.error,
-                )
-            }
-        }
-        is PrivateMessage.Content.Picture -> Bubble(message.fromMe) { PictureBubble(message.id, content, pictures) }
-        is PrivateMessage.Content.Voice -> Bubble(message.fromMe) { VoicePlayer(url = content.url, duration = content.duration) }
-        PrivateMessage.Content.Unsupported -> Bubble(message.fromMe) {
+        is PrivateMessage.Content.Text -> Written(message, onResend) { TextBubble(content.text, message.fromMe) }
+        is PrivateMessage.Content.Picture -> Written(message, onResend) { PictureBubble(message.id, content, pictures) }
+        is PrivateMessage.Content.Voice -> Written(message, onResend) { VoicePlayer(url = content.url, duration = content.duration) }
+        PrivateMessage.Content.Unsupported -> Written(message, onResend) {
             Text(
                 text = stringResource(R.string.private_message_unsupported),
                 modifier = Modifier
@@ -420,6 +455,25 @@ private fun MessageRow(message: PrivateMessage, pictures: PictureView, onResend:
                 color = ExtendedTheme.colors.textSecondary,
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
+            )
+        }
+    }
+}
+
+/** What either side wrote, [bubble], with how far sending it got when it is the user's. */
+@Composable
+private fun Written(message: PrivateMessage, onResend: (PrivateMessage) -> Unit, bubble: @Composable () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (message.fromMe) Alignment.End else Alignment.Start) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DeliveryMark(message, onResend)
+            Bubble(message.fromMe, bubble)
+        }
+        if (message.delivery == PrivateMessage.Delivery.Failed) {
+            Text(
+                text = message.failure ?: stringResource(R.string.private_message_send_failed),
+                modifier = Modifier.padding(top = 2.dp, end = 4.dp),
+                fontSize = 12.sp,
+                color = MaterialTheme.colors.error,
             )
         }
     }
@@ -472,13 +526,22 @@ private fun RowScope.DeliveryMark(message: PrivateMessage, onResend: (PrivateMes
 }
 
 /**
- * A text field with the emoticons button and a send button, floating over the bottom of the page,
- * the first-time notice over them, and the emoticons in place of the keyboard while they show.
+ * A text field with the picture and emoticons buttons and a send button, floating over the bottom of the page,
+ * the picture picked over the text, the first-time notice over them, and the emoticons in place of the keyboard while they show.
  * The field rides the keyboard frame by frame, or the emoticons in its place, without a jump
  * between them; see [rememberPanelDock].
  */
 @Composable
-private fun ChatComposer(editor: ReplyEditorState, panel: Boolean, onPanel: (show: Boolean, keyboard: Boolean) -> Unit, onSend: (String) -> Unit) {
+private fun ChatComposer(
+    editor: ReplyEditorState,
+    picture: UploadPicture?,
+    onPickPicture: () -> Unit,
+    onPictureEdited: (Uri) -> Unit,
+    onRemovePicture: () -> Unit,
+    panel: Boolean,
+    onPanel: (show: Boolean, keyboard: Boolean) -> Unit,
+    onSend: (String) -> Unit,
+) {
     val colors = ExtendedTheme.colors
     val density = LocalDensity.current
     val settings = rememberSettings()
@@ -536,41 +599,45 @@ private fun ChatComposer(editor: ReplyEditorState, panel: Boolean, onPanel: (sho
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = FieldHeight)
                         // A capsule on one line; taller, a rounded box with the same ends, as a
                         // capsule's ends would grow with it and cut into the text
-                        .floatingGlass(RoundedCornerShape(FieldHeight / 2), barButton = false)
-                        .padding(start = 16.dp, end = 3.dp),
-                    verticalAlignment = Alignment.Bottom,
+                        .floatingGlass(RoundedCornerShape(FieldHeight / 2), barButton = false),
                 ) {
-                    ReplyEditor(
-                        state = editor,
-                        hint = stringResource(R.string.private_message_hint),
-                        enabled = true,
-                        onFocus = { if (panel) showPanel(false, keyboard = true) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 10.dp)
-                            // A new line opens on a spring, which the glass follows
-                            .springHeight()
-                            .heightIn(max = 132.dp),
-                    )
-                    Box(modifier = Modifier.height(44.dp), contentAlignment = Alignment.Center) {
-                        PanelButton(shown = panel) {
-                            if (panel) {
-                                showPanel(false, keyboard = true)
-                                editor.showKeyboard()
-                            } else {
-                                editor.hideKeyboard()
-                                showPanel(true, keyboard = false)
+                    Reveal(picture) { PickedPicture(it, onPictureEdited, onRemovePicture) }
+                    Row(modifier = Modifier.padding(start = 16.dp, end = 3.dp), verticalAlignment = Alignment.Bottom) {
+                        ReplyEditor(
+                            state = editor,
+                            hint = stringResource(R.string.private_message_hint),
+                            enabled = true,
+                            onFocus = { if (panel) showPanel(false, keyboard = true) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 10.dp)
+                                // A new line opens on a spring, which the glass follows
+                                .springHeight()
+                                .heightIn(max = 132.dp),
+                        )
+                        Box(modifier = Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                            ComposerIconButton(icon = Symbols.Image, contentDescription = stringResource(R.string.insert_photo), onClick = onPickPicture)
+                        }
+                        Box(modifier = Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                            PanelButton(shown = panel) {
+                                if (panel) {
+                                    showPanel(false, keyboard = true)
+                                    editor.showKeyboard()
+                                } else {
+                                    editor.hideKeyboard()
+                                    showPanel(true, keyboard = false)
+                                }
                             }
                         }
                     }
                 }
-                SendButton(enabled = !blank) {
+                SendButton(enabled = !blank || picture != null) {
                     onSend(editor.text.trim())
                     editor.setText("")
                 }
@@ -598,6 +665,28 @@ private fun ChatComposer(editor: ReplyEditorState, panel: Boolean, onPanel: (sho
             }
         }
     }
+}
+
+/** The picture to be sent, over the text; tapping it opens the editor, which shows it whole. */
+@Composable
+private fun PickedPicture(picture: UploadPicture, onEdited: (Uri) -> Unit, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val imageEditor = LocalImageEditor.current
+    var bounds by remember { mutableStateOf<Rect?>(null) }
+    PictureThumbnail(
+        uri = picture.file.toUri().toString(),
+        onEdit = {
+            val output = File(context.cacheDir, "edited/${UUID.randomUUID()}.jpg")
+            // Out of its thumbnail and back into the same place, edited or not
+            val place = { bounds?.let { EditorPlace(it, Radius.sm) } }
+            imageEditor?.open(EditRequest(picture.file.toUri(), output), from = place, back = { place() }) { written ->
+                if (written) onEdited(Uri.fromFile(output))
+            }
+        },
+        onRemove = onRemove,
+        onPlaced = { bounds = it },
+        modifier = Modifier.padding(start = 12.dp, top = 12.dp),
+    )
 }
 
 /** The send button: grey and still while there is nothing to send, the accent's once there is. */
@@ -661,10 +750,10 @@ private fun PictureBubble(
 ) {
     val ratio = if (picture.width > 0 && picture.height > 0) picture.width.toFloat() / picture.height else 1f
     // Shown from its saved file, saved the first time; from its address only when that fails
-    val shown by produceState<String?>(view.saved[picture.url], picture.url) {
-        if (value == null) {
-            value = (view.load(picture.url)?.toUri()?.toString() ?: picture.url).also { view.saved[picture.url] = it }
-        }
+    // Once sent, its address changes: what shows stays until the new one is ready
+    val shown by produceState(view.saved[picture.url], picture.url) {
+        value = view.saved[picture.url]
+            ?: (view.load(picture.url)?.toUri()?.toString() ?: picture.url).also { view.saved[picture.url] = it }
     }
     val modifier = Modifier
         .widthIn(max = 220.dp)
