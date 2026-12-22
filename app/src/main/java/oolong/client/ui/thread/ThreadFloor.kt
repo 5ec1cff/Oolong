@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -597,7 +598,7 @@ private fun TimelineSubPosts(
                             menuItems = { subPostMenuItems(labels, context, post, subPost, options.hideReply, shortcuts, onEvent) },
                             foldLong = true,
                             photoViewData = { image -> replyPhotoViewData(context, post, subPost, image) },
-                            imageLinks = true,
+                            thumbnails = true,
                             trailing = if (collapseOnLast && subPost === subPosts.last()) {
                                 { CollapseLink(onCollapse!!) }
                             } else {
@@ -768,7 +769,10 @@ private fun ClassicSubPosts(
     }
 }
 
-/** A reply in the classic block: who, what and when in one paragraph, cut to a few lines. */
+/**
+ * A reply in the classic block: who, what and when in one paragraph, cut to a few lines. Its
+ * pictures are one link before when; there the words are cut, so that both still show.
+ */
 @Composable
 private fun ClassicSubPostLine(
     subPost: SubPost,
@@ -780,19 +784,21 @@ private fun ClassicSubPostLine(
     val colors = ExtendedTheme.colors
     val photoViewer = LocalPhotoViewer.current
     val photoFloors = LocalPhotoFloors.current
-    val text = rememberSubPostText(
-        subPost,
-        isLz,
-        nameColor = colors.textSecondary,
-        onImage = { image ->
-            val data = photoViewData(image)
-            if (data != null) photoViewer?.open(data, floors = photoFloors)
-        },
-    )
+    val images = remember(subPost.content) { subPost.content.filterIsInstance<PostContent.Image>() }
+    val currentPhotoViewData by rememberUpdatedState(photoViewData)
+    val pictures = rememberPicturesLink(images) {
+        currentPhotoViewData(images.first())?.let { photoViewer?.open(it, floors = photoFloors) }
+    }
     val time = relativeTime(subPost.time)
-    val paragraph = remember(text, time, colors.textSecondary) {
+    val text = rememberSubPostText(subPost, isLz, nameColor = colors.textSecondary)
+    val cut = rememberCutBefore(text, pictures, time, ClassicReplyLines)
+    val paragraph = remember(cut.shown, pictures, time, colors.textSecondary) {
         buildAnnotatedString {
-            append(text)
+            append(cut.shown)
+            if (pictures != null) {
+                append(" ")
+                append(pictures.text)
+            }
             // The time keeps to one line, wrapping whole when it must
             withStyle(SpanStyle(color = colors.textSecondary, fontSize = TextStyles.footnote.fontSize)) { append("  " + time.replace(' ', '\u00A0')) }
         }
@@ -805,7 +811,8 @@ private fun ClassicSubPostLine(
             emoticonSize = 0.9f,
             overflow = TextOverflow.Ellipsis,
             maxLines = ClassicReplyLines,
-            inlineContent = lzInline,
+            onTextLayout = cut.onTextLayout,
+            inlineContent = if (pictures == null) lzInline else lzInline + pictures.inline,
         )
     }
 }
@@ -999,7 +1006,7 @@ fun SubPostFloor(
  * shows its likes, and with [foldLong] a long one shows its first lines and a link to the rest; on
  * the replies' own page it shows in full, with [onAgree] a like button. [trailing] ends the line
  * with when, after the likes. Its pictures, opened in the viewer with [photoViewData], follow the
- * text, or with [imageLinks] are links in it.
+ * text, or with [thumbnails] show as a row of small squares under it.
  */
 @Composable
 fun SubPostLine(
@@ -1012,14 +1019,10 @@ fun SubPostLine(
     onAgree: () -> Unit,
     trailing: (@Composable () -> Unit)? = null,
     photoViewData: (PostContent.Image) -> PhotoViewData? = { null },
-    imageLinks: Boolean = false,
+    thumbnails: Boolean = false,
 ) {
     val colors = ExtendedTheme.colors
-    val photoViewer = LocalPhotoViewer.current
-    val photoFloors = LocalPhotoFloors.current
-    val images = remember(subPost.content, imageLinks) {
-        if (imageLinks) emptyList() else subPost.content.filterIsInstance<PostContent.Image>()
-    }
+    val images = remember(subPost.content) { subPost.content.filterIsInstance<PostContent.Image>() }
     // The space under it parts it from the next; the press shows evenly round the reply instead,
     // and so does the light when it is the reply landed on
     val landed = LocalLandedFloor.current
@@ -1052,21 +1055,16 @@ fun SubPostLine(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 FoldingReplyText(
-                    text = rememberSubPostText(
-                        subPost,
-                        isLz,
-                        nameColor = colors.textSecondary,
-                        onImage = { image: PostContent.Image ->
-                            val data = photoViewData(image)
-                            if (data != null) photoViewer?.open(data, floors = photoFloors)
-                        }.takeIf { imageLinks },
-                    ),
+                    text = rememberSubPostText(subPost, isLz, nameColor = colors.textSecondary),
                     fold = foldLong,
                     key = subPost.id,
                     modifier = Modifier.weight(1f),
                 )
             }
-            images.forEach { image ->
+            if (thumbnails && images.isNotEmpty()) {
+                ReplyThumbnails(images, photoViewData, Modifier.padding(start = SubPostAvatarSize + 8.dp, top = 8.dp))
+            }
+            if (!thumbnails) images.forEach { image ->
                 PostImage(
                     image = image,
                     photoViewData = photoViewData(image),

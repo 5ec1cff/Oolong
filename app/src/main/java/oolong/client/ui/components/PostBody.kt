@@ -16,19 +16,16 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -243,15 +240,14 @@ fun List<TextSpan>.toAnnotatedString(
 
 /**
  * A reply inside a post as one line: the author's name in [nameColor], a thread author tag when
- * [isLz], then what they said, or only what they said without [withName]. With [onImage], each
- * of its pictures is a link that calls it; without, only the text of the reply is kept.
+ * [isLz], then what they said, or only what they said without [withName]. Its pictures are left
+ * out, for the caller to show.
  */
 @Composable
 fun rememberSubPostText(
     subPost: SubPost,
     isLz: Boolean,
     nameColor: Color = ExtendedTheme.colors.emphasis,
-    onImage: ((PostContent.Image) -> Unit)? = null,
     withName: Boolean = true,
 ): AnnotatedString {
     val context = LocalContext.current
@@ -259,11 +255,8 @@ fun rememberSubPostText(
     val videoTag = stringResource(id = R.string.tag_video)
     val warning = MaterialTheme.colors.error
     val actualHost = stringResource(id = R.string.link_actual_host)
-    val imageLink = stringResource(id = R.string.link_view_image)
     val links = rememberTextLinkActions()
-    val currentOnImage by rememberUpdatedState(onImage)
-    val imageLinks = onImage != null
-    return remember(subPost, isLz, nameColor, accent, videoTag, warning, actualHost, imageLink, imageLinks, links, withName) {
+    return remember(subPost, isLz, nameColor, accent, videoTag, warning, actualHost, links, withName) {
         buildAnnotatedString {
             if (withName) {
                 val nameStyle = TextLinkStyles(SpanStyle(color = nameColor, fontWeight = FontWeight.Bold))
@@ -273,19 +266,34 @@ fun rememberSubPostText(
                 if (isLz) appendInlineContent("Lz")
                 append(": ")
             }
-            subPost.content.forEachIndexed { index, block ->
-                when {
-                    block is PostContent.Text -> append(block.spans.toAnnotatedString(accent, videoTag, warning, actualHost, links))
-                    block is PostContent.Image && imageLinks -> {
-                        if (index > 0) append(" ")
-                        val style = TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.None))
-                        withLink(LinkAnnotation.Clickable("image$index", style) { currentOnImage?.invoke(block) }) {
-                            appendInlineContent("photo_icon", alternateText = "🖼")
-                            append(imageLink)
-                        }
-                    }
-                }
-            }
+            append(subPost.content.wordsAround { it.spans.toAnnotatedString(accent, videoTag, warning, actualHost, links) })
         }
     }
+}
+
+/**
+ * The words of a reply without its pictures. Words on either side of a picture stay apart, on
+ * lines of their own when a line break was there, with no blank line left where the picture was.
+ */
+internal fun List<PostContent>.wordsAround(text: (PostContent.Text) -> AnnotatedString): AnnotatedString {
+    var words = AnnotatedString("")
+    var afterPicture = false
+    forEach { block ->
+        if (block is PostContent.Image) afterPicture = true
+        if (block !is PostContent.Text) return@forEach
+        val next = text(block)
+        words = if (!afterPicture) {
+            words + next
+        } else {
+            val start = next.indexOfFirst { !it.isWhitespace() }
+            // Only the space between two pictures: they stay one gap
+            if (start < 0) return@forEach
+            val end = words.indexOfLast { !it.isWhitespace() } + 1
+            val broken = '\n' in words.substring(end) || '\n' in next.substring(0, start)
+            val gap = if (end == 0) "" else if (broken) "\n" else " "
+            words.subSequence(0, end) + AnnotatedString(gap) + next.subSequence(start, next.length)
+        }
+        afterPicture = false
+    }
+    return if (any { it is PostContent.Image }) words.subSequence(0, words.indexOfLast { !it.isWhitespace() } + 1) else words
 }

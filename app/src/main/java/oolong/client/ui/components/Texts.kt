@@ -223,7 +223,7 @@ fun EmoticonText(
     )
 }
 
-private val InlineIconIds = setOf("link_icon", "video_icon", "photo_icon", "user_icon")
+private val InlineIconIds = setOf("link_icon", "video_icon", "user_icon")
 
 @Composable
 fun IconText(
@@ -303,21 +303,6 @@ fun IconText(
                             Icon(
                                 Symbols.SlowMotionVideo,
                                 contentDescription = stringResource(id = R.string.desc_video),
-                                modifier = Modifier.size(sizeDp),
-                                tint = ExtendedTheme.colors.accent,
-                            )
-                        }
-                    ),
-                    "photo_icon" to InlineTextContent(
-                        placeholder = Placeholder(
-                            width = sizeSp,
-                            height = sizeSp,
-                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
-                        ),
-                        children = {
-                            Icon(
-                                Symbols.Photo,
-                                contentDescription = stringResource(id = R.string.desc_photo),
                                 modifier = Modifier.size(sizeDp),
                                 tint = ExtendedTheme.colors.accent,
                             )

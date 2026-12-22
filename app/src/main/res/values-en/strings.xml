@@ -902,7 +902,10 @@
     <string name="button_select_all">Select all</string>
     <string name="button_deselect_all">Deselect all</string>
     <string name="title_copy">Copy</string>
-    <string name="link_view_image">View image</string>
+    <plurals name="reply_pictures">
+        <item quantity="one">%1$d image</item>
+        <item quantity="other">%1$d images</item>
+    </plurals>
     <string name="desc_photo">Image</string>
     <plurals name="btn_open_photos">
         <item quantity="one">View image (%d)</item>
