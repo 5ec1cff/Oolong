@@ -147,6 +147,9 @@ object SettingKeys {
     /** Whether the main tabs swipe, on a phone where their bar is at the bottom. */
     val MainTabSwipe = Setting.boolean("mainTabSwipe", true)
 
+    /** Whether the floating bottom bar folds to its icons as the content scrolls on. */
+    val NavBarFolds = Setting.boolean("navBarFolds", true)
+
     /** Whether the incognito switch on the user page has been explained once. */
     val IncognitoExplained = Setting.boolean("incognitoExplained", false)
 
