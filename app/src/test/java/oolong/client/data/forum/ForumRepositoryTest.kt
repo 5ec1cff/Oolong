@@ -17,7 +17,6 @@ import oolong.client.model.ForumTab
 import oolong.client.model.GoodClass
 import oolong.client.model.PostContent
 import oolong.client.model.TextSpan
-import oolong.core.network.forum.FirstGet
 import oolong.core.network.forum.ForumRemoteDataSource
 import oolong.core.network.forum.FrsTab
 import oolong.core.network.forum.LikeForumResponse
@@ -34,10 +33,6 @@ import oolong.core.network.protos.RecommendForumInfo
 import oolong.core.network.protos.ThreadInfo
 import oolong.core.network.protos.User
 import oolong.core.network.protos.VideoInfo
-import oolong.core.network.protos.feed.FeedKV
-import oolong.core.network.protos.feed.FeedLayout
-import oolong.core.network.protos.feed.LayoutFactory
-import oolong.core.network.protos.feed.PageData
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailResponseData
 import oolong.core.network.protos.forumRuleDetail.ForumRuleParagraph
 import oolong.core.network.protos.forumRuleDetail.ForumRuleSection
@@ -100,7 +95,7 @@ class ForumRepositoryTest {
 
     @Test
     fun `the first page of a forum comes with the forum and its tabs`() = runTest {
-        coEvery { remote.page("吧名", 0, any(), 1, 1, 0, 0, any(), any(), any()) } returns frsPage(
+        coEvery { remote.page("吧名", 0, any(), 1, 1, 0, 0, any(), any()) } returns frsPage(
             forum = ForumInfo(
                 id = FORUM_ID, name = "吧名", avatar = "a", member_num = 10, is_like = 1, user_level = 7,
                 level_name = "七级", cur_score = 30, levelup_score = 100, has_frs_star = 1,
@@ -140,11 +135,11 @@ class ForumRepositoryTest {
     @Test
     fun `the threads listed by id are loaded in batches before the next page`() = runTest {
         val ids = (100L until 140L).toList()
-        coEvery { remote.page("吧名", FORUM_ID, any(), 1, 1, 1, 0, any(), any(), any()) } returns frsPage(ids = ids)
+        coEvery { remote.page("吧名", FORUM_ID, any(), 1, 1, 1, 0, any(), any()) } returns frsPage(ids = ids)
         coEvery { remote.threadList(FORUM_ID, "吧名", 1, 1, any(), false, any(), any()) } answers {
             ThreadListResponseData(thread_list = arg<List<Long>>(4).map { thread(it) })
         }
-        coEvery { remote.page("吧名", FORUM_ID, any(), 2, 2, 1, 0, any(), any(), any()) } returns frsPage(threads = listOf(thread(200)), hasMore = false)
+        coEvery { remote.page("吧名", FORUM_ID, any(), 2, 2, 1, 0, any(), any()) } returns frsPage(threads = listOf(thread(200)), hasMore = false)
 
         var cursor: ForumCursor? = ForumCursor.FrsPage(1)
         val loaded = mutableListOf<Long>()
@@ -161,65 +156,26 @@ class ForumRepositoryTest {
 
     @Test
     fun `hot and good threads are asked for by their own tabs, in the server's order`() = runTest {
-        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns frsPage(hasMore = false)
+        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns frsPage(hasMore = false)
 
         repository.threads("吧名", 0, ForumTab.Hot, ForumCursor.FrsPage(1), sortType = ForumSort.POST_TIME)
         repository.threads("吧名", 0, ForumTab.Good, ForumCursor.FrsPage(1), goodClassId = 3)
 
-        coVerify { remote.page("吧名", 0, FrsTab(1, 13, "热门"), 1, 1, -1, 0, any(), any(), any()) }
-        coVerify { remote.page("吧名", 0, FrsTab(301, FrsTab.GoodType, "精华"), 1, 1, -1, 3, any(), any(), any()) }
+        coVerify { remote.page("吧名", 0, FrsTab(1, 13, "热门"), 1, 1, -1, 0, any(), any()) }
+        coVerify { remote.page("吧名", 0, FrsTab(301, FrsTab.GoodType, "精华"), 1, 1, -1, 3, any(), any()) }
     }
 
     @Test
-    fun `a forum opens as the official client opens it, twice at once and on the forum's own tab`() = runTest {
-        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
-            frsPage(hasMore = false).copy(page_data_tab_id = 503)
-
-        repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), opening = true)
-
-        coVerify(exactly = 1) { remote.page("吧名", 0, null, 1, 1, -1, 0, FirstGet.Less, any(), any()) }
-        coVerify(exactly = 1) { remote.page("吧名", 0, null, 1, 1, -1, 0, FirstGet.Normal, any(), any()) }
-        coVerify(exactly = 2) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `a forum opens in the order picked for it without asking again`() = runTest {
-        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
-            frsPage(hasMore = false).copy(page_data_tab_id = 503, sort_type = ForumSort.POST_TIME)
-
-        repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), sortType = ForumSort.POST_TIME, opening = true)
-
-        coVerify(exactly = 1) { remote.page("吧名", 0, null, 1, 1, ForumSort.POST_TIME, 0, FirstGet.Less, any(), any()) }
-        coVerify(exactly = 1) { remote.page("吧名", 0, null, 1, 1, ForumSort.POST_TIME, 0, FirstGet.Normal, any(), any()) }
-        coVerify(exactly = 2) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `a forum opens with the quick answer's threads ahead of the full one's, which leaves them out`() = runTest {
-        fun feed(id: Long) = LayoutFactory(layout = "feed", feed = FeedLayout(business_info = listOf(FeedKV(key = "thread_id", value_ = "$id"), FeedKV(key = "title", value_ = "帖$id"))))
-        val opened = FrsPageResponseData(forum = ForumInfo(id = FORUM_ID, name = "吧名"), page = Page(has_more = 0), page_data_tab_id = 503)
-        coEvery { remote.page("吧名", 0, null, 1, 1, -1, 0, FirstGet.Less, any(), any()) } returns
-            opened.copy(page_data = PageData(feed_list = listOf(feed(1))))
-        coEvery { remote.page("吧名", 0, null, 1, 1, -1, 0, FirstGet.Normal, any(), any()) } returns
-            opened.copy(page_data = PageData(feed_list = listOf(feed(2), feed(1), feed(3))))
-
-        val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), opening = true)
-
-        assertEquals(listOf(1L, 2L, 3L), page.threads.items.map { it.id })
-    }
-
-    @Test
-    fun `a forum that opens on another tab is asked for this one as switching to it would`() = runTest {
-        coEvery { remote.page(any(), any(), null, any(), any(), any(), any(), any(), any(), any()) } returns
-            frsPage(hasMore = false).copy(page_data_tab_id = 1)
-        coEvery { remote.page(any(), any(), FrsTab(503, 14, "最新"), any(), any(), any(), any(), any(), any(), any()) } returns
+    fun `a forum opens with one request, for the tab and order shown`() = runTest {
+        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             frsPage(threads = listOf(thread(9)), hasMore = false)
 
-        val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), opening = true)
+        val page = repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1), sortType = ForumSort.POST_TIME)
 
         assertEquals(listOf(9L), page.threads.items.map { it.id })
         assertEquals(FORUM_ID, page.forum?.id)
-        coVerify(exactly = 1) { remote.page("吧名", FORUM_ID, FrsTab(503, 14, "最新"), 1, 1, 0, 0, FirstGet.None, any(), any()) }
+        coVerify(exactly = 1) { remote.page("吧名", 0, FrsTab(503, 14, "最新"), 1, 1, ForumSort.POST_TIME, 0, any(), any()) }
+        coVerify(exactly = 1) { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -240,7 +196,7 @@ class ForumRepositoryTest {
     @Test
     fun `live streams and hidden videos are dropped and authors filled in`() = runTest {
         hidesVideos = true
-        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns frsPage(
+        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns frsPage(
             threads = listOf(thread(1, authorId = 20), thread(2, live = true), thread(3, video = true)),
             users = listOf(User(id = 20, name = "作者")),
             hasMore = false,
