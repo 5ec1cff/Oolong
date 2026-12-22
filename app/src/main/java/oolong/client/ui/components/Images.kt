@@ -145,6 +145,7 @@ fun ContentImage(
     load: Boolean = true,
     shape: Shape? = null,
     onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null,
+    onError: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val darken = nightImageDim() > 0f
@@ -195,8 +196,11 @@ fun ContentImage(
             }
             onSuccess?.invoke(state)
         },
-        onError = if (shownState != null) {
-            { shownState.value = null }
+        onError = if (shownState != null || onError != null) {
+            {
+                shownState?.value = null
+                onError?.invoke()
+            }
         } else {
             null
         },

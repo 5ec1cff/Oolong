@@ -531,6 +531,10 @@
         <item quantity="one">%d-day streak</item>
         <item quantity="other">%d-day streak</item>
     </plurals>
+    <plurals name="button_signed_in_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="btn_search_in_forum">Search this forum</string>
     <string name="btn_more">More options</string>
     <string name="btn_preview">Preview</string>

@@ -521,6 +521,9 @@
     <plurals name="button_signed_in">
         <item quantity="other">已签 %d 天</item>
     </plurals>
+    <plurals name="button_signed_in_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
     <string name="btn_search_in_forum">吧内搜索</string>
     <string name="btn_more">更多选项</string>
     <string name="btn_preview">预览</string>

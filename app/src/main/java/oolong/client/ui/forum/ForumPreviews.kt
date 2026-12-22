@@ -80,6 +80,9 @@ internal object ForumPreviewData {
 
     val notFollowed = loaded.copy(forum = forum.copy(liked = false, signedIn = false))
 
+    /** A forum with a picture of its own, and a name longer than its room. */
+    val picture = loaded.copy(forum = forum.copy(name = "名字特别长的测试专用贴吧", signedIn = false, headImage = "https://example.com/head.jpg"))
+
     /** Enough threads to scroll the header away. */
     val long = loaded.copy(
         lists = persistentMapOf(

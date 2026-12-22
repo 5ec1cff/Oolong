@@ -28,6 +28,8 @@ data class ForumDetail(
     val todaySignCount: Int = 0,
     /** Whether the page shows a star or activity header image, which following it reports. */
     val hasHead: Boolean = false,
+    /** The forum's own picture for the top of its page, when it has set one. */
+    val headImage: String? = null,
     /** The title of the forum's rules, when it has any. */
     val ruleTitle: String? = null,
     /** The classes good threads are filed under; id 0 is all of them. */

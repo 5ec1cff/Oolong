@@ -130,6 +130,8 @@ private val LocalSharedHeaderPage = staticCompositionLocalOf<SharedHeaderPage?> 
  * @param wash a colour washed from the top of the page down the header, behind everything and
  * going up with it; it stays where it is while the page is pulled to refresh, if [content] is
  * wrapped in a pull
+ * @param backdrop drawn over the [wash] from the top of the page down the header, such as a picture,
+ * and moving as it does
  * @param frame wraps the pages and the header, as in a pull to refresh
  */
 @Composable
@@ -140,6 +142,7 @@ fun SharedHeaderPager(
     header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     wash: Color = Color.Unspecified,
+    backdrop: (@Composable () -> Unit)? = null,
     key: ((index: Int) -> Any)? = null,
     frame: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
     pageContent: @Composable (page: Int) -> Unit,
@@ -180,7 +183,7 @@ fun SharedHeaderPager(
         }
     }
     Box(modifier = modifier) {
-        if (wash.isSpecified) {
+        if (wash.isSpecified || backdrop != null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,8 +192,10 @@ fun SharedHeaderPager(
                         val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
                         layout(placeable.width, placeable.height) { placeable.place(0, -state.moved) }
                     }
-                    .background(Brush.verticalGradient(listOf(wash, Color.Transparent)))
-            )
+                    .then(if (wash.isSpecified) Modifier.background(Brush.verticalGradient(listOf(wash, Color.Transparent))) else Modifier)
+            ) {
+                backdrop?.invoke()
+            }
         }
         frame {
             val pull = LocalPullOffset.current

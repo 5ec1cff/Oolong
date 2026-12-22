@@ -36,9 +36,11 @@ import oolong.core.network.protos.VideoInfo
 import oolong.core.network.protos.forumRuleDetail.ForumRuleDetailResponseData
 import oolong.core.network.protos.forumRuleDetail.ForumRuleParagraph
 import oolong.core.network.protos.forumRuleDetail.ForumRuleSection
+import oolong.core.network.protos.frsPage.ActivityHead
 import oolong.core.network.protos.frsPage.Classify
 import oolong.core.network.protos.frsPage.ForumInfo
 import oolong.core.network.protos.frsPage.FrsPageResponseData
+import oolong.core.network.protos.frsPage.HeadImgs
 import oolong.core.network.protos.frsPage.NavTabInfo
 import oolong.core.network.protos.frsPage.RankInfo
 import oolong.core.network.protos.frsPage.SignForum
@@ -130,6 +132,19 @@ class ForumRepositoryTest {
             page.forum,
         )
         assertEquals("page-tbs", page.tbs)
+    }
+
+    @Test
+    fun `only a picture of the forum's own heads its page`() = runTest {
+        suspend fun headImage(head: ActivityHead): String? {
+            coEvery { remote.page("吧名", 0, any(), 1, 1, 0, 0, any(), any()) } returns frsPage().copy(activity_head = head)
+            return repository.threads("吧名", 0, ForumTab.Latest, ForumCursor.FrsPage(1)).forum?.headImage
+        }
+
+        assertEquals("picture", headImage(ActivityHead(head_imgs = listOf(HeadImgs(img_url = "picture", type = 1)))))
+        assertNull(headImage(ActivityHead(head_imgs = listOf(HeadImgs(img_url = "gradient", type = 2)))))
+        assertNull(headImage(ActivityHead(head_imgs = listOf(HeadImgs(img_url = "advert", type = 3)), is_ad = true)))
+        assertNull(headImage(ActivityHead()))
     }
 
     @Test

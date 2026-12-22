@@ -315,6 +315,7 @@ private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
         signedDays = signUser?.cont_sign_num ?: 0,
         todaySignCount = forum.sign_in_info?.forum_info?.current_rank_info?.sign_count ?: 0,
         hasHead = forum.has_frs_star == 1 || activity_head?.head_imgs?.isNotEmpty() == true,
+        headImage = headImage(),
         ruleTitle = forum_rule?.takeIf { it.has_forum_rule == 1 }?.title?.takeIf { it.isNotEmpty() },
         goodClasses = forum.good_classify.map { GoodClass(it.class_id, it.class_name) }.toImmutableList(),
         tabs = (ForumTab.Fixed + custom).toImmutableList(),
@@ -322,6 +323,16 @@ private fun FrsPageResponseData.toForumDetail(): ForumDetail? {
         postingRefused = postingRefused(),
     )
 }
+
+/** The picture the forum has set for the top of its page; its place may hold an advert or a stock gradient instead. */
+private fun FrsPageResponseData.headImage(): String? = activity_head
+    ?.takeIf { !it.is_ad }
+    ?.head_imgs
+    ?.firstOrNull { it.type == HEAD_PICTURE_TYPE && it.img_url.isNotEmpty() && it.play_url.isEmpty() }
+    ?.img_url
+
+/** The type of a head image that is the forum's own picture. */
+private const val HEAD_PICTURE_TYPE = 1
 
 /**
  * Why a thread can't be started here, from the page's anti-spam state: the forum taking nothing
