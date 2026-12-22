@@ -67,9 +67,12 @@ class HistoryRepository @Inject constructor(
 
 private val extrasJson = Json { ignoreUnknownKeys = true }
 
+internal fun HistoryEntity.threadExtras(): ThreadHistoryInfoBean? =
+    extras?.let { runCatching { extrasJson.decodeFromString<ThreadHistoryInfoBean>(it) }.getOrNull() }
+
 private fun HistoryEntity.toThread(): HistoryEntry.Thread? {
     val threadId = data.toLongOrNull() ?: return null
-    val extras = extras?.let { runCatching { extrasJson.decodeFromString<ThreadHistoryInfoBean>(it) }.getOrNull() }
+    val extras = threadExtras()
     return HistoryEntry.Thread(
         id = id,
         time = timestamp,

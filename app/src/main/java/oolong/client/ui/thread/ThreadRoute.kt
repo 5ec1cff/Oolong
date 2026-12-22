@@ -102,6 +102,7 @@ fun ThreadRoute(
             override fun show(threadId: Long, postId: Long) = viewModel.goToPost(postId)
         }
     }
+    val resources = LocalResources.current
     LaunchedEffect(viewModel) {
         var scrolling: Job? = null
         viewModel.effect.collect { effect ->
@@ -123,13 +124,17 @@ fun ThreadRoute(
                         if (listState.scrollOnceShown(viewModel.state) { it.indexOfPost(effect.postId) }) landed.land(effect.postId)
                     }
                 }
+
+                is ThreadEffect.OfferPlace -> launch {
+                    val text = resources.getString(R.string.message_thread_last_read, effect.place.floor)
+                    if (AppToast.ask(text, resources.getString(R.string.button_resume_reading))) viewModel.resumeAt(effect.place)
+                }
             }
         }
     }
 
     // Opened from the thread store while the thread has posts past the stored mark
     var offeredStoreUpdate by rememberSaveable { mutableStateOf(false) }
-    val resources = LocalResources.current
     LaunchedEffect(Unit) {
         if (offeredStoreUpdate || from != ThreadPageFrom.FROM_STORE || extra !is ThreadPageFromStoreExtra) {
             return@LaunchedEffect

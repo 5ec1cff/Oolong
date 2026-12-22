@@ -585,6 +585,8 @@
     <plurals name="open_all_sub_posts">
         <item quantity="other">查看全部 %d 条回复</item>
     </plurals>
+    <string name="message_thread_last_read">上次看到第 %d 楼</string>
+    <string name="button_resume_reading">继续看</string>
     <string name="message_store_thread_update">帖子已更新到第 %d 楼</string>
     <string name="menu_block">屏蔽</string>
     <string name="menu_block_user_item">用户「%1$s」</string>

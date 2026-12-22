@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -57,6 +58,7 @@ import oolong.client.data.block.BlockRuleSource
 import oolong.client.data.block.BlockRules
 import oolong.client.data.block.BlockVerdict
 import oolong.client.data.block.check
+import oolong.client.data.history.ReadPlace
 import oolong.client.data.history.ThreadHistory
 import oolong.client.data.post.SentReplies
 import oolong.client.data.thread.FloorCursor
@@ -131,6 +133,9 @@ sealed interface ThreadEffect {
 
     /** Scroll to a post that has just been loaded, such as the user's own reply. */
     data class ScrollToPost(val postId: Long) : ThreadEffect
+
+    /** Offer to go on from [place], where the user last stopped reading. */
+    data class OfferPlace(val place: ReadPlace) : ThreadEffect
 }
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -306,8 +311,9 @@ class ThreadViewModel @AssistedInject constructor(
         combine(meta.map { it.page?.thread }.filterNotNull(), readUpTo) { thread, postId -> thread to postId }
             .debounce(HISTORY_DELAY)
             // A reply the server picked without its floor marks no place to go on reading from
-            .onEach { (thread, postId) -> history.save(thread, query.value.seeLz, findPost(postId)?.takeIf { it.floor > 0 }, meta.value.page?.firstPost) }
+            .onEach { (thread, postId) -> history.save(thread, query.value.seeLz, findPost(postId)?.takeIf { it.floor > 0 }, query.value.sort == ThreadSort.OldestFirst, meta.value.page?.firstPost) }
             .launchIn(viewModelScope)
+        offerPlace()
         // The replies under each post come in the new order, and those opened go back to them
         subPostSort?.changes?.drop(1)?.onEach {
             openingJobs.values.forEach { it.cancel() }
@@ -315,6 +321,28 @@ class ThreadViewModel @AssistedInject constructor(
             opened.value = persistentMapOf()
             repository.changed(args.threadId)
         }?.launchIn(viewModelScope)
+    }
+
+    /**
+     * Once the thread is in, offers to go on from where it was last read to. Not when it opened at
+     * some place already, or for something other than reading it from the start.
+     */
+    private fun offerPlace() {
+        if (args.postId != 0L || args.scrollToReply || args.offline || args.replyDraft != null || args.from == ThreadPageFrom.FROM_STORE) return
+        if (query.value.sort != ThreadSort.OldestFirst) return
+        viewModelScope.launch {
+            val place = history.place(args.threadId) ?: return@launch
+            meta.first { it.page != null }
+            effects.send(ThreadEffect.OfferPlace(place))
+        }
+    }
+
+    /** Goes to [place], among the author's floors alone if that is how it was read. */
+    fun resumeAt(place: ReadPlace) {
+        if (query.value.seeLz == place.seeLz) return goToPost(place.postId)
+        query.update { it.copy(seeLz = place.seeLz) }
+        scrollToPost = place.postId
+        show(ThreadCursor.Anchor(place.postId))
     }
 
     /** Loads the thread again from its start, or from its newest post when newest first. */

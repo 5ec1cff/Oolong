@@ -21,6 +21,7 @@ import oolong.client.arch.query.pager
 import oolong.client.data.block.BlockRuleSource
 import oolong.client.data.block.BlockRules
 import oolong.client.data.block.blockRulesMatching
+import oolong.client.data.history.ReadPlace
 import oolong.client.data.history.ThreadHistory
 import oolong.client.data.post.SentReplies
 import oolong.client.data.post.SentReply
@@ -75,6 +76,7 @@ class ThreadViewModelTest {
     private val blockRules = MutableStateFlow(BlockRules { null })
     private val saved = mutableListOf<Pair<ThreadDetail, Post?>>()
     private val shown = mutableListOf<Int>()
+    private var place: ReadPlace? = null
 
     private val lz = ProtoUser(id = 10, name = "lz", nameShow = "楼主")
     private val me = ProtoUser(id = 99, name = "me", is_login = 1)
@@ -120,7 +122,13 @@ class ThreadViewModelTest {
             blockRuleSource = object : BlockRuleSource {
                 override val rules = blockRules
             },
-            history = ThreadHistory { thread, _, post, _ -> saved += thread to post },
+            history = object : ThreadHistory {
+                override fun save(thread: ThreadDetail, seeLz: Boolean, readUpTo: Post?, inOrder: Boolean, firstPost: Post?) {
+                    saved += thread to readUpTo
+                }
+
+                override suspend fun place(threadId: Long) = place
+            },
             messages = object : MessageController {
                 override fun show(message: Int, vararg args: Any) {
                     shown += message
@@ -654,6 +662,51 @@ class ThreadViewModelTest {
         advanceTimeBy(1_000)
         runCurrent()
         assertEquals(3L, saved.single().second?.id)
+    }
+
+    @Test
+    fun `a thread opened from its start offers the place it was last read to`() = runTest {
+        place = ReadPlace(postId = 40, floor = 40, seeLz = false)
+        respond(data(listOf(post(2))), data(listOf(post(40))))
+        val viewModel = createViewModel()
+        val effects = mutableListOf<ThreadEffect>()
+        backgroundScope.launch { viewModel.effect.collect { effects += it } }
+        runCurrent()
+        assertEquals(listOf<ThreadEffect>(ThreadEffect.OfferPlace(place!!)), effects)
+        assertEquals(listOf(2L), viewModel.state.value.posts.items.map { it.post.id })
+
+        viewModel.resumeAt(place!!)
+        runCurrent()
+        assertEquals(ThreadEffect.ScrollToPost(40), effects.last())
+        coVerify { remote.page(9_000, 0, 40, any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a place among the author's floors is gone back to among them`() = runTest {
+        place = ReadPlace(postId = 40, floor = 40, seeLz = true)
+        respond(data(listOf(post(2))), data(listOf(post(40, lz))))
+        val viewModel = createViewModel()
+        val effects = mutableListOf<ThreadEffect>()
+        backgroundScope.launch { viewModel.effect.collect { effects += it } }
+        runCurrent()
+
+        viewModel.resumeAt(place!!)
+        runCurrent()
+        assertTrue(viewModel.state.value.query.seeLz)
+        assertEquals(listOf(40L), viewModel.state.value.posts.items.map { it.post.id })
+        assertEquals(ThreadEffect.ScrollToPost(40), effects.last())
+    }
+
+    @Test
+    fun `no place is offered to a thread opened at a post or in another order`() = runTest {
+        place = ReadPlace(postId = 40, floor = 40, seeLz = false)
+        respond(data(listOf(post(31))))
+        val effects = mutableListOf<ThreadEffect>()
+        for (viewModel in listOf(createViewModel(postId = 31), createViewModel(sortType = ThreadSort.NewestFirst.value))) {
+            backgroundScope.launch { viewModel.effect.collect { effects += it } }
+        }
+        runCurrent()
+        assertTrue(effects.none { it is ThreadEffect.OfferPlace })
     }
 
     @Test

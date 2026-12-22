@@ -597,6 +597,8 @@
         <item quantity="one">View %d comment</item>
         <item quantity="other">View all %d comments</item>
     </plurals>
+    <string name="message_thread_last_read">You left off at #%d</string>
+    <string name="button_resume_reading">Resume</string>
     <string name="message_store_thread_update">Thread updated to #%d</string>
     <string name="menu_block">Hide</string>
     <string name="menu_block_user_item">User “%1$s”</string>
