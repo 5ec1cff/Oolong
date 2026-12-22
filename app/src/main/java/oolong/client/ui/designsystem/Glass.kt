@@ -251,7 +251,7 @@ fun Modifier.topBarGlass(): Modifier {
     val scrollEdge = LocalPageScroll.current
     val revealPx = with(LocalDensity.current) { TopBarEdgeReveal.toPx() }
     val shown: () -> Float = remember(scrollEdge, revealPx) {
-        { scrollEdge?.blended { (it / revealPx).coerceIn(0f, 1f) } ?: 1f }
+        { scrollEdge?.edge(revealPx) ?: 1f }
     }
     return scrollEdgeGlass(top = true, shown = shown)
 }
@@ -825,7 +825,7 @@ fun Modifier.classicBarGlass(top: Boolean): Modifier {
     val line = colors.divider
     // A page that doesn't say how far it has scrolled keeps its bar
     val shown: () -> Float = remember(top, scrollEdge, revealPx) {
-        { if (!top) 1f else scrollEdge?.blended { (it / revealPx).coerceIn(0f, 1f) } ?: 1f }
+        { if (!top) 1f else scrollEdge?.edge(revealPx) ?: 1f }
     }
     val clear by remember(shown) { derivedStateOf { shown() == 0f } }
     if (clear) return this

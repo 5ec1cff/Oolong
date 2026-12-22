@@ -146,7 +146,23 @@ class PageScrollState internal constructor() {
      * the pixels keeps an effect that is full after a short scroll, such as the scroll edge, from
      * holding until the very end of the swipe and then dropping.
      */
-    fun blended(of: (Int) -> Float): Float? {
+    fun blended(of: (Int) -> Float): Float? = blended(of, ::lerp)
+
+    /**
+     * How much of the scroll edge shows, from 0 with the content at its top to 1 once it has gone
+     * [reveal] pixels under the bar, or null when no list reports. While a page of pages is swiped,
+     * it stays for as long as a page that has gone under the bar is in view, easing off only over
+     * the last [EdgeLeave] of that page: weaker any sooner, it would let that page's content show
+     * through the bar, and drop at once when the page beside it loads part way through the swipe.
+     */
+    fun edge(reveal: Float): Float? = blended({ (it / reveal).coerceIn(0f, 1f) }) { first, second, share ->
+        val inView = if (first > second) 1f - share else share
+        val low = minOf(first, second)
+        low + (maxOf(first, second) - low) * smoothStep(inView / EdgeLeave)
+    }
+
+    /** [blended], the values of the page in view and of the one beside it joined by [join] for the share of the latter in view. */
+    private inline fun blended(of: (Int) -> Float, join: (first: Float, second: Float, share: Float) -> Float): Float? {
         val count = sources.size
         if (count == 0) return null
         if (count == 1) return of(sources[0].scrolled())
@@ -172,7 +188,7 @@ class PageScrollState internal constructor() {
         if (b == null || first.start == 0f) return aValue
         val span = aAbs + bAbs
         if (span <= 0f) return aValue
-        return lerp(aValue, of(b.scrolled()), aAbs / span)
+        return join(aValue, of(b.scrolled()), aAbs / span)
     }
 
     /**
@@ -218,6 +234,11 @@ class PageScrollState internal constructor() {
         }
     }
 }
+
+/** How much of a page is left in view when the scroll edge over it starts to go. */
+private const val EdgeLeave = 0.3f
+
+private fun smoothStep(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
 
 /** How quickly [Motion.settle] closes in, in radians a second: 2π over its response. */
 private const val SettleOmega = 2 * PI.toFloat() / 0.4f
