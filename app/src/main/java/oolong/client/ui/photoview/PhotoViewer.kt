@@ -147,17 +147,20 @@ fun PhotoViewerHost(content: @Composable () -> Unit) {
     var origin by remember { mutableStateOf(Offset.Zero) }
     CompositionLocalProvider(LocalPhotoViewer provides viewer, LocalVideoViewer provides videoViewer) {
         Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
-            ContextMenuHost {
+            ContextMenuHost(
+                over = {
+                    viewer.opening?.let { opening ->
+                        key(opening.id) {
+                            PhotoViewerOverlay(viewer = viewer, opening = opening, origin = origin)
+                        }
+                    }
+                },
+            ) {
                 content()
-                // Under the menus, for the speed menu to open over the video and the more menu over the picture
+                // Under the menus, as the pictures are, for the speed menu to open over the video
                 videoViewer.opening?.let { opening ->
                     key(opening.id) {
                         VideoViewerOverlay(viewer = videoViewer, opening = opening, origin = origin)
-                    }
-                }
-                viewer.opening?.let { opening ->
-                    key(opening.id) {
-                        PhotoViewerOverlay(viewer = viewer, opening = opening, origin = origin)
                     }
                 }
             }
