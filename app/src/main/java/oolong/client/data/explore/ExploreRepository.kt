@@ -7,7 +7,7 @@ import oolong.client.arch.IoDispatcher
 import oolong.client.arch.Page
 import oolong.client.data.forum.ActivityThreadFilter
 import oolong.client.data.forum.VideoThreadFilter
-import oolong.client.data.thread.ActivityThreadType
+import oolong.client.data.thread.ActivityThreadTypes
 import oolong.client.data.thread.EmoticonRegistry
 import oolong.client.data.thread.rankReason
 import oolong.client.data.thread.toThreadSummary
@@ -237,7 +237,7 @@ class ExploreRepository @Inject constructor(
         val hideActivities = activityFilter.hidesActivities()
         return threads.filter {
             it.ala_info == null && it.forumInfo != null && it.thread_type !in PromotedThreadTypes && it.game_card.isEmpty() &&
-                !(hideVideos && it.videoInfo != null) && !(hideActivities && it.thread_type == ActivityThreadType)
+                !(hideVideos && it.videoInfo != null) && !(hideActivities && it.thread_type in ActivityThreadTypes)
         }
     }
 }
