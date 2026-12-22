@@ -347,7 +347,7 @@ internal fun Modifier.pageMorph(key: Any): Modifier {
         origins.morphState = state
         onDispose { if (origins.morphState === state) origins.morphState = null }
     }
-    return morphing(state, LocalNavAnimatedContentScope.current, enabled = true)
+    return morphing(state, LocalNavAnimatedContentScope.current, enabled = true, isPage = true)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -363,14 +363,19 @@ private fun Modifier.morphing(
     state: SharedTransitionScope.SharedContentState,
     visibility: AnimatedVisibilityScope,
     enabled: Boolean,
+    isPage: Boolean = false,
 ): Modifier {
+    // Opening, the page fades in as it starts to grow. Going back, it shrinks whole for a while
+    // first, as a peek shows it, and fades into its origin on the way
+    val opening = PageTransitions.seeked<Float>(end = MorphFade)
+    val closing = PageTransitions.seeked<Float>(start = MorphBackFadeStart, end = MorphBackFadeEnd)
     val scope = LocalPageSharedTransitionScope.current ?: return this
     return with(scope) {
         this@morphing.sharedBounds(
             sharedContentState = state,
             animatedVisibilityScope = visibility,
-            enter = if (enabled) fadeIn(PageTransitions.seeked(end = MorphFade)) else EnterTransition.None,
-            exit = if (enabled) fadeOut(PageTransitions.seeked(end = MorphFade)) else ExitTransition.None,
+            enter = if (enabled) fadeIn(if (isPage) opening else closing) else EnterTransition.None,
+            exit = if (enabled) fadeOut(if (isPage) closing else opening) else ExitTransition.None,
             boundsTransform = { _, _ -> PageTransitions.seeked() },
             resizeMode = scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
         )
@@ -390,3 +395,7 @@ private const val HeroFade = 0.6f
 
 /** How far into a morph the page has faded in, and its origin out. */
 internal const val MorphFade = 0.4f
+
+/** Where in a morph back the page fades into its origin. */
+private const val MorphBackFadeStart = 0.3f
+private const val MorphBackFadeEnd = 0.7f
