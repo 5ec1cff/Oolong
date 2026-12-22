@@ -38,6 +38,7 @@ class SavePicturesItemTest {
     fun `one picture alone also has a save action`() {
         assertNotNull(savePicturesItem(context, "", listOf(image("a"), image("s", sticker = true))))
     }
+
     @Test
     fun `stickers alone have no save action`() {
         assertNull(savePicturesItem(context, "", listOf(image("s", sticker = true))))
