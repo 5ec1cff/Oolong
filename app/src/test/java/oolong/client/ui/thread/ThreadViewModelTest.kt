@@ -470,7 +470,7 @@ class ThreadViewModelTest {
     }
 
     @Test
-    fun `a reply at the end of the thread is appended and scrolled to`() = runTest {
+    fun `a reply to a thread loaded to its end is appended, and scrolled to only when asked`() = runTest {
         respond(
             data(listOf(post(2), post(3)), ProtoPage(current_page = 1, total_page = 1, has_more = 0)),
             data(listOf(post(3), post(4))),
@@ -484,12 +484,16 @@ class ThreadViewModelTest {
         runCurrent()
 
         assertEquals(listOf(2L, 3L, 4L), viewModel.state.value.posts.items.map { it.post.id })
+        assertEquals(emptyList<ThreadEffect>(), effects)
+
+        viewModel.goToSentReply(4)
+        runCurrent()
         assertEquals(listOf<ThreadEffect>(ThreadEffect.ScrollToPost(4)), effects)
         coVerify { remote.page(9_000, 0, 4, 0, false, false, false, 0, 0, "", 0) }
     }
 
     @Test
-    fun `a reply far from the loaded pages jumps to it`() = runTest {
+    fun `a reply far from the loaded pages leaves them, and is jumped to only when asked`() = runTest {
         respond(data(listOf(post(2), post(3))), data(listOf(post(400))))
         val viewModel = createViewModel()
         val effects = mutableListOf<ThreadEffect>()
@@ -498,7 +502,11 @@ class ThreadViewModelTest {
 
         sentReplies.add(SentReply(threadId = 9_000L, inPost = null, postId = 400))
         runCurrent()
+        assertEquals(listOf(2L, 3L), viewModel.state.value.posts.items.map { it.post.id })
+        assertEquals(emptyList<ThreadEffect>(), effects)
 
+        viewModel.goToSentReply(400)
+        runCurrent()
         assertEquals(listOf(400L), viewModel.state.value.posts.items.map { it.post.id })
         assertEquals(listOf<ThreadEffect>(ThreadEffect.ScrollToPost(400)), effects)
     }
@@ -518,7 +526,7 @@ class ThreadViewModelTest {
     }
 
     @Test
-    fun `a reply sent while a jump loads only scrolls to the reply`() = runTest {
+    fun `going to a reply sent while a jump loads only scrolls to the reply`() = runTest {
         val jumpPage = CompletableDeferred<Unit>()
         var calls = 0
         coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
@@ -539,9 +547,34 @@ class ThreadViewModelTest {
         viewModel.jumpToPage(3)
         runCurrent()
         sentReplies.add(SentReply(threadId = 9_000L, inPost = null, postId = 400))
+        viewModel.goToSentReply(400)
         runCurrent()
 
         assertEquals(listOf<ThreadEffect>(ThreadEffect.ScrollToPost(400)), effects)
+    }
+
+    @Test
+    fun `going to a reply still being appended waits for it instead of loading from it`() = runTest {
+        val page = CompletableDeferred<Unit>()
+        var calls = 0
+        coEvery { remote.page(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            if (++calls > 1) page.await()
+            if (calls == 1) data(listOf(post(2), post(3)), ProtoPage(current_page = 1, total_page = 1)) else data(listOf(post(3), post(4)))
+        }
+        val viewModel = createViewModel()
+        val effects = mutableListOf<ThreadEffect>()
+        backgroundScope.launchCollect(viewModel, effects)
+        runCurrent()
+
+        sentReplies.add(SentReply(threadId = 9_000L, inPost = null, postId = 4))
+        runCurrent()
+        viewModel.goToSentReply(4)
+        page.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(2L, 3L, 4L), viewModel.state.value.posts.items.map { it.post.id })
+        assertEquals(listOf<ThreadEffect>(ThreadEffect.ScrollToPost(4)), effects)
+        assertEquals(2, calls)
     }
 
     @Test

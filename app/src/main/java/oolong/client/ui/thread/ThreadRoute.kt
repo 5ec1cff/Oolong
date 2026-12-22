@@ -33,6 +33,7 @@ import oolong.client.data.draft.DraftContent
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
+import oolong.client.data.thread.NewReplies
 import oolong.client.model.PostContent
 import oolong.client.navigation.ForumKey
 import oolong.client.navigation.Navigator
@@ -165,6 +166,25 @@ fun ThreadRoute(
         onBack = { navigator.navigateUp() },
     ) {
         Text(text = stringResource(R.string.message_update_collect_mark, storeMarkFloor))
+    }
+
+    // The page stays where the user was reading: only a new floor right by what is on screen is
+    // scrolled to, and any other is a button away
+    SideEffect {
+        reply.announceSent = { message, postId, inPost ->
+            val current = viewModel.state.value
+            when {
+                inPost || !viewModel.showsOwnReplies() -> context.toastShort(message)
+                listState.isWhereRepliesComeIn(current, except = postId) -> {
+                    context.toastShort(message)
+                    viewModel.goToSentReply(postId)
+                }
+
+                else -> coroutineScope.launch {
+                    if (AppToast.ask(message, resources.getString(R.string.button_view))) viewModel.goToSentReply(postId)
+                }
+            }
+        }
     }
 
     // The reply's draft is listed by the thread's title
@@ -326,6 +346,21 @@ fun ThreadRoute(
 /** The words of a post, for quoting it: its text, without pictures or other media. */
 private fun List<PostContent>.plainText(): String =
     filterIsInstance<PostContent.Text>().joinToString("") { text -> text.spans.joinToString("") { it.text } }.trim()
+
+/**
+ * Whether a new floor comes in next to what is on screen: the last floor of a thread loaded to its
+ * end, or newest first the first one, [except] the new one itself.
+ */
+private fun LazyListState.isWhereRepliesComeIn(state: ThreadState, except: Long): Boolean {
+    val floors = state.posts.items
+    val next = when (state.query.sort.newReplies) {
+        NewReplies.AtEnd -> if (state.posts.hasMore) return false else floors.lastOrNull { it.post.id != except }
+        NewReplies.AtTop -> floors.firstOrNull { it.post.id != except }
+        NewReplies.Nowhere -> return false
+    } ?: return true
+    val key = "$POST_KEY_PREFIX${next.post.id}"
+    return layoutInfo.visibleItemsInfo.any { it.key == key }
+}
 
 /**
  * Scrolls to the item [indexIn] finds, once the list shows it and [itemsAfter] more. A scroll

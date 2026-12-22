@@ -111,7 +111,7 @@ import oolong.core.designsystem.theme.PressFeedback
 import oolong.core.designsystem.theme.SmoothCornerShape
 
 private const val FIRST_POST_KEY = "FirstPost"
-private const val POST_KEY_PREFIX = "Post_"
+internal const val POST_KEY_PREFIX = "Post_"
 
 /** The index of the first reply in the list, after the first floor and the reply count header. */
 internal const val FIRST_REPLY_INDEX = 1

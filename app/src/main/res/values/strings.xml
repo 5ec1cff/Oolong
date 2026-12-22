@@ -53,6 +53,7 @@
     <string name="title_account_manage">账号管理</string>
     <string name="title_block_settings">屏蔽</string>
     <string name="toast_reply_success_default">已发送</string>
+    <string name="button_view">查看</string>
     <string name="toast_reply_success">已发送，经验 +%s</string>
     <string name="title_main">首页</string>
     <string name="title_jump_page">跳页</string>

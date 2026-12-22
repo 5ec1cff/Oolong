@@ -44,6 +44,7 @@ import kotlinx.coroutines.plus
 import oolong.client.R
 import oolong.client.arch.Actions
 import oolong.client.arch.ApplicationScope
+import oolong.client.arch.LoadStatus
 import oolong.client.arch.MessageController
 import oolong.client.arch.PagerState
 import oolong.client.arch.query.Loads
@@ -538,19 +539,30 @@ class ThreadViewModel @AssistedInject constructor(
         repository.changed(args.threadId)
         if (inPost != null) return reloadPost(inPost)
         when (query.value.sort.newReplies) {
-            NewReplies.AtTop -> {
-                scrollToPost = newPostId
-                loadPrevious()
-            }
+            NewReplies.AtTop -> loadPrevious()
 
-            NewReplies.AtEnd -> {
-                scrollToPost = newPostId
-                if (posts.state.value.hasMore) refreshFrom(ThreadCursor.Anchor(newPostId)) else posts.loadMore(from = ThreadCursor.Anchor(newPostId))
-            }
+            // With more to read before it, it comes in its turn
+            NewReplies.AtEnd -> if (!posts.state.value.hasMore) posts.loadMore(from = ThreadCursor.Anchor(newPostId))
 
             // The server's pick has no place for it; it shows where it is picked once loaded again
             NewReplies.Nowhere -> Unit
         }
+    }
+
+    /**
+     * Whether the list as shown has a place for the user's own new floor: not in the server's pick,
+     * nor among the author's floors alone unless the user is the author.
+     */
+    fun showsOwnReplies(): Boolean {
+        if (query.value.sort.newReplies == NewReplies.Nowhere) return false
+        val page = meta.value.page ?: return false
+        return !query.value.seeLz || page.viewer.user?.id == page.thread.author.id
+    }
+
+    /** Goes to post [postId] the user has just sent, once the page with it is in if that is loading. */
+    fun goToSentReply(postId: Long) {
+        val list = posts.state.value
+        if (findPost(postId) == null && (list.append == LoadStatus.Loading || list.prepend == LoadStatus.Loading)) scrollToPost = postId else goToPost(postId)
     }
 
     private fun reloadPost(postId: Long) = actions.launch("reload-$postId") {

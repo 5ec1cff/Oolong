@@ -14,10 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,6 +81,9 @@ class ReplyComposer internal constructor(
 
     /** Where each attached picture's thumbnail is, in the window. */
     internal val thumbnails = mutableStateMapOf<Int, Rect>()
+
+    /** Tells the user their reply is in, with [message] saying so; [inPost] when it went inside a floor. */
+    var announceSent: (message: String, postId: Long, inPost: Boolean) -> Unit = { message, _, _ -> context.toastShort(message) }
 
     /** The thread's title, which the draft is listed by. */
     var threadTitle: String = ""
@@ -236,6 +241,7 @@ fun rememberReplyComposer(
     viewModel: ReplyViewModel = hiltViewModel(),
 ): ReplyComposer {
     val context = LocalContext.current
+    val resources by rememberUpdatedState(LocalResources.current)
     val editor = rememberReplyEditorState()
     val composer = remember(chrome, viewModel) { ReplyComposer(chrome, editor, viewModel, context) }
     val navigator = LocalNavigator.current
@@ -285,11 +291,8 @@ fun rememberReplyComposer(
     }
     LaunchedEffect(composer) {
         viewModel.sent.collect { reply ->
-            if (reply.expInc.isEmpty()) {
-                context.toastShort(R.string.toast_reply_success_default)
-            } else {
-                context.toastShort(R.string.toast_reply_success, reply.expInc)
-            }
+            val message = if (reply.expInc.isEmpty()) resources.getString(R.string.toast_reply_success_default) else resources.getString(R.string.toast_reply_success, reply.expInc)
+            composer.announceSent(message, reply.postId, composer.target?.postId.let { it != null && it != 0L })
             composer.editingKey?.let(viewModel::deleteDraft)
             composer.editingKey = null
             composer.close()

@@ -54,6 +54,7 @@
     <string name="title_account_manage">Accounts</string>
     <string name="title_block_settings">Hidden content</string>
     <string name="toast_reply_success_default">Sent</string>
+    <string name="button_view">View</string>
     <string name="toast_reply_success">Sent, +%s XP</string>
     <string name="title_main">Home</string>
     <string name="title_jump_page">Go to page</string>
