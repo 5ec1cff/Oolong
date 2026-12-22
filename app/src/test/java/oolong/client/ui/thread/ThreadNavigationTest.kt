@@ -22,4 +22,10 @@ class ThreadNavigationTest {
     fun `a thread opened at a floor goes from the oldest`() {
         assertEquals(ThreadSort.OldestFirst, ThreadKey(1, postId = 5).query(ThreadSort.NewestFirst).sort)
     }
+
+    @Test
+    fun `a saved copy opens oldest first when the server's pick is the order picked`() {
+        assertEquals(ThreadSort.OldestFirst, ThreadKey(1, offline = true).query(ThreadSort.Hottest).sort)
+        assertEquals(ThreadSort.Hottest, ThreadKey(1).query(ThreadSort.Hottest).sort)
+    }
 }

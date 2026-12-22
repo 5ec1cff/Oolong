@@ -25,7 +25,8 @@ fun ThreadSummary.key() = ThreadKey(threadId, forum.id)
 fun ThreadKey.query(defaultSort: ThreadSort = ThreadSort.OldestFirst) = ThreadQuery(
     threadId = threadId,
     sort = sortType?.let { sort -> ThreadSort.entries.firstOrNull { it.value == sort } }
-        ?: defaultSort.takeIf { postId == 0L }
+        // A saved copy has no server's pick
+        ?: defaultSort.takeIf { postId == 0L && !(offline && it == ThreadSort.Hottest) }
         ?: ThreadSort.OldestFirst,
     seeLz = seeLz,
     forumId = forumId,

@@ -247,6 +247,7 @@
     <string name="tip_permission_storage_download">用于下载文件</string>
     <string name="title_show_both_username_and_nickname">同时显示用户名和昵称</string>
     <string name="title_sub_post_sort">楼中楼排序</string>
+    <string name="title_thread_sort">楼层排序</string>
     <string name="sub_post_sort_hot">热门</string>
     <string name="sub_post_sort_earliest">最早</string>
     <string name="title_hide_ip_location">隐藏 IP 属地</string>

@@ -252,6 +252,7 @@
     <string name="tip_permission_storage_download">Used to download files</string>
     <string name="title_show_both_username_and_nickname">Show username and nickname</string>
     <string name="title_sub_post_sort">Comment order</string>
+    <string name="title_thread_sort">Reply order</string>
     <string name="sub_post_sort_hot">Top</string>
     <string name="sub_post_sort_earliest">Oldest</string>
     <string name="title_hide_ip_location">Hide IP location</string>

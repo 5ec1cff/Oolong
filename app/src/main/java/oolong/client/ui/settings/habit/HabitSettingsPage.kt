@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import oolong.client.R
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.thread.SubPostSort
+import oolong.client.data.thread.ThreadSort
 import oolong.client.navigation.HabitSettingsKey
 import oolong.client.navigation.LocalNavigator
 import oolong.client.navigation.Navigator
@@ -38,7 +39,11 @@ val HabitSettings = settingsPage(R.string.title_settings_read_habit, HabitSettin
             SubPostSort.Hot.value to R.string.sub_post_sort_hot,
             SubPostSort.Earliest.value to R.string.sub_post_sort_earliest,
         )
-        switch(SettingKeys.ThreadDescSort, R.string.settings_thread_desc_sort)
+        choice(SettingKeys.ThreadSort, R.string.title_thread_sort,
+            ThreadSort.Hottest.value.toString() to R.string.sort_hottest,
+            ThreadSort.OldestFirst.value.toString() to R.string.sort_oldest_first,
+            ThreadSort.NewestFirst.value.toString() to R.string.sort_newest_first,
+        )
         switch(SettingKeys.HideIpLocation, R.string.title_hide_ip_location)
     }
     group(R.string.settings_group_collected) {

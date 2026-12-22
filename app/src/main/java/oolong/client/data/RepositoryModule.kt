@@ -96,7 +96,10 @@ abstract class RepositoryModule {
 
         @Provides
         fun provideThreadSortDefault(settings: Settings): ThreadSortDefault =
-            ThreadSortDefault { if (settings[SettingKeys.ThreadDescSort]) ThreadSort.NewestFirst else ThreadSort.OldestFirst }
+            ThreadSortDefault {
+                val value = settings[SettingKeys.ThreadSort].toIntOrNull()
+                ThreadSort.entries.firstOrNull { it.value == value } ?: ThreadSort.OldestFirst
+            }
 
         @Provides
         fun provideSubPostSortStore(settings: Settings): SubPostSortStore = object : SubPostSortStore {
