@@ -102,6 +102,8 @@
     <string name="private_message_send_failed">发送失败</string>
     <string name="private_message_notice_risk">在本应用发私信，账号可能受到限制</string>
     <string name="private_message_picture">[图片]</string>
+    <string name="private_message_voice">[语音]</string>
+    <string name="private_message_unsupported">暂不支持的消息</string>
     <string name="private_message_me">我</string>
     <string name="private_message_read">已读</string>
     <string name="private_chat_delete">删除对话</string>

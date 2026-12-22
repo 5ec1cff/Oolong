@@ -98,6 +98,8 @@ class PrivateMessageNotifier @Inject constructor(
     private fun PrivateMessage.preview(): String = when (val content = content) {
         is PrivateMessage.Content.Text -> content.text.replace(EmoticonCode, "[$1]")
         is PrivateMessage.Content.Picture -> context.getString(R.string.private_message_picture)
+        is PrivateMessage.Content.Voice -> context.getString(R.string.private_message_voice)
+        PrivateMessage.Content.Unsupported -> context.getString(R.string.private_message_unsupported)
         is PrivateMessage.Content.Tip -> content.text
     }
 

@@ -196,5 +196,7 @@ private fun UnreadCount(count: Int) {
 internal fun preview(message: PrivateMessage): String = when (val content = message.content) {
     is PrivateMessage.Content.Text -> content.text.replace('\n', ' ')
     is PrivateMessage.Content.Picture -> stringResource(R.string.private_message_picture)
+    is PrivateMessage.Content.Voice -> stringResource(R.string.private_message_voice)
+    PrivateMessage.Content.Unsupported -> stringResource(R.string.private_message_unsupported)
     is PrivateMessage.Content.Tip -> content.text
 }

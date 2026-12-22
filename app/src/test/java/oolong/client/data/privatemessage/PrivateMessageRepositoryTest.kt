@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import oolong.client.database.AppDatabase
+import oolong.client.media.voiceUrl
 import oolong.client.model.PrivateMessage
 import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
@@ -139,6 +140,39 @@ class PrivateMessageRepositoryTest {
             listOf<PrivateMessage.Content>(PrivateMessage.Content.Picture("http://a/big.jpg", 640, 480)),
             repository.messages(Peer).first().map { it.content },
         )
+    }
+
+    @Test
+    fun `voices and kinds that can't be shown are kept, and count as unread`() = runBlocking {
+        server.pages[1L] = listOf(
+            message(10, Peer, Me, type = ImMessage.Voice, content = """[{"during_time":4,"has_read":0,"isUploaded":true,"type":10,"voice_md5":"abc"}]"""),
+            message(11, Peer, Me, type = 99, content = """{"title":"card"}"""),
+            message(12, Peer, Me, type = ImMessage.Picture, content = "no picture"),
+        )
+
+        repository.catchUp(Me, Group)
+
+        assertEquals(
+            listOf(PrivateMessage.Content.Voice(voiceUrl("abc"), 4000), PrivateMessage.Content.Unsupported, PrivateMessage.Content.Unsupported),
+            repository.messages(Peer).first().map { it.content },
+        )
+        assertEquals(3, repository.chats.first().single().unread)
+    }
+
+    @Test
+    fun `what the server tells the user is a tip in the conversation, and what it tells the app is not`() = runBlocking {
+        server.pages[1L] = listOf(
+            message(10, Peer, Me),
+            message(11, Me, Me, type = ImMessage.Notice, content = """{"eventId":"418","userMsg":"对方无法回复","eventParam":{"fromUid":$Peer,"toUid":$Me}}"""),
+            message(12, Peer, Me, type = 23, content = """{"eventId":1,"eventParam":{}}"""),
+        )
+
+        repository.catchUp(Me, Group)
+
+        assertEquals(PrivateMessage.Content.Tip("对方无法回复"), repository.messages(Peer).first().last().content)
+        val chat = repository.chats.first().single()
+        assertEquals(1, chat.unread)
+        assertEquals("u$Peer", chat.peer.name)
     }
 
     @Test

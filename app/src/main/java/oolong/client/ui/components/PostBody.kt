@@ -37,6 +37,7 @@ import oolong.client.data.emoticon.EmoticonUtil.emoticonInlineId
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.Settings
 import oolong.client.media.ImageUtil
+import oolong.client.media.voiceUrl
 import oolong.client.model.PhotoViewData
 import oolong.client.model.PostContent
 import oolong.client.model.SubPost
@@ -186,10 +187,7 @@ private fun PostVideo(video: PostContent.Video) {
 
 @Composable
 private fun PostVoice(voice: PostContent.Voice) {
-    val url = remember(voice) {
-        "https://tiebac.baidu.com/c/p/voice?voice_md5=${voice.md5}&play_from=pb_voice_play"
-    }
-    VoicePlayer(url = url, duration = voice.duration)
+    VoicePlayer(url = remember(voice) { voiceUrl(voice.md5) }, duration = voice.duration)
 }
 
 private val PostContent.Image.aspectRatio: Float

@@ -31,7 +31,7 @@ class DraftMigrationTest {
         val file = folder.newFile("app.db").also { it.delete() }
         createDatabase(file, 11, "INSERT INTO drafts (hash, content) VALUES ('abc', '旧草稿')")
         val db = Room.databaseBuilder(context, AppDatabase::class.java, file.absolutePath)
-            .addMigrations(MIGRATION_11_12)
+            .addMigrations(MIGRATION_11_12, MIGRATION_13_14)
             .build()
             .also { database = it }
 

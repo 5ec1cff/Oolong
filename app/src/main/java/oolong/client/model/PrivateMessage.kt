@@ -27,6 +27,12 @@ data class PrivateMessage(
         /** At [url], up to 900 px on its longer side; the size is 0 when unknown. */
         data class Picture(val url: String, val width: Int, val height: Int) : Content
 
+        /** At [url], [duration] milliseconds long, 0 when unknown. */
+        data class Voice(val url: String, val duration: Int) : Content
+
+        /** Of a kind the app can't show yet. */
+        data object Unsupported : Content
+
         /** A note from the server inside the conversation, not written by either side. */
         data class Tip(val text: String) : Content
     }

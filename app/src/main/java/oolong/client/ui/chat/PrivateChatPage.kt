@@ -110,6 +110,7 @@ import oolong.client.ui.designsystem.GlassTopBar
 import oolong.client.ui.designsystem.GlassTopBarTitle
 import oolong.client.ui.designsystem.MyLazyColumn
 import oolong.client.ui.designsystem.Reveal
+import oolong.client.ui.designsystem.VoicePlayer
 import oolong.client.ui.designsystem.floatingGlass
 import oolong.client.ui.designsystem.longPressMenu
 import oolong.client.ui.designsystem.plus
@@ -409,6 +410,18 @@ private fun MessageRow(message: PrivateMessage, pictures: PictureView, onResend:
             }
         }
         is PrivateMessage.Content.Picture -> Bubble(message.fromMe) { PictureBubble(message.id, content, pictures) }
+        is PrivateMessage.Content.Voice -> Bubble(message.fromMe) { VoicePlayer(url = content.url, duration = content.duration) }
+        PrivateMessage.Content.Unsupported -> Bubble(message.fromMe) {
+            Text(
+                text = stringResource(R.string.private_message_unsupported),
+                modifier = Modifier
+                    .background(ExtendedTheme.colors.chip, Corners.lg)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                color = ExtendedTheme.colors.textSecondary,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+            )
+        }
     }
 }
 

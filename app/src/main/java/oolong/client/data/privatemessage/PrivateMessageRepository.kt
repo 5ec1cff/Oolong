@@ -39,6 +39,7 @@ import oolong.client.database.PrivateMessageCursorEntity
 import oolong.client.database.PrivateMessageDao
 import oolong.client.database.PrivateMessageEntity
 import oolong.client.database.PrivateOutboxEntity
+import oolong.client.media.voiceUrl
 import oolong.client.model.PrivateChat
 import oolong.client.model.PrivateMessage
 import oolong.client.model.UnreadCounts
@@ -46,6 +47,7 @@ import oolong.client.model.User
 import oolong.core.network.im.ImGroup
 import oolong.core.network.im.ImMessage
 import oolong.core.network.im.ImMessageRefusedException
+import oolong.core.network.im.ImVoice
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -131,7 +133,7 @@ class PrivateMessageRepository @Inject constructor(
         if (uid == null) {
             flowOf(emptyList())
         } else {
-            combine(dao.chats(uid, CountedTypes), dao.drafts(uid)) { rows, drafts ->
+            combine(dao.chats(uid, NoteTypes), dao.drafts(uid)) { rows, drafts ->
                 val written = drafts.associate { it.peerId to it.text }
                 rows.map { PrivateChat(it.chat.toUser(), it.last.toMessage(), it.unread, written[it.chat.peerId].orEmpty()) }
             }
@@ -258,7 +260,7 @@ class PrivateMessageRepository @Inject constructor(
     /** The account in use's uid and the messages from other sides it has not read, by conversation, oldest first. */
     suspend fun unread(): Pair<Long, List<Pair<User, List<PrivateMessage>>>>? {
         val uid = owner.value ?: return null
-        val chats = dao.unread(uid, CountedTypes).groupBy { it.peerId }.mapNotNull { (peerId, list) ->
+        val chats = dao.unread(uid, NoteTypes).groupBy { it.peerId }.mapNotNull { (peerId, list) ->
             val chat = dao.chat(uid, peerId) ?: return@mapNotNull null
             chat.toUser() to list.map { it.toMessage() }
         }
@@ -435,9 +437,9 @@ class PrivateMessageRepository @Inject constructor(
             val readUpTo = existing?.readUpTo
                 ?: if (first) list.filter { it.second.time < recent }.maxOfOrNull { it.second.id } ?: 0 else 0
             // Named as the newest message that names the other side does
-            val named = list.sortedByDescending { it.second.id }.map { it.first.toChat(uid, readUpTo) }.firstOrNull { it.name.isNotEmpty() }
+            val named = list.sortedByDescending { it.second.id }.map { it.first.toChat(uid, peerId, readUpTo) }.firstOrNull { it.name.isNotEmpty() }
                 ?.copy(reportedUpTo = existing?.reportedUpTo ?: 0, deletedUpTo = existing?.deletedUpTo ?: 0, peerReadUpTo = existing?.peerReadUpTo ?: 0)
-            dao.upsertChat(named ?: existing?.copy(readUpTo = readUpTo) ?: list.first().first.toChat(uid, readUpTo))
+            dao.upsertChat(named ?: existing?.copy(readUpTo = readUpTo) ?: list.first().first.toChat(uid, peerId, readUpTo))
         }
         // The other side's read receipts: how far they read the user's messages
         messages.filter { it.type == ImMessage.ReadReceipt && it.senderId != uid }.forEach { receipt ->
@@ -447,11 +449,14 @@ class PrivateMessageRepository @Inject constructor(
     }
 
     companion object {
-        /** The kinds of message kept; read receipts and the rest are left out. */
-        internal val KeptTypes = setOf(ImMessage.Text, ImMessage.Picture, ImMessage.Tip)
+        /**
+         * The kinds that are no messages and not kept. Any other is, one the app can't show yet as
+         * well, for the user to know of it and a later version to show it.
+         */
+        internal val ControlTypes = setOf(ImMessage.ReadReceipt, ImMessage.Broadcast, ImMessage.Counters)
 
-        /** The kinds that count as unread when the other side sends them. */
-        internal val CountedTypes = listOf(ImMessage.Text, ImMessage.Picture)
+        /** The kinds that don't count as unread. */
+        internal val NoteTypes = listOf(ImMessage.Tip)
 
         private const val MaxPulls = 50
         private const val FreshSeconds = 7 * 24 * 3600L
@@ -485,21 +490,27 @@ interface AccountUid {
     val all: Flow<Set<Long>>
 }
 
-/** Account [uid]'s copy of [this], or null for a kind of message not kept. */
+/**
+ * Account [uid]'s copy of [this], or null when it is no message. What the server tells the user is
+ * kept as a tip, and a kind with no field of its own with its content as it came.
+ */
 internal fun ImMessage.toEntity(uid: Long): PrivateMessageEntity? {
-    if (type !in PrivateMessageRepository.KeptTypes) return null
+    if (type in PrivateMessageRepository.ControlTypes) return null
+    val event = if (type in PlainTypes) null else event()
+    if (event != null && event.text.isEmpty()) return null
     val fromMe = senderId == uid
-    val peerId = if (fromMe) receiverId else senderId
-    if (peerId == 0L) return null
+    // One the server tells may be from nobody, or from the user themselves
+    val peerId = (if (fromMe) receiverId else senderId).takeIf { it != 0L && (event == null || it != uid) }
+        ?: event?.let { listOf(it.senderId, it.receiverId) }?.firstOrNull { it != 0L && it != uid }
+        ?: return null
     val picture = picture()
-    if (type == ImMessage.Picture && picture == null) return null
     return PrivateMessageEntity(
         owner = uid,
         id = id,
         peerId = peerId,
         fromMe = fromMe,
-        type = type,
-        text = if (type == ImMessage.Picture) "" else content,
+        type = if (event != null || type == ImMessage.Notice) ImMessage.Tip else type,
+        text = event?.text ?: if (picture != null) "" else content,
         picture = picture?.large,
         pictureWidth = picture?.width ?: 0,
         pictureHeight = picture?.height ?: 0,
@@ -507,17 +518,17 @@ internal fun ImMessage.toEntity(uid: Long): PrivateMessageEntity? {
     )
 }
 
-/** Account [uid]'s conversation [this] is in, named as [this] names the other side. */
-private fun ImMessage.toChat(uid: Long, readUpTo: Long): PrivateChatEntity {
-    val fromMe = senderId == uid
-    return PrivateChatEntity(
-        owner = uid,
-        peerId = if (fromMe) receiverId else senderId,
-        name = if (fromMe) receiverName else senderName,
-        nameShow = if (fromMe) receiverNameShow else senderNameShow,
-        portrait = if (fromMe) receiverPortrait else senderPortrait,
-        readUpTo = readUpTo,
-    )
+/** The kinds whose content is never something the server tells. */
+private val PlainTypes = setOf(ImMessage.Text, ImMessage.Picture, ImMessage.Voice, ImMessage.Tip)
+
+/** Account [uid]'s conversation with [peerId], named as [this] names them, or not at all. */
+private fun ImMessage.toChat(uid: Long, peerId: Long, readUpTo: Long): PrivateChatEntity {
+    val (name, nameShow, portrait) = when (peerId) {
+        receiverId -> Triple(receiverName, receiverNameShow, receiverPortrait)
+        senderId -> Triple(senderName, senderNameShow, senderPortrait)
+        else -> Triple("", "", "")
+    }
+    return PrivateChatEntity(owner = uid, peerId = peerId, name = name, nameShow = nameShow, portrait = portrait, readUpTo = readUpTo)
 }
 
 internal fun PrivateMessageEntity.toMessage() = PrivateMessage(
@@ -525,10 +536,12 @@ internal fun PrivateMessageEntity.toMessage() = PrivateMessage(
     peerId = peerId,
     fromMe = fromMe,
     content = when (type) {
-        ImMessage.Picture -> PrivateMessage.Content.Picture(url = picture.orEmpty(), width = pictureWidth, height = pictureHeight)
+        ImMessage.Text -> PrivateMessage.Content.Text(text)
         ImMessage.Tip -> PrivateMessage.Content.Tip(text)
-        else -> PrivateMessage.Content.Text(text)
-    },
+        ImMessage.Picture -> picture?.let { PrivateMessage.Content.Picture(url = it, width = pictureWidth, height = pictureHeight) }
+        ImMessage.Voice -> ImVoice.parse(text)?.let { PrivateMessage.Content.Voice(url = voiceUrl(it.md5), duration = it.duration) }
+        else -> null
+    } ?: PrivateMessage.Content.Unsupported,
     time = time,
 )
 

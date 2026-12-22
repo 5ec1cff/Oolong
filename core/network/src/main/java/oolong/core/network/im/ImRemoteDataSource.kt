@@ -81,17 +81,26 @@ data class ImMessage(
     /** The picture a [Picture] message carries, or null when it carries none that can be read. */
     fun picture(): ImPicture? = if (type == Picture) ImPicture.parse(content) else null
 
+    /** What the server tells in place of words, or null when [content] isn't that. */
+    fun event(): ImEvent? = ImEvent.parse(content)
+
     companion object {
         const val Text = 1
 
         /** A picture, as JSON: see [ImPicture]. */
         const val Picture = 2
 
+        /** A voice, as JSON: see [ImVoice]. */
+        const val Voice = 3
+
         /** A forum's broadcast, as JSON cards. */
         const val Broadcast = 7
 
         /** Counters of the user's notifications, as JSON. */
         const val Counters = 10
+
+        /** A note from the server on why a message didn't go through, as JSON: see [ImEvent]. */
+        const val Notice = 11
 
         /** That the other side read up to here. */
         const val ReadReceipt = 22
@@ -101,14 +110,46 @@ data class ImMessage(
     }
 }
 
+/** A voice sent in a private message, by the name it is fetched by and its length in milliseconds, 0 when unknown. */
+data class ImVoice(val md5: String, val duration: Int) {
+    companion object {
+        /** Reads what a voice message holds; null when it names no voice. */
+        fun parse(content: String): ImVoice? {
+            val item = jsonItem(content) ?: return null
+            val md5 = (item["voice_md5"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (md5.isEmpty()) return null
+            // Told in whole seconds
+            val seconds = (item["during_time"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0
+            return ImVoice(md5, seconds * 1000)
+        }
+    }
+}
+
+/** Something the server tells: [text] is what the user is to read of it, empty when it is meant for the app alone. */
+data class ImEvent(val text: String, val senderId: Long, val receiverId: Long) {
+    companion object {
+        /** Reads `{"eventId":…,"userMsg":"…","eventParam":{"fromUid":…,"toUid":…}}`; null for anything else. */
+        fun parse(content: String): ImEvent? {
+            val item = jsonItem(content)?.takeIf { "eventId" in it } ?: return null
+            val param = item["eventParam"] as? JsonObject
+            fun uid(name: String) = (param?.get(name) as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L
+            return ImEvent((item["userMsg"] as? JsonPrimitive)?.contentOrNull.orEmpty(), uid("fromUid"), uid("toUid"))
+        }
+    }
+}
+
+/** The JSON object in [content], or the first in an array there; null when there is none. */
+private fun jsonItem(content: String): JsonObject? =
+    runCatching { Json.parseToJsonElement(content) }.getOrNull()?.let { element ->
+        (element as? JsonArray)?.firstOrNull() ?: element
+    } as? JsonObject
+
 /** A picture sent in a private message: [large] up to 900 px on its longer side, [small] smaller. */
 data class ImPicture(val large: String, val small: String, val width: Int, val height: Int) {
     companion object {
         /** Reads the JSON array a picture message holds; null when it holds no picture address. */
         fun parse(content: String): ImPicture? {
-            val item = runCatching { Json.parseToJsonElement(content) }.getOrNull()?.let { element ->
-                (element as? JsonArray)?.firstOrNull() ?: element
-            } as? JsonObject ?: return null
+            val item = jsonItem(content) ?: return null
             fun field(name: String) = (item[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
             val large = field("big_src").ifEmpty { field("src") }
             if (large.isEmpty()) return null
