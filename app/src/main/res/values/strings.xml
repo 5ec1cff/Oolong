@@ -917,6 +917,23 @@
     <string name="title_profile_threads_tab">帖子 %s</string>
     <string name="title_profile_posts_tab">回复 %s</string>
     <string name="title_profile_concern_forums_tab">关注吧 %s</string>
+    <string name="label_open_forum_member">查看本吧等级</string>
+    <string name="forum_member_in">在%1$s吧</string>
+    <string name="forum_member_score">经验 %1$d / %2$d</string>
+    <plurals name="forum_member_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <string name="forum_member_followed">已关注</string>
+    <string name="forum_member_not_followed">未关注</string>
+    <string name="forum_member_this_forum">本吧</string>
+    <string name="forum_member_signed">连续签到</string>
+    <string name="forum_member_no_threads">没有在本吧发过帖子</string>
+    <plurals name="forum_member_thread_replies">
+        <item quantity="other">%s 回复</item>
+    </plurals>
+    <plurals name="forum_member_thread_likes">
+        <item quantity="other">%s 赞</item>
+    </plurals>
     <string name="title_user_hide_post">该用户已隐藏动态</string>
     <string name="menu_add_user_to_black_list">添加到黑名单</string>
     <string name="menu_add_user_to_white_list">添加到白名单</string>

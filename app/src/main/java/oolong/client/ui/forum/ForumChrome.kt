@@ -360,21 +360,26 @@ private fun ForumLevel(forum: ForumDetail, accent: Color, modifier: Modifier = M
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
-        // Points gained, as on signing in, fill the bar on rather than jump it; drawn only
-        val share = (forum.score / max(1f, forum.levelUpScore.toFloat())).coerceIn(0f, 1f)
-        val fill by animateFloatAsState(share, Motion.settle(Motion.ProgressThreshold), label = "levelFill")
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(min = 88.dp)
-                .height(4.dp)
-                .background(accent.copy(alpha = 0.2f), SmoothCornerShape.Capsule)
-                .drawBehind {
-                    val width = size.width * fill.coerceIn(0f, 1f)
-                    if (width > 0f) drawRoundRect(accent, size = size.copy(width = width), cornerRadius = CornerRadius(size.height / 2))
-                }
-        )
+        LevelProgress(forum.score, forum.levelUpScore, accent, Modifier.widthIn(min = 88.dp))
     }
+}
+
+/** How far [score] has come to the [next] level's. */
+@Composable
+internal fun LevelProgress(score: Int, next: Int, color: Color, modifier: Modifier = Modifier) {
+    // Points gained, as on signing in, fill the bar on rather than jump it; drawn only
+    val share = (score / max(1f, next.toFloat())).coerceIn(0f, 1f)
+    val fill by animateFloatAsState(share, Motion.settle(Motion.ProgressThreshold), label = "levelFill")
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .background(color.copy(alpha = 0.2f), SmoothCornerShape.Capsule)
+            .drawBehind {
+                val width = size.width * fill.coerceIn(0f, 1f)
+                if (width > 0f) drawRoundRect(color, size = size.copy(width = width), cornerRadius = CornerRadius(size.height / 2))
+            }
+    )
 }
 
 @Composable

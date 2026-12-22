@@ -108,6 +108,7 @@ import oolong.client.ui.topic.TopicPage
 import oolong.client.ui.user.UserProfilePage
 import oolong.client.ui.user.edit.EditProfilePage
 import oolong.client.ui.user.follows.UserFollowsPage
+import oolong.client.ui.user.member.ForumMemberSheet
 import oolong.client.ui.webview.WebViewPage
 
 /** Whether the entry being composed is the top of the back stack, as opposed to one below a sheet or dialog. */
@@ -127,6 +128,7 @@ private fun KeyContent(key: Key) {
         is ForumRuleDetailKey -> ForumRuleDetailPage(key)
         is ForumSearchPostKey -> ForumSearchPostPage(key)
         is UserProfileKey -> UserProfilePage(key)
+        is ForumMemberSheetKey -> ForumMemberSheet(key)
         is UserFollowsKey -> UserFollowsPage(key)
         is PrivateChatKey -> PrivateChatPage(key)
         EditProfileKey -> EditProfilePage()
@@ -181,7 +183,7 @@ internal val Key.paneRole: PaneRole?
 
         // The reader takes the whole window, laying out its own contents beside the text when wide
         LoginKey, TranslucentThemeKey, is ReaderKey -> PaneRole.Full
-        is SubPostsSheetKey -> null
+        is SubPostsSheetKey, is ForumMemberSheetKey -> null
         else -> PaneRole.Detail
     }
 
@@ -197,7 +199,7 @@ private val Key.isTask: Boolean
     get() = this == LoginKey || (this is WebViewKey && task) || this is CaptchaKey || this is NewThreadKey
 
 private fun Key.metadata(): Map<String, Any> = when (presentation) {
-    Presentation.Sheet -> BottomSheetSceneStrategy.bottomSheet()
+    Presentation.Sheet -> BottomSheetSceneStrategy.bottomSheet(opensHalfway = this is ForumMemberSheetKey)
     Presentation.Page -> paneRole(checkNotNull(paneRole)) + if (isTask) FormSheetSceneStrategy.formSheet() else emptyMap()
 }
 

@@ -37,6 +37,7 @@ import oolong.client.data.settings.settingAsState
 import oolong.client.data.thread.NewReplies
 import oolong.client.model.PostContent
 import oolong.client.navigation.ForumKey
+import oolong.client.navigation.ForumMemberSheetKey
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ReaderKey
@@ -258,6 +259,19 @@ fun ThreadRoute(
                 is ThreadEvent.Vote -> viewModel.vote(event.optionIds)
                 ThreadEvent.OpenForum -> thread?.let { navigator.navigate(ForumKey(it.forum.name)) }
                 is ThreadEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
+                is ThreadEvent.OpenForumMember -> thread?.forum?.let { forum ->
+                    navigator.navigate(
+                        ForumMemberSheetKey(
+                            uid = event.user.id,
+                            name = event.user.displayName,
+                            portrait = event.user.portrait,
+                            level = event.user.level,
+                            forumId = forum.id,
+                            forumName = forum.name,
+                        )
+                    )
+                }
+
                 is ThreadEvent.Reply -> if (thread != null) {
                     val post = event.post
                     val subPost = event.subPost

@@ -86,6 +86,20 @@ data class ForumSearchPostKey(val forumName: String, val forumId: Long) : Key
 @Serializable
 data class UserProfileKey(val uid: Long, val tab: UserTab = UserTab.Threads) : Key
 
+/**
+ * How user [uid] stands in a forum and what they posted there, in a sheet. [name], [portrait] and
+ * [level] show until the rest loads.
+ */
+@Serializable
+data class ForumMemberSheetKey(
+    val uid: Long,
+    val name: String,
+    val portrait: String,
+    val level: Int,
+    val forumId: Long,
+    val forumName: String,
+) : Key
+
 /** Whom user [uid] follows, or with [fans] who follows them; [name] heads the page. */
 @Serializable
 data class UserFollowsKey(val uid: Long, val fans: Boolean, val name: String) : Key

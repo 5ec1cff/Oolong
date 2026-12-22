@@ -933,6 +933,26 @@
     <string name="title_profile_threads_tab">Threads %s</string>
     <string name="title_profile_posts_tab">Replies %s</string>
     <string name="title_profile_concern_forums_tab">Forums %s</string>
+    <string name="label_open_forum_member">View level in this forum</string>
+    <string name="forum_member_in">In %1$s</string>
+    <string name="forum_member_score">%1$d / %2$d XP</string>
+    <plurals name="forum_member_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="forum_member_followed">Following</string>
+    <string name="forum_member_not_followed">Not following</string>
+    <string name="forum_member_this_forum">This forum</string>
+    <string name="forum_member_signed">Check-in streak</string>
+    <string name="forum_member_no_threads">No threads in this forum</string>
+    <plurals name="forum_member_thread_replies">
+        <item quantity="one">%s reply</item>
+        <item quantity="other">%s replies</item>
+    </plurals>
+    <plurals name="forum_member_thread_likes">
+        <item quantity="one">%s like</item>
+        <item quantity="other">%s likes</item>
+    </plurals>
     <string name="title_user_hide_post">This user\'s activity is hidden</string>
     <string name="menu_add_user_to_black_list">Hide this user</string>
     <string name="menu_add_user_to_white_list">Always show this user</string>

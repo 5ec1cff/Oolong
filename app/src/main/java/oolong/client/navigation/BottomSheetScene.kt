@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavMetadataKey
 import androidx.navigation3.runtime.contains
+import androidx.navigation3.runtime.get
 import androidx.navigation3.runtime.metadata
 import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
@@ -80,19 +81,21 @@ import kotlin.math.roundToInt
 
 /**
  * Shows the top entry in a modal bottom sheet over the pages below, when it asks for one. The sheet
- * leaves through [onBack] when swiped down or dismissed.
+ * leaves through [onBack] when swiped down or dismissed. One that opens halfway goes on to its full
+ * height when dragged up.
  */
 class BottomSheetSceneStrategy<T : Any>(private val onBack: () -> Unit) : SceneStrategy<T> {
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
         val entry = entries.last()
         if (BottomSheetKey !in entry.metadata) return null
-        return BottomSheetScene(entry = entry, previousEntries = entries.dropLast(1), onBack = this@BottomSheetSceneStrategy.onBack)
+        return BottomSheetScene(entry = entry, opensHalfway = entry.metadata[BottomSheetKey] == true, previousEntries = entries.dropLast(1), onBack = this@BottomSheetSceneStrategy.onBack)
     }
 
     companion object {
-        object BottomSheetKey : NavMetadataKey<Unit>
+        /** Whether the sheet opens halfway. */
+        object BottomSheetKey : NavMetadataKey<Boolean>
 
-        fun bottomSheet(): Map<String, Any> = metadata { put(BottomSheetKey, Unit) }
+        fun bottomSheet(opensHalfway: Boolean = false): Map<String, Any> = metadata { put(BottomSheetKey, opensHalfway) }
     }
 }
 
@@ -101,6 +104,7 @@ fun isBottomSheet(scene: Scene<*>): Boolean = scene is BottomSheetScene<*>
 
 private class BottomSheetScene<T : Any>(
     private val entry: NavEntry<T>,
+    private val opensHalfway: Boolean,
     override val previousEntries: List<NavEntry<T>>,
     private val onBack: () -> Unit,
 ) : OverlayScene<T> {
@@ -118,7 +122,7 @@ private class BottomSheetScene<T : Any>(
         val settler = remember(state, density) { SheetSettler(state, density) }
         LaunchedEffect(state) {
             snapshotFlow { state.anchors.size }.first { it > 0 }
-            state.animateTo(SheetValue.Expanded, Motion.settle())
+            state.animateTo(if (state.anchors.hasPositionFor(SheetValue.Half)) SheetValue.Half else SheetValue.Expanded, Motion.settle())
             // Swiped down or the scrim tapped: leave the page as back would
             snapshotFlow { state.settledValue }.first { it == SheetValue.Hidden }
             if (!removed.isCompleted) onBack()
@@ -170,9 +174,10 @@ private class BottomSheetScene<T : Any>(
                     },
             ) {
                 val offset = state.offset
-                val expanded = state.anchors.positionOf(SheetValue.Expanded)
-                if (offset.isNaN() || expanded.isNaN()) return@Canvas
-                val shown = ((fullHeight - offset) / (fullHeight - expanded)).coerceIn(0f, 1f)
+                // As dark halfway as in full
+                val open = state.anchors.positionOf(if (state.anchors.hasPositionFor(SheetValue.Half)) SheetValue.Half else SheetValue.Expanded)
+                if (offset.isNaN() || open.isNaN()) return@Canvas
+                val shown = ((fullHeight - offset) / (fullHeight - open)).coerceIn(0f, 1f)
                 drawRect(scrim, alpha = shown)
             }
             Column(
@@ -186,6 +191,11 @@ private class BottomSheetScene<T : Any>(
                         state.updateAnchors(
                             DraggableAnchors {
                                 SheetValue.Hidden at fullHeight
+                                // Worth stopping at only with the page still showing over it
+                                val half = fullHeight * HalfwayFraction
+                                if (opensHalfway && size.height > half && fullHeight >= with(density) { HalfwayMinHeight.toPx() }) {
+                                    SheetValue.Half at fullHeight - half
+                                }
                                 SheetValue.Expanded at max(0f, fullHeight - size.height)
                             },
                             // Opening, closing or open, it stays on its way there
@@ -232,10 +242,15 @@ private class BottomSheetScene<T : Any>(
         /** How near the bottom a closing sheet counts as gone. */
         val GoneDistance = 2.dp
         val MaxSheetWidth = 640.dp
+
+        const val HalfwayFraction = 0.64f
+
+        /** A window lower than this has a sheet open in full at once. */
+        val HalfwayMinHeight = 560.dp
     }
 }
 
-private enum class SheetValue { Hidden, Expanded }
+private enum class SheetValue { Hidden, Half, Expanded }
 
 /** How far down a let-go sheet must have been dragged to close, and how fast a flick closes it. */
 private val PositionalThreshold = 56.dp
@@ -277,13 +292,18 @@ private class SheetSettler(
     }
 
     private suspend fun settle(velocity: Float) {
-        val expanded = state.anchors.positionOf(SheetValue.Expanded)
+        val offset = state.offset
+        // The places next to where it was let go, and how far it was dragged from where it last rested
+        val higher = state.anchors.closestAnchor(offset, searchUpwards = false) ?: SheetValue.Expanded
+        val lower = state.anchors.closestAnchor(offset, searchUpwards = true) ?: SheetValue.Hidden
+        val dragged = offset - state.anchors.positionOf(state.settledValue)
         val target = with(density) {
             when {
-                velocity > VelocityThreshold.toPx() -> SheetValue.Hidden
-                velocity < -VelocityThreshold.toPx() -> SheetValue.Expanded
-                state.offset - expanded > PositionalThreshold.toPx() -> SheetValue.Hidden
-                else -> SheetValue.Expanded
+                velocity > VelocityThreshold.toPx() -> lower
+                velocity < -VelocityThreshold.toPx() -> higher
+                dragged > PositionalThreshold.toPx() -> lower
+                dragged < 0 && dragged > -PositionalThreshold.toPx() -> lower
+                else -> higher
             }
         }
         state.animateTo(target, Motion.settle())

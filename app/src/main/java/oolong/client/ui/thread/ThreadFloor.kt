@@ -509,6 +509,7 @@ private fun FloorBody(
                     userLevel = author.level,
                     isLz = author.id == options.threadAuthorId,
                     bawuType = author.bawuName(),
+                    onOpenLevel = { onEvent(ThreadEvent.OpenForumMember(author)) },
                     modifier = Modifier
                         .clickable { onEvent(ThreadEvent.OpenUser(author.id)) }
                         .trimToCharacters(15.sp),
@@ -1189,6 +1190,7 @@ fun ThreadFirstPost(
                 isStoreMark = isStoreMark,
                 photoViewData = photoViewData,
                 onOpenUser = { onEvent(ThreadEvent.OpenUser(it)) },
+                onOpenLevel = { onEvent(ThreadEvent.OpenForumMember(post.author)) },
             )
             thread?.poll?.let { poll ->
                 PollCard(
@@ -1230,6 +1232,7 @@ fun ThreadFirstPost(
  * at reading size. Shared by the thread page and the peek at a thread from a list.
  *
  * @param onOpenUser opens the author's profile; null where the author can't be tapped
+ * @param onOpenLevel opens how the author stands in the forum; null where it can't be
  */
 @Composable
 fun FirstPostContent(
@@ -1239,6 +1242,7 @@ fun FirstPostContent(
     isStoreMark: Boolean = false,
     photoViewData: (PostContent.Image) -> PhotoViewData? = { null },
     onOpenUser: ((Long) -> Unit)? = null,
+    onOpenLevel: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val author = post.author
@@ -1273,6 +1277,7 @@ fun FirstPostContent(
                     userName = StringUtil.getUsernameAnnotatedString(context, author.name, author.nameShow),
                     userLevel = author.level,
                     bawuType = author.bawuName(),
+                    onOpenLevel = onOpenLevel,
                     modifier = Modifier
                         .weight(1f)
                         .clickable(enabled = onOpenUser != null) { onOpenUser?.invoke(author.id) },

@@ -260,6 +260,7 @@ private fun SubPostsContent(
                 is ThreadEvent.Reply -> onEvent(SubPostsEvent.Reply(post))
                 is ThreadEvent.AgreePost -> onEvent(SubPostsEvent.AgreePost)
                 is ThreadEvent.OpenUser -> onEvent(SubPostsEvent.OpenUser(event.userId))
+                is ThreadEvent.OpenForumMember -> onEvent(SubPostsEvent.OpenForumMember(event.user))
                 is ThreadEvent.Copy -> onEvent(SubPostsEvent.Copy(event.content))
                 is ThreadEvent.CopyPostLink -> onEvent(SubPostsEvent.CopyLink(event.postId, event.subPostId))
                 is ThreadEvent.Report -> onEvent(SubPostsEvent.Report(event.postId))

@@ -10,6 +10,7 @@ import oolong.client.data.thread.EmoticonRegistry
 import oolong.client.data.thread.toLikedReply
 import oolong.client.data.thread.toThreadSummary
 import oolong.client.data.thread.toUserPost
+import oolong.client.model.ForumMember
 import oolong.client.model.LikedForum
 import oolong.client.model.LikedReply
 import oolong.client.model.ListedUser
@@ -46,9 +47,26 @@ class UserRepository @Inject constructor(
         checkNotNull(remote.profile(uid).user).toUserProfile()
     }
 
-    /** Page [page] (from 1) of the threads [uid] started, or with [threads] false of their replies. */
-    suspend fun posts(uid: Long, threads: Boolean, page: Int): UserPostsPage = withContext(io) {
-        val data = remote.posts(uid, page, threads)
+    /** How the user with [portrait] stands in forum [forumId]. */
+    suspend fun forumMember(portrait: String, forumId: Long): ForumMember = withContext(io) {
+        val member = checkNotNull(remote.forumMember(portrait, forumId).data?.member)
+        ForumMember(
+            level = member.level,
+            levelName = member.levelName,
+            score = member.score,
+            levelUpScore = member.levelUpScore,
+            followedDays = member.followDays.takeIf { member.followed == 1 },
+            signedDays = member.signDays,
+            threadCount = member.threadCount,
+        )
+    }
+
+    /**
+     * Page [page] (from 1) of the threads [uid] started, or with [threads] false of their replies, in
+     * every forum or only in [forumId].
+     */
+    suspend fun posts(uid: Long, threads: Boolean, page: Int, forumId: Long? = null): UserPostsPage = withContext(io) {
+        val data = remote.posts(uid, page, threads, forumId)
         UserPostsPage(
             posts = Page(data.post_list.map { it.toUserPost(emoticons) }, next = (page + 1).takeIf { data.post_list.isNotEmpty() }),
             hidden = data.hide_post == 1,

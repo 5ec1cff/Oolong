@@ -104,6 +104,8 @@ fun UserNameText(
     modifier: Modifier = Modifier,
     isLz: Boolean = false,
     bawuType: String? = null,
+    /** Opens how the user stands in the forum, from their level; null where it can't be tapped. */
+    onOpenLevel: (() -> Unit)? = null,
 ) {
     val hasBawu = !bawuType.isNullOrBlank()
     val hasLevel = userLevel > 0
@@ -129,6 +131,8 @@ fun UserNameText(
             "18",
             color = levelColor,
             backgroundColor = levelColor.copy(alpha = 0.25f),
+            onClickLabel = stringResource(id = R.string.label_open_forum_member),
+            onClick = onOpenLevel,
         )
     } else null
     val bawuChip = if (hasBawu) {

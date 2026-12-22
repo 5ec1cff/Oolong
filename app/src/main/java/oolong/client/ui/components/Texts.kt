@@ -5,6 +5,8 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.LruCache
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.material.Icon
@@ -24,7 +27,9 @@ import androidx.compose.material.LocalTextStyle
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -44,6 +49,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -78,6 +86,7 @@ import oolong.client.ui.designsystem.theme.ExtendedTheme
 import oolong.client.ui.designsystem.theme.Symbols
 import oolong.client.util.pxToDp
 import oolong.core.designsystem.theme.Corners
+import oolong.core.designsystem.theme.pressScale
 import java.util.regex.Pattern
 
 /** How tall a line of text with emoticons is, as a multiple of its font size, unless set. */
@@ -451,7 +460,7 @@ fun rememberTextSize(text: String, style: TextStyle): IntSize {
  *
  * [text] sets the width, as wide as it would be in [textStyle] with [padding] beside it; the
  * label shown is the placeholder's alternate text when there is one. The label is [padding]'s
- * height smaller than the line.
+ * height smaller than the line. With [onClick] the capsule can be tapped.
  */
 @Composable
 fun buildChipInlineContent(
@@ -460,12 +469,16 @@ fun buildChipInlineContent(
     textStyle: TextStyle = LocalTextStyle.current,
     chipTextStyle: TextStyle = LocalTextStyle.current,
     backgroundColor: Color = ExtendedTheme.colors.chip,
-    color: Color = ExtendedTheme.colors.onChip
+    color: Color = ExtendedTheme.colors.onChip,
+    onClickLabel: String? = null,
+    onClick: (() -> Unit)? = null,
 ): InlineTextContent {
+    val currentOnClick by rememberUpdatedState(onClick)
+    val clickable = onClick != null
     val textSize = rememberTextSize(text, textStyle)
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    return remember(text, textSize, padding, textStyle, chipTextStyle, backgroundColor, color, density, layoutDirection) {
+    return remember(text, textSize, padding, textStyle, chipTextStyle, backgroundColor, color, density, layoutDirection, clickable, onClickLabel) {
         // All in the density the text is measured and drawn in, whose text scale is the app's own
         val (lineSize, labelSize, widthSp) = with(density) {
             val labelPx = textStyle.fontSize.toPx() -
@@ -488,19 +501,33 @@ fun buildChipInlineContent(
             children = { alternate ->
                 val label = alternate.takeIf { it.isNotBlank() && it != "\uFFFD" } ?: text
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val interaction = remember { MutableInteractionSource() }
+                    if (clickable) {
+                        // Small to look at, so it takes touches from around it too
+                        Box(
+                            modifier = Modifier
+                                .requiredSize(width = with(density) { widthSp.toDp() } + ChipTouchBeside * 2, height = ChipTouchHeight)
+                                .clickable(interaction, indication = null, onClickLabel = onClickLabel, role = Role.Button) { currentOnClick?.invoke() }
+                                .semantics { contentDescription = label },
+                        )
+                    }
                     ChipLabel(
                         label = label,
                         style = labelStyle,
                         backgroundColor = backgroundColor,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .requiredHeight(with(density) { lineSize.toDp() }),
+                            .requiredHeight(with(density) { lineSize.toDp() })
+                            .then(if (clickable) Modifier.pressScale(interaction) else Modifier),
                     )
                 }
             }
         )
     }
 }
+
+private val ChipTouchHeight = 36.dp
+private val ChipTouchBeside = 6.dp
 
 /** [label] on [backgroundColor] in a capsule, centred by the strokes it draws. */
 @Composable

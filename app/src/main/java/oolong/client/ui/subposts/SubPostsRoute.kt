@@ -22,6 +22,7 @@ import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
 import oolong.client.model.PostContent
 import oolong.client.model.SubPost
+import oolong.client.navigation.ForumMemberSheetKey
 import oolong.client.navigation.Navigator
 import oolong.client.navigation.ProvideNavigator
 import oolong.client.navigation.ThreadKey
@@ -137,6 +138,19 @@ fun SubPostsRoute(
                 SubPostsEvent.AgreePost -> viewModel.agreePost()
                 is SubPostsEvent.AgreeSubPost -> viewModel.agreeSubPost(event.subPostId)
                 is SubPostsEvent.OpenUser -> navigator.navigate(UserProfileKey(event.userId))
+                is SubPostsEvent.OpenForumMember -> current.forum?.let { forum ->
+                    navigator.navigate(
+                        ForumMemberSheetKey(
+                            uid = event.user.id,
+                            name = event.user.displayName,
+                            portrait = event.user.portrait,
+                            level = event.user.level,
+                            forumId = forum.id,
+                            forumName = forum.name,
+                        )
+                    )
+                }
+
                 is SubPostsEvent.SetSort -> viewModel.setSort(event.sort)
                 is SubPostsEvent.Reply -> openReply(event.subPost)
                 SubPostsEvent.ReplyToPost -> openReply()

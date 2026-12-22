@@ -4,6 +4,7 @@ import oolong.client.data.thread.ThreadSort
 import oolong.client.model.Post
 import oolong.client.model.PostContent
 import oolong.client.model.SubPost
+import oolong.client.model.User
 
 /** Everything the user can do on the thread page. */
 sealed interface ThreadEvent {
@@ -24,6 +25,9 @@ sealed interface ThreadEvent {
     data class Vote(val optionIds: Set<Int>) : ThreadEvent
     data object OpenForum : ThreadEvent
     data class OpenUser(val userId: Long) : ThreadEvent
+
+    /** Open how [user] stands in the thread's forum. */
+    data class OpenForumMember(val user: User) : ThreadEvent
 
     /** Reply to the thread when [post] is null, to a post, or to a reply inside it. */
     data class Reply(val post: Post?, val subPost: SubPost? = null) : ThreadEvent
