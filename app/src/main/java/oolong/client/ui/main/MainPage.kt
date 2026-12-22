@@ -224,6 +224,7 @@ fun MainPage(
                             .graphicsLayer { alpha = 1f - search.progress.value },
                         verticalAlignment = Alignment.Top,
                         userScrollEnabled = swipeTabs && showBottomNavigation && !search.open,
+                        pageNestedScrollConnection = rememberTabsConnection(pagerState),
                     ) { page ->
                         val item = navigationItems.getOrNull(page) ?: return@LazyLoadHorizontalPager
                         // Only the tab in view, so the field search opens from is the one that shows
