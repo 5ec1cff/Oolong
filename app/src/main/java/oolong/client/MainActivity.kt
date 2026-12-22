@@ -63,6 +63,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -459,7 +460,7 @@ open class MainActivity : AppCompatActivity() {
     private fun openClipBoardLink(link: ClipBoardLink) {
         when (link) {
             is ClipBoardThreadLink -> {
-                link.threadId.toLongOrNull()?.let { navigate(ThreadKey(it)) }
+                (link.url.toUri().toTiebaKey() ?: link.threadId.toLongOrNull()?.let { ThreadKey(it) })?.let { navigate(it) }
             }
 
             is ClipBoardForumLink -> {

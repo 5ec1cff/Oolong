@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import oolong.client.R
+import oolong.client.data.link.postUrl
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
@@ -140,6 +141,9 @@ fun SubPostsRoute(
                 is SubPostsEvent.Reply -> openReply(event.subPost)
                 SubPostsEvent.ReplyToPost -> openReply()
                 is SubPostsEvent.Copy -> copySheets?.show(event.content)
+                is SubPostsEvent.CopyLink ->
+                    TiebaUtil.copyText(context, postUrl(current.threadId, event.postId, event.subPostId))
+
                 is SubPostsEvent.Report -> coroutineScope.launch {
                     TiebaUtil.reportPost(context, navigator, event.postId.toString())
                 }

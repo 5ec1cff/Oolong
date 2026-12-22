@@ -15,10 +15,10 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import oolong.client.R
 import oolong.client.data.link.isInternalHost
+import oolong.client.data.link.toTiebaKey
 import oolong.client.data.settings.SettingKeys
 import oolong.client.media.image.loadBitmap
 import oolong.client.navigation.Navigator
-import oolong.client.navigation.ThreadKey
 import oolong.client.navigation.WebViewKey
 import oolong.client.ui.designsystem.theme.currentColors
 import oolong.client.util.toastShort
@@ -75,12 +75,7 @@ fun launchUrl(
             return
         }
         if (host == "tieba.baidu.com" && path.startsWith("/p/")) {
-            val threadId = path.substring(3).toLongOrNull()
-            if (threadId != null) {
-                navigator.navigate(
-                    ThreadKey(threadId)
-                )
-            }
+            uri.toTiebaKey()?.let { navigator.navigate(it) }
             return
         }
         if (isInternalHost(host) || AppSettings.of(context)[SettingKeys.UseWebView]) {

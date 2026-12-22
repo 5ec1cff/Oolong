@@ -45,6 +45,9 @@ sealed interface ThreadEvent {
     data object Share : ThreadEvent
     data object CopyLink : ThreadEvent
 
+    /** Copy the address of a floor, or of the reply [subPostId] in it. */
+    data class CopyPostLink(val postId: Long, val subPostId: Long = 0) : ThreadEvent
+
     /** Open this thread in the official client, to reply there. */
     data object OpenInOfficialClient : ThreadEvent
     data class StoreAt(val post: Post) : ThreadEvent

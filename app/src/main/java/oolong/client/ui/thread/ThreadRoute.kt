@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import oolong.client.R
 import oolong.client.data.draft.DraftContent
+import oolong.client.data.link.postUrl
 import oolong.client.data.post.ReplyTarget
 import oolong.client.data.settings.SettingKeys
 import oolong.client.data.settings.settingAsState
@@ -322,6 +323,9 @@ fun ThreadRoute(
                     context,
                     "https://tieba.baidu.com/p/${current.query.threadId}?see_lz=${if (current.query.seeLz) 1 else 0}"
                 )
+
+                is ThreadEvent.CopyPostLink ->
+                    TiebaUtil.copyText(context, postUrl(current.query.threadId, event.postId, event.subPostId))
 
                 is ThreadEvent.StoreAt -> viewModel.addStore(event.post)
                 ThreadEvent.StoreAtLastRead -> viewModel.addStore()
